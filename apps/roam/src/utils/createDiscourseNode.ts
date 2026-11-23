@@ -89,6 +89,7 @@ const handleImageCreation = async ({
         extensionAPI,
         parentUid,
         inputs: { NODETEXT: text, NODEUID: pageUid },
+        local: true,
       });
       const imagePlaceholderUid = results.allProcessedResults[0]?.uid;
       await createOrUpdateImageBlock(imagePlaceholderUid);
@@ -163,10 +164,14 @@ export const createBlocksFromTemplate = async ({
     canUseLegacySmartBlock &&
     window.roamjs?.extension?.smartblocks
   ) {
-    void window.roamjs.extension.smartblocks?.triggerSmartblock({
-      srcUid: legacyTemplateNode.uid,
-      targetUid: pageUid,
-    });
+    const smartblockRun =
+      window.roamjs.extension.smartblocks?.triggerSmartblock({
+        srcUid: legacyTemplateNode.uid,
+        targetUid: pageUid,
+      });
+    // The image query needs the template's blocks; without an image, don't wait on SmartBlock prompts.
+    if (imageUrl) await smartblockRun;
+    else void smartblockRun;
     await handleImageCreation({
       pageUid,
       discourseNodes,

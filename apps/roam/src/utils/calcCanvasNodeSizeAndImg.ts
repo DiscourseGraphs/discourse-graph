@@ -110,6 +110,7 @@ const calcCanvasNodeSizeAndImg = async ({
       extensionAPI,
       parentUid,
       inputs: { NODETEXT: nodeText, NODEUID: uid },
+      local: true,
     });
     const resultUid = results.allProcessedResults[0]?.uid || "";
     imageUrl = getFirstImageByUid(resultUid);
