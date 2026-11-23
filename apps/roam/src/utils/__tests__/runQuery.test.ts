@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OnloadArgs } from "roamjs-components/types/native";
 
 const { fireQuery } = vi.hoisted(() => ({ fireQuery: vi.fn() }));
@@ -22,6 +22,10 @@ describe("runQuery", () => {
     vi.stubGlobal("window", {
       roamAlphaAPI: { util: { generateUID: () => "uid" } },
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("forwards local so callers can read blocks the backend has not synced", async () => {

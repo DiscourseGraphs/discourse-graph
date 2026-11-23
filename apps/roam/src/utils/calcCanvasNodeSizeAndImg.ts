@@ -79,11 +79,13 @@ const calcCanvasNodeSizeAndImg = async ({
   uid,
   nodeType,
   extensionAPI,
+  local,
 }: {
   nodeText: string;
   uid: string;
   nodeType: string;
   extensionAPI: OnloadArgs["extensionAPI"];
+  local?: boolean;
 }) => {
   const allNodes = getDiscourseNodes();
   const canvasSettings = Object.fromEntries(
@@ -110,7 +112,7 @@ const calcCanvasNodeSizeAndImg = async ({
       extensionAPI,
       parentUid,
       inputs: { NODETEXT: nodeText, NODEUID: uid },
-      local: true,
+      local,
     });
     const resultUid = results.allProcessedResults[0]?.uid || "";
     imageUrl = getFirstImageByUid(resultUid);

@@ -47,6 +47,7 @@ const handleImageCreation = async ({
   imageUrl,
   extensionAPI,
   text,
+  templateReady,
 }: {
   pageUid: string;
   discourseNodes: ReturnType<typeof getDiscourseNodes>;
@@ -54,6 +55,7 @@ const handleImageCreation = async ({
   imageUrl?: string;
   extensionAPI?: OnloadArgs["extensionAPI"];
   text: string;
+  templateReady?: Promise<unknown>;
 }) => {
   const canvasSettings = Object.fromEntries(
     discourseNodes.map((n) => [n.type, { ...n.canvasSettings }]),
@@ -83,6 +85,8 @@ const handleImageCreation = async ({
 
     if (keyImageOption === "query-builder") {
       if (!extensionAPI) return;
+      // The query must see the template's blocks, so wait for an async template run.
+      await templateReady;
 
       const parentUid = resolveQueryBuilderRef({ queryRef: qbAlias });
       const results = await runQuery({
@@ -164,14 +168,13 @@ export const createBlocksFromTemplate = async ({
     canUseLegacySmartBlock &&
     window.roamjs?.extension?.smartblocks
   ) {
-    const smartblockRun =
+    // Not awaited here: only QB image placement waits; a failing SmartBlock never blocks creation.
+    const templateReady = Promise.resolve(
       window.roamjs.extension.smartblocks?.triggerSmartblock({
         srcUid: legacyTemplateNode.uid,
         targetUid: pageUid,
-      });
-    // The image query needs the template's blocks; without an image, don't wait on SmartBlock prompts.
-    if (imageUrl) await smartblockRun;
-    else void smartblockRun;
+      }),
+    ).catch(() => undefined);
     await handleImageCreation({
       pageUid,
       discourseNodes,
@@ -179,6 +182,7 @@ export const createBlocksFromTemplate = async ({
       imageUrl,
       extensionAPI,
       text,
+      templateReady,
     });
   } else {
     await createBlocks();
