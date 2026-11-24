@@ -1,0 +1,47 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M87WEKPR5F1MY0X69JH1K8TA",
+  "strategy": "manual-commit",
+  "branch": "mira-collab2",
+  "checkpoints_count": 48,
+  "files_touched": [
+    "apps/obsidian/manifest.json",
+    "apps/website/app/(display)/display/[platform]/[space_key]/[local_id]/page.tsx",
+    "apps/website/app/(display)/display/[platform]/[space_key]/page.tsx",
+    "apps/website/app/(display)/display/loadDisplayNode.ts",
+    "apps/website/app/(display)/display/loadDisplaySpace.ts",
+    "apps/website/app/(display)/display/requestOrigin.ts",
+    "apps/website/app/(display)/display/spaceQueries.ts",
+    "apps/website/app/(display)/layout.tsx",
+    "apps/website/app/Globals.d.ts",
+    "apps/website/app/api/content/[platform]/[space_key]/[local_id]/route.ts",
+    "apps/website/app/api/data/[platform]/[space_key]/[local_id]/route.ts",
+    "apps/website/app/api/data/[platform]/[space_key]/route.ts",
+    "apps/website/app/api/data/nodeData.ts",
+    "apps/website/app/api/data/route.ts",
+    "apps/website/app/utils/conversion/convert.ts",
+    "apps/website/app/utils/conversion/jsonld.ts",
+    "apps/website/app/utils/conversion/nodeLookup.ts",
+    "apps/website/app/utils/supabase/_test_success.ts",
+    "apps/website/package.json",
+    "apps/website/public/docs/roam/dg-schema02.PNG",
+    "apps/website/test/unit/convert.test.ts",
+    "pnpm-lock.yaml"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 1224,
+    "cache_creation_tokens": 1809952,
+    "cache_read_tokens": 121739936,
+    "output_tokens": 430144,
+    "api_call_count": 505
+  }
+}

@@ -1,0 +1,423 @@
+I'd like you to have a look at https://roamresearch.com/#/app/discourse-graphs/page/igzkQFr4r . There is a decision there that the MCP client will consume the CrossApp node format. When we designed that format, we said it would be an internal format, to abstract communication of the platform plugins with the DB; Ideally I'd like all external communication to be JSON-LD, so DiscourseGraph graphs are fully in the web of LinkedOpenData. I also think the JSON-LD is more self-documenting than the CrossApp format, for MCP consumption. Now, we control the MCP for now; but ideally it could become a skill, and then its status as internal tool vs external protocol becomes fuzzier. I also feel that whatever the MCP receives is more likely to be exposed to other users for further treatment, solidifying the CrossApp data format as something others are likely to use. 
+Now, I also think it is something we can change later; starting with CrossApp data, and moving on to JSON-LD later. The CrossApp data is easier to use now than JSON-LD, which still sits in the mira-collab branch. But I don't think it's a huge difference to make that ready either. It's also not a huge extra cost to switch the MCP from one to another when both are ready. So... am I missing costs or benefits of using JSON-LD at the outset, or after an intermediate period? Can we do a cost-benefit analysis?
+
+---
+
+Ok, all that is useful. Actually, let's open the ID issue, which is currently unsettled: see ((38_5EFk3P)), I was going to bring it up next. (Detail first: I thought the crossApp would have a distinct API point than the JSON-LD, I did not think of negotiation, and I'm not sure that's the right call, but not strictly against it either.) 
+Right now, the JSON-LD is, as you noted, using database Ids. I saw it as the easiest way to create a RESTful identity; but I have been thinking of using the source_local_id as the last part of the URI. I cannot use the RID, as it can be a full URI and not a fragment. For the same reason, I cannot use the space URL in the first segment of the api, and have to use the space's database Id. I'm now less sure, and my mind is going in another direction: Maybe maintain the database centric @id, but also give the RID with a owl:sameAs. This should dovetail with a more generic idea I had for MIRA: Read /Users/maparent/OpenSource/mira-repos/linkedopendata-at/atproto-linked-data-proposal.md
+
+---
+
+skos feels wrong, but dct:identifier is worth considering; but then I would apply it to everything. We may coin our own relation, if needed. When you say MCP could start with RID, and use the sameAs to bridge, we would have to tell it about that identifier, though. Still doable. But do you think this is enough to allow the delay?
+Adding an indirection: Yeah, that makes the RESTful API less transparent, does it not?
+
+---
+
+Still thinking. The way you redesigned the JSON-LD Ids, (following the broker specifications tbh) they carry much of the same information as the RID; indeed the RID could be reconstituted from them (with rather a lot of shared knowledge however.) Is it still worth having the RID?
+
+---
+
+Ok. Let's look at what the pro/con table looks like now. I'd like to leave the dgb:rid vs owl:sameAs issue open for now.
+
+---
+
+There's also a risk that people start building on CrossApp because it's visible through the MCP, please add this back.
+We have to make this intelligible for people who do not yet know much about the broker design, and we have to explain the benefits of JSON-LD. So explicit is better than implicit.
+
+---
+
+Oh, just one thing about the api endpoint: Trang's work is more recent, but earlier we had settled on `/api/internal/space/[space_id]/concept/[id]`, see ((1OhxQeTEs))
+
+---
+
+Correct, not implemented. I was thinking the internal route would be RESTful CrossApp, and the mira-collab would still use /api/data/ (with your added platform)
+
+---
+
+I don't think we should have separate RESTful and retrieval. We need to settle no api/v1 or internal. I'm not deadly attached to the latter, but it did convey something.
+
+---
+
+Yes, with the big caveat that it's a recommendation for team review.
+
+---
+
+Great. Ready to post. Where should we post it? Thinking under ((qWNTFDfk1)) and then we can point to it in Trang's spec.
+
+---
+
+Yes.
+
+---
+
+I'd say both, with abbreviated wording the second time (also see...)
+
+---
+
+Just a small correction: You have it locked that we will provide the text as markdown. I actually would like that to be subject to content negotiation, with HTML as primary, since it allows for text anchors. That is also to be negotiated with the team, but just don't take the Markdown for locked-in.
+
+---
+
+Leave it for later, thank you. Correct call not changing Trang's text there.
+
+---
+
+Trang informed me that the latest spec was now https://roamresearch.com/#/app/discourse-graphs/page/igzkQFr4r , so we need to upate the references on both sides.
+
+---
+
+yes.
+
+---
+
+I'm getting strong pushback for the internal (CrossApp) route design. Base argument: As an api user, why should I have to know the platform to get a node? Or even decompose the RID into parts? So the design they want is essentially: `/api/internal/v1/node/<url-encoded-rid>` . I'm willing to let go of the platform segment, (we could use a hash of the space url, though that's more shared knowledge) but I want the space segment because I see it as a RESTful endpoint in its own right, where the upsert_nodes should live, for example. (I also had to justify that upsert is at the space level, because it allows to only check write permissions once.) And then I was asked "Why RESTful?". Ok, so now I have to explain why REST is better API design, which I find discouraging, but I guess this is just a matter of what I think of as common knowledge being only common to a subset of developers. But first, it's true that the route they propose would work, and I have to explain the pros and cons vs what we proposed, or a variant thereof, and it's also true that shared knowledge of decomposing the RID is a bad smell. I guess the search api endpoint could just return the RESTful URLs, with the rid playing the same role as sameAs in the jsonld design. But then the internal references would probably use source_local_id or RID, not RESTful URLs, so the translation would still be there.
+
+---
+
+Let's iterate first. Should the first route (lookup) then not provide a 301? It's an extra round-trip, I guess...
+The only unique space identifier we have now is the URI. You proposed replacing it with the space key, and that's reasonable, but not unique. 
+I agree fully client splitting is an anti-pattern. But when you say "the server should write the link next to the rid", that makes sense but it's clearly an extension to the CrossApp format! (Though it does follow the pattern of the atproto broker.)
+
+---
+
+1. Right. 2. That's what I want, but it means we have to sell 3. I fear they'll choose c, unless I sell the value of link-following. But you made a good point for them: At the internal level, there should not be two distinct identities, even if we find a way to push the link alongside. There being two identities is confusing for no good reason. And if there is only one, it should probably be the RID. The dual identity only makes sense in the JSON-LD world.
+
+---
+
+Not where I want to land, but besides being a strategic retreat as you point out, I am getting less and less happy with the dual-identity smell. I don't think your list of what we give up would convince anyone. I would add simple link-following, and maybe that's worth making a case, but... I'm not even sure I would buy it. What annoys me the most (and not them) is that the containment hierarchy between nodes and spaces is totally hidden. (I understand what you say about query string being part of REST, but it flies against my instincts as well as convention.) So... nothing strong enough.
+
+---
+
+I think we still have to build the argument about why containment in URL is useful for JSON-LD. We explained how it's possible, but we should explain why the convention is beneficial.
+
+---
+
+Yes.
+
+---
+
+yes.
+
+---
+
+yes to the reword. I'm fine with Roam being the reference version, but just add a note in the local copy that it is obsolete and a link to roam.
+
+---
+
+Ok. I squashed mira-collab. Note that writing and validating nodes is not yet fully functional, but we can read nodes, such as http://localhost:3000/api/content/65215/156598 . How long should it take to make the changes to have a good web view of the node? Assume we're dealing with public nodes. Let's try to modify both /api/content and /api/data to use the new routes we decided on. We want to add the sameAs with the Rid. Making the node content look exactly like Roam is out of scope, but a relations panel would be nice.
+
+---
+
+1 yes, including the isolation. 2. yes.
+
+---
+
+It works after a restart. Note that I published a relation, so http://localhost:3000/api/data/roam/discourse-dev-graph/J2-dESZJc?schema=true&context=true gives it
+
+---
+
+Yes
+
+---
+
+Actually forget the importer, that is for later.
+
+---
+
+Actually let's think this through. Should we provide each referenced space as a prefix in the context, maintaining CURIEs? (We could locally define s1, s2, s3...) Or use full URIs when appropriate? We should still certainly have CURIEs for local nodes.
+
+---
+
+here is nice, but it can wait.
+
+---
+
+Question: Should we have two versions, one with the raw content which can be referenced by the JSON-LD, and one with the full web view? Or do you think the fact that we're referencing the raw content with the #content hash still good even with the full view? The full view will take longer to build, I guess.
+
+---
+
+I think two paths. The link to data should actually be the canonical rel. One thing: Can I justify the hierarchy there? Maybe `node?rid=` is fine for the web views...
+
+---
+
+I like item 4, it's simple. I think... forget canonical and content negociation, it adds complexity for no good reason. I'm uneasy about calling the public view "node", as it includes schemas and relations. How about "display"? (Not sure) I would like it to keep the #content structure. Ah, and in another session you mentioned that the json-ld stanza should be outside of the #content block, which I think is correct. Good point about #content not working for markdown, maybe I should remove it from the JSON-LD centric reference.
+
+---
+
+Yes.
+
+---
+
+Oh actually I'd still like the content route to have the JSON-LD metadata. It could be in the HEAD?
+
+---
+
+Relation whose other end is private: not really needed. We only publish relations when both ends are public. Obsidian example: http://localhost:3000/display/obsidian/837541d3a06d1871/01a11c81-172e-7f42-9ccd-8a1fef7afc69
+
+---
+
+Sorry, added it.
+
+---
+
+Yes, the yaml should be a collapsable CODE block, I guess. Ah, I get an error from NextJS on the page, probably on backend code: 
+
+
+<pasted_content id="9462">
+## Error Type
+Runtime TypeError
+
+## Error Message
+r["@context"].toLowerCase is not a function. (In 'r["@context"].toLowerCase()', 'r["@context"].toLowerCase' is undefined)
+
+Next.js version: 16.2.6 (Turbopack)
+</pasted_content id="9462">
+
+---
+
+Could be about safari extension. Btw, it should not be a collapsable block in the raw content!
+
+---
+
+Actually... I'm thinking to make the point about hierarchies, we should have a display view of the space, with a list of readable nodes.
+
+---
+
+Yes, that was midflight. Solved. Ah, and maybe instance lists for the schema pages...
+
+---
+
+And the instance pages name their type, that should also be a link
+
+---
+
+Great! I introduced a twist: Cross-space relations. See http://localhost:3000/display/obsidian/5aeec47f0b628848/019e4ffd-0207-7340-84df-071b6731e8b2 for example. It works great already, but it would be nice to have a marker that this is crossing space boundaries.
+
+---
+
+The badge works. Actually puzzled that we cannot read anonymously, everything seems to be in place.
+
+---
+
+Ah, I was looking at the wrong space, sorry. Noting that the obsidian space page does not show the relations; maybe it's confused by that I published the relation and not the relation triple?
+
+---
+
+No, I see the interest, but I think that may be confusing. Maybe what would be easier is a link to the relation object in the relation list of the node instance. (Maybe with a link icon to avoid adding text)
+
+---
+
+Thank you. Ok, amazing work. I checked it in as a new commit on a new branch (mira-collab2). Now... I'm thinking that I would like to keep two branches, old and new url schemes; but each branch would have two commits (above eng-1837), one just the read, which works, and then the import machinery, which does not work yet. I normally do the git work, but in this case it's a lot of finicky surgery, could you do it?
+
+---
+
+Ok. I've also actually reset mira-collab2 to read-only, and the second commit is on mira-collab2-write.
+
+---
+
+Good. There's one last piece of work to do to make this something people can play with: In the publish button in roam and obsidian, we show the groups we're part of. Let's add a publish to web button. It will reuse the publishing machinery, but use the everyone group. It could also open the page in the browser after it's published.
+
+---
+
+Excellent! Type error: Ok, this is already failing on eng-1837? Annoying. I switched to that branch, it may be worth correcting here.
+
+---
+
+Yes, check-type now works, thanks!
+
+---
+
+no they were rebaesd.
+
+---
+
+Michael is progressing in what I see as exactly the wrong direction : ((n0HncEUMz)) I need to explain why we should not try to coin stable unique identifiers in the database.
+
+---
+
+For me it's more fundamental than that: If we mint a uuid for Roam nodes, where do we store it? Database is the wrong place, because we need to be able to resync from scratch, and then it stops being stable. I guess we could store it in props for roam, but it's duplicating the Roam identity for no good reason; and not all future platforms will allow us to store arbitrary metadata. We need to have stable identities for platforms where we have read-only access.
+
+---
+
+Fairly good. Detail: I'd like to qualify "Keep the RID as the node's identity."  I'm also having an argument that we should not make the rid mandatory in CrossApp design, because most of the time we have a space context and can get away with localId, which avoids payload bloat. The other argument is that upsert is in node context, and putting a RID as the identity means either validating we're in the same space (why?) or checking space permissions for every node in the upsert (painful.) (See https://linear.app/discourse-graphs/issue/ENG-2504/use-one-crossappnode-type-for-node-reads-and-writes#comment-0b20b8ec )
+
+---
+
+Yes good. Paste in my daily notes under ((tUmLcdMmn))
+
+---
+
+Ok, we had a long talk about this yesterday, and it did not go my way. Basically Michael questions why Nodes should be bound to a space, if they're not coming from a platform. He has a real point I did not think of, which is that there is a use case for an abstraction of a node that is synchronized between many platforms, and hence many spaces. I think that should be a distinct object from the platform-mirroring nodes, but I would tend to make nodes created on the Web part of a per-user workspace (adding the Web platform) vs the cross-app abstraction. But I'll freely admit that last part is tentative and may be wrong. I'm uncomfortable with Space-less nodes as prentending to be a view from nowhere, but they are saying it's a burden on the user. I'll think that through further in the collaboration use case conversations. BUT where I want to build on this discussion is: Michael wants us to assign UUIDv7 to each node, so we have a space-less unique key for nodes. I'm extremely uncomfortable with that, but he is not swayed by the arguments I had: Fragile in front of the risk of DB crash (we have daily backups) and possibility of federated DG instances with overlapping sets of nodes. I did concede that, if we were to replace all DB ids by UUIDs, we could use UUIDv5 based on the RIDs for platform-based nodes. His counterpoint is that we have to change the Space URIs, because of previous mistakes, and we have to pay the cost of migrations, so RID stability is an illusion. I think this is something that could be solved, but.... One thing I want  to hold on to: At some point we will want to import nodes from platforms we don't control (such as MIRA ATProto records.) We will not be able to add our identifiers platform-side, so we are responsible for the mapping table if it's not a derivation; which is both a point of fragility and complexity. That I need to develop into a more serious use case.
+
+---
+
+The MIRA record Id is something I am working on; see ~/OpenSource/mira-repos/linkedopendata-at/description-text-proposal.md
+
+---
+
+I agree it makes my argument more internally consistent, but that document (and sorry for the mistake) is also my work, unapproved, and needs justification. We really need to start from the general case that DG will benefit from importing/federating various external data sources.
+
+---
+
+Worth checking, and yes I want a use case from there.
+
+---
+
+Ah, an argument Michael made which we need to address: I said v5 has to build on the identity of each source. He said that having to deal with each source's identity was unsustainable. I think that's a bad faith argument, and it's a drop against some of the syncing we're speaking about, but we should explain how it's a burden everyone else has accepted. I even had to argue that ATProto IDs were not likely to change soon. 
+Your caution about content hashes: Yes, some platforms will only have content hashes (IPLD comes to mind) and no stable names. Then of course minting names becomes something we have to do. But in many cases we have to look a bit harder for names (being honest about the real cost of the previous point.)
+A small point I want to make: I did not start with UUIDs because I did not want to bloat the indexes. Having v5 also has an index performance cost. We need to acknowledge that there is a cost, besides the cost of rebuilding the database around new ids.
+
+---
+
+I would not normally be keen to double up the keys, because that's another form of bloat; but it may make sense so that some other indices remain small. Is there not an insert cost to having three unique indices? (integer Id, UUID, space_id+source_local_id) But maybe that's offset by the other indices being smaller. Will have to think about it.
+And another thing: My broker architecture is not accepted, and does not strengthen my argument as an outside source, but it was still presented and well-received by Jon of SciOS. It shows I have thought through some of the consequences of this. So I would still include it.
+
+---
+
+Btw if you need an external link to my atproto proposal it's here: https://github.com/MIRA-science/linkedopendata-at/blob/main/atproto-linked-data-proposal.md
+It was presented at https://www.iosp.science/ more generally, not just to Jon, but Jon expressed appreciation for the model, and he's very central to MIRA development.
+Good idea about hash indices because uniqueness is handled by the old index.
+
+---
+
+I made small changes to how Jon is referred to, but all good. I would make the index alternative a bit more prominent, as a separate bullet point, and emphasize that we get a lot of benefits for much smaller cost.
+
+---
+
+Good point, but it's easy enough to reuse the UUID as a source_local_id in that case. (Maybe base64 encoded to save bytes, but the point remains.)
+
+---
+
+Ok. Happy with the content now but we need to rethink the form. I would like to separate the use case from all discussions of the solution proposal. The former is a Use case node in Roam, and the latter an Issue.
+
+---
+
+i replaced "we're about to" with "we're considering" in line 14 of the issue. I've made more changes in another session, so please re-read and update appropriate memories.
+
+---
+
+Ok. Now on the link problem. Maybe transform the issue into a Project, which can the Address the use case?
+
+---
+
+Agree on Initiative/Inter-graph functionality. Go ahead and create the pages.
+
+---
+
+closing, save memory
+
+---
+
+Ok. Just thinking... how does this compare to my original identity design? (Not the URL design, I'm dropping that.) I.e. Use the RID for imported nodes and the URL of the JSON-LD (maybe even with the database integer id as last component) for DG nodes? What is the UUID really buying us?
+
+---
+
+Let's keep the project exactly as it is, but have a section explaining what it replaces (it should be another project, but it's the Noop project) and what are the cost/benefits choosing between the two options.
+
+---
+
+Ok, I said no-op, but maybe not the best name. Let's call it the current design.
+When we say UUIDv5 does not add stability, it's true, but I don't want to say something negative about v5, since it's what I'm pushing as plan B (against v7 everywhere.)
+In the negatives of UUIDs everywhere (5+7), I'm thinking that the published identity would always be be a URI, not a URL, which is a loss in terms of open linked data.
+Though maybe we could use the URL ending with the UUID in all cases? So maybe not... but that would be a change.
+
+---
+
+Roam RIDs are https urls... pointing to Roam! Obsidian RIDs are KOI ORNs, a UID. But in the current design, I would use the JSON-LD URL as identity even for imported nodes, with a sameAs in the JSON-LD, a rel attribute in html views, and a route that can redirect from a rid=... query.
+
+---
+
+Sorry, I said "Obsidian RIDs are KOI ORNs, a UID.", I meant "Obsidian RIDs are KOI ORNs, a URN."
+
+---
+
+Ah, a detail: "- A UUID carries less than a RID. Getting the RID back from a UUID needs a lookup." does not hold if we use JSON-LD URLs for imported nodes.
+
+---
+
+Ok, ready to post. To be honest, in the proposal, where we say that the identity should be a urn:uuid:, we should point to the block where the alternative to use https with a uuid end is considered.
+
+---
+
+ok, thank you, that was helpful.
+
+---
+
+Sorry, I lost that context. I think we have two viable options, and I won't lose sleep if we go to the new project. You went through the pros and cons, what would your balance be?
+
+---
+
+I added a pointer, it's good. In comparing the versions, would most of the benefit not accrue just from using UUIDv7 for DG nodes, within the current design?
+
+---
+
+Actually... the middle option is what I would like the comparison to be with. It's true I was still thinking about DB ids, but I was uncomfortable with it. And I was resisting space-less URIs, I guess... So sorry, that will be another rewrite. Call it initial design rather than current design; and let's write the middle option as "current design with UUID for DG nodes", as the base option, and this is what to compare the project with. To be honest, the project may still win, at least with LOD URLs, in that if we're going to have UUIDs we may as well have a UUID column and index type.
+
+---
+
+When you write "Cost of keeping the base option", do you mean the initial design? Because it would not apply to the middle option.
+
+---
+
+I was not thinking about the middle option in this way, but yes, yours is clearer. And yes, since it is not what I had in mind, the middle option should not be called the base option, but the hybrid option. I think they should be separate entries, with the initial option first, why the project is better (benefits of uuid7) and the hybrid option option as a separate footnote... because though it's better than mine, it offers no true benefit over the project. (Unless it could be an intermediate step as you suggest?)
+
+---
+
+Nobody read this yet, just replace wholesale.
+
+---
+
+Thinking more. what is being replaced is really the scenario where a space identifier was to always be part of the URL, and the hybrid is when it is to be only sometimes part of the URL. The fact that the DG has a UUIDv7 is a precision, not a replacement of a previous decision. Does that make sense?
+
+---
+
+Tbh the integer id was an earlier design, but one I knew I would replace. But yes, please rewrite with that cleaner narrative. Again I'm pretty sure nobody read it yet.
+
+---
+
+Just a note: below, in related work, we had "I've worked through these consequences". The referent is now quite far, so I reformulated "I've worked through the consequences of dual Ids "
+
+---
+
+I agree "of identifiers derived from a native one" is clearer, replaced.
+
+---
+
+Ok, another unfortunate point. One of our keys arguments is "Federation is hypothetical: The use case doesn't need federation. It needs two labs importing the same paper". But that's not strictly true now, since the source nodes are notes taken from the paper, not the paper itself. I'm afraid the examples do rely on future work, whether importation or federation.
+
+---
+
+I'm pretty sure that's correct, but still worth checking. 
+Foreign records: It's really only valid for mutable foreign records we fork, I guess; otherwise the same logic that I applied to one-way mirrors not being materialized applies.
+
+---
+
+Let's first write the rewritten objection. I think the paper example should link to the ((PEOk_Q08b)) block in the use case. I'm also thinking the use case needs to be expanded with Nanopubs and MIRA records, even if they are still hypothetical.
+
+---
+
+Yes.
+
+---
+
+Ok. on foreign records... It's obvious why we won't materialize cross-platform DG imports: We already have them in the DB. BUT in the case of foreign records, I suspect we may or may not materialize them, depending on how secure we are that they will remain available. So... probably we'll materialize them just to be sure. How does that affect the argument?
+
+---
+
+Yes.
+
+---
+
+Maybe we could have a note that there is a variant where the cache is optional, in which case the foreign identifier is even more necessary.
+
+---
+
+Ok. Another thought, but not sure it's related. ATProto has "strong keys", with the post identity and CID (content-id, a hash of the content.) I'm thinking we should compute and store CIDs for all nodes.
+
+---
+
+Not yet, but I agree with your analysis, do store it in memory. I'm afraid our internal storage mechanism is too unstable, we'll want to store the original platform object, as provided, not normalized.
+
+---
+
+Hmmm... let's see, this may or may not be realistic. Let it lay for now.
