@@ -102,6 +102,11 @@ const CreateRelationDialog = ({
   );
 
   const reportedErrors = useRef(new Set<string>());
+  const reportOnce = (error: string): void => {
+    if (reportedErrors.current.has(error)) return;
+    reportedErrors.current.add(error);
+    internalError({ type: "Create Relation dialog", error });
+  };
 
   // AutocompleteInput calls this through setResult on every keystroke, so it
   // returns errors for its callers to report once instead of reporting them.
@@ -157,7 +162,10 @@ const CreateRelationDialog = ({
   }> => {
     if (selectedTargetUid === "") return { created: false };
     const match = identifyRelationMatch(selectedTargetText);
-    if (match.relation === null) return { created: false };
+    if (match.relation === null) {
+      if (match.error !== undefined) reportOnce(match.error);
+      return { created: false };
+    }
     const { relation, ambiguity } = match;
     if (ambiguity !== undefined)
       internalError({
@@ -237,13 +245,7 @@ const CreateRelationDialog = ({
     setSelectedTargetText(text);
     const match = identifyRelationMatch(text);
     if (match.relation === null) {
-      if (
-        match.error !== undefined &&
-        !reportedErrors.current.has(match.error)
-      ) {
-        reportedErrors.current.add(match.error);
-        internalError({ type: "Create Relation dialog", error: match.error });
-      }
+      if (match.error !== undefined) reportOnce(match.error);
       setSelectedTargetUid("");
     } else {
       setSelectedTargetUid(pageOptions[text]);

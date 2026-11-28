@@ -11,7 +11,6 @@ import type { DiscourseRelation } from "~/utils/getDiscourseRelations";
 import internalError from "~/utils/internalError";
 
 const SOURCE_CLAIM = { title: "[[CLM]] - source claim", uid: "clm-1" };
-const UNIDENTIFIED_TITLE = "[[EVD]] - unidentified page";
 const SUPPORTS = {
   source: "_EVD-node",
   destination: "_CLM-node",
@@ -23,16 +22,18 @@ const SUPPORTS = {
 const mocks = vi.hoisted(() => ({
   relations: [] as DiscourseRelation[],
   pages: [] as [string, string][],
+  unidentifiedTitle: "[[EVD]] - unidentified page",
 }));
 vi.mock("~/utils/getDiscourseNodes", () => ({
   default: () => [
     { type: "_CLM-node", text: "Claim", format: "[[CLM]] - {content}" },
     { type: "_EVD-node", text: "Evidence", format: "[[EVD]] - {content}" },
+    { type: "_SRC-node", text: "Source", format: "{content}" },
   ],
 }));
 vi.mock("~/utils/findDiscourseNode", () => ({
   default: ({ title }: { title: string }) => {
-    if (title === "[[EVD]] - unidentified page") return false;
+    if (title === mocks.unidentifiedTitle) return false;
     if (title.startsWith("[[CLM]]")) return { type: "_CLM-node" };
     if (title.startsWith("[[EVD]]")) return { type: "_EVD-node" };
     return false;
@@ -57,9 +58,29 @@ vi.mock("~/utils/discourseContextMutationRefresh", () => ({
 vi.mock("roamjs-components/queries/getPageTitleByPageUid", () => ({
   default: () => SOURCE_CLAIM.title,
 }));
-vi.mock("roamjs-components/components/MenuItemSelect", () => ({
-  default: () => null,
-}));
+vi.mock("roamjs-components/components/MenuItemSelect", async () => {
+  const { createElement, Fragment } = await import("react");
+  return {
+    default: ({
+      items,
+      onItemSelect,
+    }: {
+      items: string[];
+      onItemSelect: (item: string) => void;
+    }) =>
+      createElement(
+        Fragment,
+        null,
+        items.map((item) =>
+          createElement(
+            "button",
+            { key: item, onClick: () => onItemSelect(item) },
+            item,
+          ),
+        ),
+      ),
+  };
+});
 vi.mock("roamjs-components/util/renderOverlay", () => ({ default: vi.fn() }));
 vi.mock("roamjs-components/components/Toast", () => ({ render: vi.fn() }));
 
@@ -121,13 +142,27 @@ const typeTarget = (query: string): void => {
   }
 };
 
-const clickCreate = async (): Promise<string> => {
+const clickButton = (text: string): HTMLButtonElement => {
   const button = [...document.querySelectorAll("button")].find(
-    (b) => b.textContent === "Create",
+    (b) => b.textContent === text,
   );
-  expect(button?.disabled).toBe(false);
+  if (!button) throw new Error(`No "${text}" button`);
+  return button;
+};
+
+const pickHighlightedSuggestion = (): void => {
+  const suggestion = document.querySelector<HTMLElement>(
+    ".roamjs-autocomplete-input a",
+  );
+  if (!suggestion) throw new Error("No suggestion is showing");
+  act(() => suggestion.click());
+};
+
+const clickCreate = async (): Promise<string> => {
+  const button = clickButton("Create");
+  expect(button.disabled).toBe(false);
   await act(() => {
-    button?.click();
+    button.click();
     return Promise.resolve();
   });
   await vi.waitFor(() => expect(renderToast).toHaveBeenCalled());
@@ -198,7 +233,7 @@ it("does not report one symmetric relation that matches in both directions", asy
 
 it("reports a target whose node type cannot be identified once per dialog", () => {
   mocks.relations = [{ ...SUPPORTS, id: "only-definition" }];
-  mocks.pages = [...mocks.pages, [UNIDENTIFIED_TITLE, "evd-3"]];
+  mocks.pages = [...mocks.pages, [mocks.unidentifiedTitle, "evd-3"]];
   openDialog();
 
   typeTarget("unidentified");
@@ -208,4 +243,32 @@ it("reports a target whose node type cannot be identified once per dialog", () =
     type: "Create Relation dialog",
     error: "Could not identify node downstream",
   });
+});
+
+it("reports on Create a picked target that has no relation under a newly chosen relation name", async () => {
+  mocks.relations = [
+    { ...SUPPORTS, id: "supports" },
+    {
+      id: "cites",
+      source: "_SRC-node",
+      destination: "_CLM-node",
+      label: "Cited By",
+      complement: "Cites",
+      triples: [],
+    },
+  ];
+  openDialog();
+
+  typeTarget("evidence one");
+  pickHighlightedSuggestion();
+  act(() => clickButton("Cites").click());
+  const toastText = await clickCreate();
+
+  expect(internalError).toHaveBeenCalledTimes(1);
+  expect(internalError).toHaveBeenCalledWith({
+    type: "Create Relation dialog",
+    error: "Could not find the relation",
+  });
+  expect(createReifiedRelation).not.toHaveBeenCalled();
+  expect(toastText).toBe("Failed to create relation");
 });
