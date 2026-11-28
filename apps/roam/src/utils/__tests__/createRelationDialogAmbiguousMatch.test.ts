@@ -142,7 +142,7 @@ const typeTarget = (query: string): void => {
   }
 };
 
-const clickButton = (text: string): HTMLButtonElement => {
+const findButton = (text: string): HTMLButtonElement => {
   const button = [...document.querySelectorAll("button")].find(
     (b) => b.textContent === text,
   );
@@ -159,7 +159,7 @@ const pickHighlightedSuggestion = (): void => {
 };
 
 const clickCreate = async (): Promise<string> => {
-  const button = clickButton("Create");
+  const button = findButton("Create");
   expect(button.disabled).toBe(false);
   await act(() => {
     button.click();
@@ -261,7 +261,7 @@ it("reports on Create a picked target that has no relation under a newly chosen 
 
   typeTarget("evidence one");
   pickHighlightedSuggestion();
-  act(() => clickButton("Cites").click());
+  act(() => findButton("Cites").click());
   const toastText = await clickCreate();
 
   expect(internalError).toHaveBeenCalledTimes(1);
