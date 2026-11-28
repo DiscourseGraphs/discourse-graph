@@ -1,4 +1,4 @@
-import type { ContentType } from "@repo/content-model";
+import type { ContentType } from "@repo/content-model/constants";
 import { Enums, type Json } from "./dbTypes";
 
 // An identifier for objects in the platform. Expected to be unique within the platform.
@@ -96,6 +96,7 @@ export type CrossAppAsset = {
 
 // A node instance
 export type CrossAppNode = CrossAppBase & {
+  modifiedAt: Date;
   nodeType: LocalId;
   // The title stripped of the node type's title format ("[[CLM]] - {content}"
   // -> the {content} part). Equals the title when the type has no format or
@@ -104,6 +105,7 @@ export type CrossAppNode = CrossAppBase & {
   slots?: Record<string, LocalId>;
   content: {
     direct: InlineCrossAppContent;
+    directAndDescription?: InlineCrossAppContent;
     full?: InlineCrossAppTypedContent;
   };
   // The assets referenced by `content.full` whose bytes are stored. One that could not
@@ -111,6 +113,8 @@ export type CrossAppNode = CrossAppBase & {
   // does any link that was never an asset.
   assets?: CrossAppAsset[];
 };
+
+export type CrossAppNodeWithRid = CrossAppNode & { rid: Rid };
 
 // A relation instance
 export type CrossAppRelation = CrossAppBase & {

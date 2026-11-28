@@ -35,6 +35,8 @@ Example: ( ![[lucide-cog.svg#icon]] )
 
 ## Plugin Store Guidelines
 
+The `Obsidian store scan` CI job runs Obsidian's own scanner (`obsidianmd/obsidian-workflows`) on `apps/obsidian`. Its errors block a store submission, so they fail the job; its warnings don't. The findings are in the job's annotations, not its log: take the job ID from the `scan` URL in `gh pr checks`, then run `gh api repos/DiscourseGraphs/discourse-graph/check-runs/<job-id>/annotations`.
+
 These rules must be followed for the plugin to be accepted into the Obsidian community plugin store.
 
 ### Security
@@ -91,6 +93,8 @@ for (let leaf of app.workspace.getActiveLeavesOfType(MY_VIEW_TYPE)) {
 - Node.js and Electron APIs (`fs`, `crypto`, `os`) are unavailable on mobile
 - If the plugin targets mobile, use web API equivalents: `SubtleCrypto` instead of `crypto`, `navigator.clipboard` for clipboard access
 - Regex lookbehind assertions are not supported on some mobile — avoid them if possible
+- The plugin ships with `isDesktopOnly: false`, so it must load on mobile
+- Node builtins and `electron` are deliberately not in the esbuild `external` array in `scripts/compile.ts`. Marking them external lets a dependency's `require("fs")` reach the bundle and throw on mobile; leaving them out fails the build instead. Replace the dependency rather than re-adding the external
 
 ### Code quality
 

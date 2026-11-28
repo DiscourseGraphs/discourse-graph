@@ -1,3 +1,24 @@
+-- Everyone pseudo-user
+
+CREATE OR REPLACE FUNCTION public.everyone_uid() RETURNS UUID
+IMMUTABLE
+SET search_path = ''
+LANGUAGE sql
+AS $$
+    SELECT '00000000-0000-0000-0000-000000000000'::uuid;
+$$;
+
+COMMENT ON FUNCTION public.everyone_uid IS 'The uid of the everyone pseudo-user. A grant to it applies to every caller, logged in or not.';
+
+-- Revoked explicitly: the declarative sync may create this function before the default privileges apply.
+REVOKE EXECUTE ON FUNCTION public.everyone_uid FROM public;
+-- The ResourceAccess select policy calls it as the caller.
+GRANT EXECUTE ON FUNCTION public.everyone_uid TO anon;
+
+INSERT INTO auth.users (instance_id, id, aud, role, created_at, updated_at, is_super_admin, is_anonymous)
+VALUES (public.everyone_uid(), public.everyone_uid(), 'anon', 'anon', now(), now(), false, true)
+ON CONFLICT (id) DO NOTHING;
+
 CREATE TYPE public."AgentType" AS ENUM (
     'person',
     'organization',
@@ -31,7 +52,7 @@ CREATE TABLE IF NOT EXISTS public."PlatformAccount" (
     agent_type public."AgentType" NOT NULL DEFAULT 'person',
     metadata JSONB NOT NULL DEFAULT '{}',
     dg_account UUID,
-    FOREIGN KEY (dg_account) REFERENCES auth.users (id) ON DELETE SET NULL ON UPDATE CASCADE
+    FOREIGN KEY (dg_account) REFERENCES auth.users(id) ON DELETE SET NULL ON UPDATE CASCADE
 );
 
 ALTER TABLE public."PlatformAccount" OWNER TO "postgres";
@@ -40,9 +61,13 @@ COMMENT ON TABLE public."PlatformAccount" IS 'An account for an agent on a platf
 
 CREATE UNIQUE INDEX account_platform_and_id_idx ON public."PlatformAccount" (account_local_id, platform);
 
-REVOKE ALL ON TABLE public."PlatformAccount" FROM anon;
-GRANT ALL ON TABLE public."PlatformAccount" TO authenticated;
-GRANT ALL ON TABLE public."PlatformAccount" TO service_role;
+-- Clients cannot set who owns an account (dg_account) or change what identifies it (agent_type, platform, account_local_id).
+-- Clients create and upsert accounts through upsert_account_in_space, which also adds the account to the space.
+-- Clients cannot read dg_account, which would show which accounts belong to one person, or metadata, which nothing uses yet.
+-- Reads and updates are granted per column: a new column is hidden from clients until it is added to these grants.
+REVOKE SELECT, INSERT, UPDATE ON TABLE public."PlatformAccount" FROM authenticated;
+GRANT SELECT (id, name, platform, account_local_id, write_permission, active, agent_type) ON TABLE public."PlatformAccount" TO authenticated;
+GRANT UPDATE (name, active) ON TABLE public."PlatformAccount" TO authenticated;
 
 CREATE TABLE public."AgentIdentifier" (
     identifier_type public."AgentIdentifierType" NOT NULL,
@@ -50,16 +75,12 @@ CREATE TABLE public."AgentIdentifier" (
     value VARCHAR NOT NULL,
     trusted BOOLEAN NOT NULL DEFAULT false,
     PRIMARY KEY (value, identifier_type, account_id),
-    FOREIGN KEY (account_id) REFERENCES public."PlatformAccount" (id)
+    FOREIGN KEY (account_id) REFERENCES public."PlatformAccount"(id)
 );
 
 ALTER TABLE public."AgentIdentifier" OWNER TO "postgres";
 
 COMMENT ON TABLE public."AgentIdentifier" IS 'An identifying attribute associated with an account, can be a basis for unification';
-
-REVOKE ALL ON TABLE public."AgentIdentifier" FROM anon;
-GRANT ALL ON TABLE public."AgentIdentifier" TO authenticated;
-GRANT ALL ON TABLE public."AgentIdentifier" TO service_role;
 
 CREATE INDEX platform_account_dg_account_idx ON public."PlatformAccount" (dg_account);
 
@@ -82,18 +103,14 @@ COMMENT ON COLUMN public."LocalAccess".account_id IS 'The identity of the local 
 ALTER TABLE ONLY public."LocalAccess"
 ADD CONSTRAINT "LocalAccess_account_id_fkey" FOREIGN KEY (
     account_id
-) REFERENCES public."PlatformAccount" (id) ON UPDATE CASCADE ON DELETE CASCADE;
+) REFERENCES public."PlatformAccount"(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 ALTER TABLE ONLY public."LocalAccess"
 ADD CONSTRAINT "LocalAccess_space_id_fkey" FOREIGN KEY (
     space_id
-) REFERENCES public."Space" (
+) REFERENCES public."Space"(
     id
 ) ON UPDATE CASCADE ON DELETE CASCADE;
-
-GRANT ALL ON TABLE public."LocalAccess" TO authenticated;
-GRANT ALL ON TABLE public."LocalAccess" TO service_role;
-REVOKE ALL ON TABLE public."LocalAccess" FROM anon;
 
 
 CREATE TYPE public."SpaceAccessPermissions" AS ENUM (
@@ -113,6 +130,11 @@ ADD CONSTRAINT "SpaceAccess_pkey" PRIMARY KEY (account_uid, space_id);
 
 ALTER TABLE public."SpaceAccess" OWNER TO "postgres";
 
+-- Every caller, anon included, gets the everyone pseudo-user's permissions, so it must never edit.
+ALTER TABLE public."SpaceAccess" ADD CONSTRAINT "SpaceAccess_everyone_read_only" CHECK (
+    account_uid <> public.everyone_uid() OR permissions <= 'reader'
+);
+
 COMMENT ON TABLE public."SpaceAccess" IS 'An access control entry for a space';
 
 COMMENT ON COLUMN public."SpaceAccess".space_id IS 'The space in which the content is located';
@@ -124,18 +146,14 @@ COMMENT ON COLUMN public."SpaceAccess".permissions IS 'The permission this accou
 ALTER TABLE ONLY public."SpaceAccess"
 ADD CONSTRAINT "SpaceAccess_account_uid_fkey" FOREIGN KEY (
     account_uid
-) REFERENCES auth.users (id) ON UPDATE CASCADE ON DELETE CASCADE;
+) REFERENCES auth.users(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 ALTER TABLE ONLY public."SpaceAccess"
 ADD CONSTRAINT "SpaceAccess_space_id_fkey" FOREIGN KEY (
     space_id
-) REFERENCES public."Space" (
+) REFERENCES public."Space"(
     id
 ) ON UPDATE CASCADE ON DELETE CASCADE;
-
-GRANT ALL ON TABLE public."SpaceAccess" TO authenticated;
-GRANT ALL ON TABLE public."SpaceAccess" TO service_role;
-REVOKE ALL ON TABLE public."SpaceAccess" FROM anon;
 
 CREATE TABLE IF NOT EXISTS public.group_membership (
     member_id UUID NOT NULL,
@@ -157,21 +175,20 @@ COMMENT ON COLUMN public.group_membership.group_id IS 'The group identifier';
 ALTER TABLE ONLY public.group_membership
 ADD CONSTRAINT "group_membership_member_id_fkey" FOREIGN KEY (
     member_id
-) REFERENCES auth.users (id) ON UPDATE CASCADE ON DELETE CASCADE;
+) REFERENCES auth.users(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.group_membership
 ADD CONSTRAINT "group_membership_group_id_fkey" FOREIGN KEY (
     group_id
-) REFERENCES auth.users (id) ON UPDATE CASCADE ON DELETE CASCADE;
-
-REVOKE ALL ON TABLE public.group_membership FROM anon;
-GRANT ALL ON TABLE public.group_membership TO authenticated;
-GRANT ALL ON TABLE public.group_membership TO service_role;
+) REFERENCES auth.users(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 CREATE OR REPLACE VIEW public.my_groups AS
 SELECT id, split_part(email, '@', 1) AS name FROM auth.users
     JOIN public.group_membership ON (group_id = id)
 WHERE member_id = auth.uid();
+
+REVOKE INSERT, UPDATE, DELETE ON public.my_groups FROM authenticated;
+GRANT SELECT ON public.my_groups TO anon;
 
 CREATE TYPE public.account_local_input AS (
     -- PlatformAccount columns
@@ -185,36 +202,37 @@ CREATE TYPE public.account_local_input AS (
 );
 
 
-CREATE OR REPLACE FUNCTION public.is_my_account(account_id BIGINT) RETURNS boolean
+CREATE OR REPLACE FUNCTION public.my_platform_account_ids() RETURNS SETOF BIGINT
 STABLE SECURITY DEFINER
 SET search_path = ''
 LANGUAGE sql
 AS $$
-    SELECT EXISTS (
-        SELECT 1 FROM public."PlatformAccount"
-        WHERE id = account_id AND dg_account = auth.uid()
-        LIMIT 1
-    );
+    SELECT id FROM public."PlatformAccount" WHERE dg_account = auth.uid();
 $$;
 
-COMMENT ON FUNCTION public.is_my_account IS 'security utility: is this my own account?';
+COMMENT ON FUNCTION public.my_platform_account_ids IS 'security utility: the platform accounts I own. Takes no row column, so a policy runs it once per query.';
 
-CREATE OR REPLACE FUNCTION public.can_access_account(account_uid UUID) RETURNS boolean
-STABLE SECURITY DEFINER
-SET search_path = ''
-LANGUAGE sql
-AS $$
-    SELECT account_uid = auth.uid() OR EXISTS (
-        SELECT 1 FROM public.group_membership
-        WHERE member_id = auth.uid() AND group_id=account_uid
-        LIMIT 1
-    );
-$$;
-
-COMMENT ON FUNCTION public.can_access_account IS 'security utility: Is this my account or one of my groups?';
-
+-- The planner can't inline this function, and its default estimate of 1000 rows makes it scan SpaceAccess instead of using the primary key.
+-- The caller plus their groups is usually a few rows. Measured on generated data: above 10, plans get worse as SpaceAccess grows.
 CREATE OR REPLACE FUNCTION public.my_user_accounts() RETURNS SETOF UUID
 STABLE SECURITY DEFINER
+ROWS 10
+SET search_path = ''
+LANGUAGE sql
+AS $$
+    SELECT auth.uid() WHERE auth.uid() IS NOT NULL UNION
+    SELECT public.everyone_uid() UNION
+    SELECT group_id FROM public.group_membership
+    WHERE member_id = auth.uid();
+$$;
+
+COMMENT ON FUNCTION public.my_user_accounts IS 'security utility: The uids which give me access: myself, my groups, and the everyone pseudo-user.';
+-- Public access: base of the my_* views and of most helpers.
+GRANT EXECUTE ON FUNCTION public.my_user_accounts TO anon;
+
+CREATE OR REPLACE FUNCTION public.my_identity_accounts() RETURNS SETOF UUID
+STABLE SECURITY DEFINER
+ROWS 10
 SET search_path = ''
 LANGUAGE sql
 AS $$
@@ -223,7 +241,9 @@ AS $$
     WHERE member_id = auth.uid();
 $$;
 
-COMMENT ON FUNCTION public.my_user_accounts IS 'security utility: The uids which give me access, either as myself or as a group member.';
+COMMENT ON FUNCTION public.my_identity_accounts IS 'security utility: The uids I act as, myself or a group I belong to. Excludes the everyone pseudo-user, so a public grant never counts as sharing a space.';
+-- Public access: the my_accounts view and the account helpers.
+GRANT EXECUTE ON FUNCTION public.my_identity_accounts TO anon;
 
 CREATE OR REPLACE FUNCTION public.my_permissions_in_space(
     space_id_ BIGINT
@@ -235,6 +255,9 @@ AS $$
     JOIN public.my_user_accounts() ON (account_uid = my_user_accounts)
     WHERE space_id=space_id_;
 $$;
+
+-- Not SECURITY DEFINER: runs as the caller under RLS.
+GRANT EXECUTE ON FUNCTION public.my_permissions_in_space TO anon;
 
 CREATE OR REPLACE FUNCTION public.in_group(group_id_ UUID) RETURNS BOOLEAN
 STABLE SECURITY DEFINER
@@ -254,15 +277,7 @@ AS $$
         WHERE member_id = auth.uid() AND group_id = group_id_ AND admin);
 $$;
 
-CREATE OR REPLACE FUNCTION public.group_exists(group_id_ UUID) RETURNS BOOLEAN
-STABLE SECURITY DEFINER
-SET search_path = ''
-LANGUAGE sql
-AS $$
-    SELECT EXISTS (SELECT true FROM public.group_membership WHERE group_id = group_id_ LIMIT 1);
-$$;
-
-CREATE OR REPLACE FUNCTION public.my_space_ids(access_level public."SpaceAccessPermissions" = 'reader') RETURNS BIGINT []
+CREATE OR REPLACE FUNCTION public.my_space_ids(access_level public."SpaceAccessPermissions" = 'reader') RETURNS BIGINT[]
 STABLE SECURITY DEFINER
 SET search_path = ''
 LANGUAGE sql
@@ -273,6 +288,8 @@ AS $$
         WHERE permissions >= access_level;
 $$;
 COMMENT ON FUNCTION public.my_space_ids IS 'security utility: all spaces the user has access to';
+-- Space select policy; anon can read Space. Public access: the my_* views and the other select policies.
+GRANT EXECUTE ON FUNCTION public.my_space_ids TO anon;
 
 CREATE OR REPLACE FUNCTION public.in_space(space_id BIGINT, access_level public."SpaceAccessPermissions" = 'reader') RETURNS boolean
 STABLE SECURITY DEFINER
@@ -285,40 +302,22 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.in_space IS 'security utility: does current user have access to this space?';
+-- anon can't execute it. Only write paths reach it as the caller, through concept_in_space and content_in_space; anon's reads use my_space_ids. A new policy that anon's queries reach must not call it.
 
-CREATE OR REPLACE FUNCTION public.account_in_shared_space(p_account_id BIGINT, access_level public."SpaceAccessPermissions" = 'reader') RETURNS boolean
+CREATE OR REPLACE FUNCTION public.account_ids_in_shared_spaces(access_level public."SpaceAccessPermissions" = 'reader')
+RETURNS TABLE (account_id BIGINT, unowned BOOLEAN)
 STABLE SECURITY DEFINER
 SET search_path = ''
 LANGUAGE sql AS $$
-    SELECT EXISTS (
-      SELECT 1
-      FROM public."LocalAccess" AS la
-      JOIN public."SpaceAccess" AS sa USING (space_id)
-      JOIN public.my_user_accounts() ON (sa.account_uid = my_user_accounts)
-      WHERE la.account_id = p_account_id
-      AND sa.permissions >= access_level
-    );
+    SELECT DISTINCT la.account_id, pa.dg_account IS NULL
+    FROM public."SpaceAccess" AS sa
+    JOIN public.my_identity_accounts() AS my (uid) ON (sa.account_uid = my.uid)
+    JOIN public."LocalAccess" AS la USING (space_id)
+    JOIN public."PlatformAccount" AS pa ON (pa.id = la.account_id)
+    WHERE sa.permissions >= access_level;
 $$;
 
-COMMENT ON FUNCTION public.account_in_shared_space IS 'security utility: does current user share a space with this account?';
-
-CREATE OR REPLACE FUNCTION public.unowned_account_in_shared_space(p_account_id BIGINT, access_level public."SpaceAccessPermissions" = 'reader') RETURNS boolean
-STABLE SECURITY DEFINER
-SET search_path = ''
-LANGUAGE sql AS $$
-    SELECT EXISTS (
-        SELECT 1
-        FROM public."SpaceAccess" AS sa
-        JOIN public.my_user_accounts() ON (sa.account_uid = my_user_accounts)
-        JOIN public."LocalAccess" AS la USING (space_id)
-        JOIN public."PlatformAccount" AS pa ON (pa.id=la.account_id)
-        WHERE la.account_id = p_account_id
-          AND pa.dg_account IS NULL
-          AND sa.permissions >= access_level
-    );
-$$;
-
-COMMENT ON FUNCTION public.unowned_account_in_shared_space IS 'security utility: does current user share a space with this unowned account?';
+COMMENT ON FUNCTION public.account_ids_in_shared_spaces IS 'security utility: the accounts in spaces where I have at least this access level, and whether each is unowned. Takes no row column, so a policy runs it once per query.';
 
 
 CREATE OR REPLACE FUNCTION public.upsert_account_in_space(
@@ -332,9 +331,12 @@ AS $$
 DECLARE
     platform_ public."Platform";
     account_id_ BIGINT;
-    user_uid UUID;
-    permissions_ public."SpaceAccessPermissions";
 BEGIN
+    -- This function bypasses RLS, so it must check access itself.
+    IF NOT public.in_space(space_id_, 'editor') THEN
+        RAISE EXCEPTION 'Editor access to space % required', space_id_
+            USING ERRCODE = 'insufficient_privilege';
+    END IF;
     SELECT platform INTO STRICT platform_ FROM public."Space" WHERE id = space_id_;
     INSERT INTO public."PlatformAccount" AS pa (
             account_local_id, name, platform
@@ -342,21 +344,7 @@ BEGIN
             local_account.account_local_id, local_account.name, platform_
         ) ON CONFLICT (account_local_id, platform) DO UPDATE SET
             name = COALESCE(NULLIF(TRIM(EXCLUDED.name), ''), pa.name)
-        RETURNING id, dg_account INTO STRICT account_id_, user_uid;
-    IF user_uid IS NOT NULL THEN
-        -- is any permission specified in the input?
-        permissions_ := COALESCE(
-            local_account.permissions,
-            CASE WHEN local_account.space_editor IS true THEN 'editor'  -- legacy
-                 WHEN local_account.space_editor IS false THEN 'reader' END);
-        INSERT INTO public."SpaceAccess" as sa (space_id, account_uid, permissions)
-            VALUES (space_id_, user_uid, least(my_permissions_in_space(space_id_), COALESCE(permissions_, 'editor')))
-            ON CONFLICT (space_id, account_uid)
-            DO UPDATE SET permissions = CASE
-                WHEN permissions_ IS NULL THEN permissions
-                ELSE least(my_permissions_in_space(space_id_), permissions_)
-                END;
-    END IF;
+        RETURNING id INTO STRICT account_id_;
     INSERT INTO public."LocalAccess" (space_id, account_id) values (space_id_, account_id_)
         ON CONFLICT (space_id, account_id)
         DO NOTHING;
@@ -409,19 +397,23 @@ AS $$
     SELECT public.upsert_account_in_space(space_id_, ROW(name_, account_local_id_ ,email_, email_trusted, null, permissions_)::public.account_local_input);
 $$;
 
+COMMENT ON FUNCTION public.upsert_account_in_space IS 'Add an account to a space the caller can edit. Grants no SpaceAccess: the space_editor and permissions fields of the input are ignored.';
+COMMENT ON FUNCTION public.upsert_accounts_in_space IS 'Add accounts to a space the caller can edit, through upsert_account_in_space.';
+COMMENT ON FUNCTION public.create_account_in_space IS 'Legacy wrapper of upsert_account_in_space; permissions_ is ignored.';
+
 -- Space: Allow anyone to insert, but only users who are members of the space can update or select
 
 ALTER TABLE public."Space" ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS space_policy ON public."Space";
 DROP POLICY IF EXISTS space_select_policy ON public."Space";
-CREATE POLICY space_select_policy ON public."Space" FOR SELECT USING (public.in_space(id, 'partial'));
+CREATE POLICY space_select_policy ON public."Space" FOR SELECT USING (id = any((SELECT public.my_space_ids('partial'))::bigint[]));
 DROP POLICY IF EXISTS space_delete_policy ON public."Space";
-CREATE POLICY space_delete_policy ON public."Space" FOR DELETE USING (public.in_space(id, 'editor'));
+CREATE POLICY space_delete_policy ON public."Space" FOR DELETE USING (id = any((SELECT public.my_space_ids('editor'))::bigint[]));
 DROP POLICY IF EXISTS space_update_policy ON public."Space";
-CREATE POLICY space_update_policy ON public."Space" FOR UPDATE USING (public.in_space(id, 'editor'));
+CREATE POLICY space_update_policy ON public."Space" FOR UPDATE USING (id = any((SELECT public.my_space_ids('editor'))::bigint[]));
+-- No insert policy: clients cannot insert into Space. See space.sql.
 DROP POLICY IF EXISTS space_insert_policy ON public."Space";
-CREATE POLICY space_insert_policy ON public."Space" FOR INSERT WITH CHECK (true);
 
 CREATE OR REPLACE VIEW public.my_spaces AS
 SELECT
@@ -431,23 +423,36 @@ SELECT
     platform
 FROM public."Space" WHERE id = any(public.my_space_ids('partial'));
 
--- PlatformAccount: Access to anyone sharing a space with you to create an account, to allow editing authors
+-- Single-table views are writable, and writes run as the view owner, bypassing Space's RLS.
+REVOKE INSERT, UPDATE, DELETE ON public.my_spaces FROM authenticated;
+GRANT SELECT ON public.my_spaces TO anon;
+
+-- PlatformAccount: Editors of a space can change or delete its unowned accounts, to allow editing authors.
+-- Clients create accounts through the account functions.
 -- Once the account is claimed by a user, only allow this user to modify it.
 -- Eventually: Allow platform admin to modify?
 
 ALTER TABLE public."PlatformAccount" ENABLE ROW LEVEL SECURITY;
 
+-- Leaves out dg_account, which would show which accounts belong to one person, and metadata, which nothing uses yet.
+-- The real name only shows to callers who share a space with the account through their own grants.
+-- An account visible only through a public grant shows as 'anonymous #<id>'.
 CREATE OR REPLACE VIEW public.my_accounts AS
 SELECT
     id,
-    name,
+    CASE WHEN id IN (
+        SELECT "LocalAccess".account_id FROM public."LocalAccess"
+            JOIN public."SpaceAccess" USING (space_id)
+            JOIN public.my_identity_accounts() ON (account_uid = my_identity_accounts)
+        WHERE permissions >= 'partial'
+        UNION
+        SELECT pa.id FROM public."PlatformAccount" AS pa WHERE pa.dg_account = auth.uid()
+    ) THEN name ELSE ('anonymous #' || id)::varchar END AS name,
     platform,
     account_local_id,
     write_permission,
     active,
-    agent_type,
-    metadata,
-    dg_account
+    agent_type
 FROM public."PlatformAccount"
 WHERE id IN (
     SELECT "LocalAccess".account_id FROM public."LocalAccess"
@@ -455,8 +460,31 @@ WHERE id IN (
         JOIN public.my_user_accounts() ON (account_uid = my_user_accounts)
     WHERE permissions >= 'partial'
     UNION
-    SELECT id FROM public."PlatformAccount" WHERE dg_account = auth.uid()
+    SELECT pa.id FROM public."PlatformAccount" AS pa WHERE pa.dg_account = auth.uid()
 );
+
+-- Single-table views are writable, and writes run as the view owner, bypassing PlatformAccount's RLS.
+REVOKE INSERT, UPDATE, DELETE ON public.my_accounts FROM authenticated;
+GRANT SELECT ON public.my_accounts TO anon;
+
+-- Definer view on purpose: inside a policy, LocalAccess is filtered by its own reader-level select policy, so an inline check can't see partial access.
+-- Unlike a function, the planner can inline a view, so a policy can check one account without building the whole set.
+-- Keep DISTINCT and don't add space_id: LocalAccess only shows memberships at reader level, and one row per membership would reveal them.
+-- security_barrier stops a caller's non-leakproof filter from running below the access join, where it would see accounts of other spaces.
+CREATE OR REPLACE VIEW public.accounts_in_my_partial_spaces WITH (security_barrier) AS
+SELECT DISTINCT la.account_id
+FROM public."SpaceAccess" AS sa
+    JOIN public.my_identity_accounts() AS my (uid) ON (sa.account_uid = my.uid)
+    JOIN public."LocalAccess" AS la USING (space_id)
+WHERE sa.permissions >= 'partial';
+
+COMMENT ON VIEW public.accounts_in_my_partial_spaces IS 'security utility: the accounts in spaces where I have at least partial access. Used by the PlatformAccount select policy.';
+
+-- Uses my_identity_accounts: a public grant must not expose the real name and dg_account of a space's accounts.
+-- Public authors reach callers through my_accounts instead, under an anonymous name.
+-- anon: returns no rows to anon, which has no grants of its own.
+REVOKE ALL ON public.accounts_in_my_partial_spaces FROM public, anon, authenticated, service_role;
+GRANT SELECT ON public.accounts_in_my_partial_spaces TO anon, authenticated, service_role;
 
 CREATE OR REPLACE VIEW public.my_pseudo_accounts AS
 SELECT
@@ -475,6 +503,9 @@ FROM public."PlatformAccount" AS pa
     JOIN public."Space" AS sp ON (sp.id = sa.space_id)
     LEFT OUTER JOIN public."SpaceAccess" AS grpsa ON (grpsa.account_uid = gm.group_id AND grpsa.space_id = sp.id)
 WHERE pa.agent_type = 'anonymous' AND sa.permissions = 'editor';
+
+REVOKE INSERT, UPDATE, DELETE ON public.my_pseudo_accounts FROM authenticated;
+GRANT SELECT ON public.my_pseudo_accounts TO anon;
 
 
 CREATE OR REPLACE FUNCTION public.accept_group_invitation(token varchar) RETURNS boolean
@@ -508,16 +539,13 @@ $$;
 DROP POLICY IF EXISTS platform_account_policy ON public."PlatformAccount";
 
 DROP POLICY IF EXISTS platform_account_select_policy ON public."PlatformAccount";
-CREATE POLICY platform_account_select_policy ON public."PlatformAccount" FOR SELECT USING (dg_account = (SELECT auth.uid() LIMIT 1) OR public.account_in_shared_space(id, 'partial'));
+CREATE POLICY platform_account_select_policy ON public."PlatformAccount" FOR SELECT USING (dg_account = (SELECT auth.uid() LIMIT 1) OR EXISTS (SELECT 1 FROM public.accounts_in_my_partial_spaces AS v WHERE v.account_id = "PlatformAccount".id));
 
 DROP POLICY IF EXISTS platform_account_delete_policy ON public."PlatformAccount";
-CREATE POLICY platform_account_delete_policy ON public."PlatformAccount" FOR DELETE USING (dg_account = (SELECT auth.uid() LIMIT 1) OR (dg_account IS null AND public.unowned_account_in_shared_space(id, 'editor')));
-
-DROP POLICY IF EXISTS platform_account_insert_policy ON public."PlatformAccount";
-CREATE POLICY platform_account_insert_policy ON public."PlatformAccount" FOR INSERT WITH CHECK (dg_account = (SELECT auth.uid() LIMIT 1) OR (dg_account IS null AND public.unowned_account_in_shared_space(id, 'editor')));
+CREATE POLICY platform_account_delete_policy ON public."PlatformAccount" FOR DELETE USING (dg_account = (SELECT auth.uid() LIMIT 1) OR (dg_account IS null AND EXISTS (SELECT 1 FROM public."LocalAccess" AS la WHERE la.account_id = "PlatformAccount".id AND la.space_id = any((SELECT public.my_space_ids('editor'))::bigint[]))));
 
 DROP POLICY IF EXISTS platform_account_update_policy ON public."PlatformAccount";
-CREATE POLICY platform_account_update_policy ON public."PlatformAccount" FOR UPDATE USING (dg_account = (SELECT auth.uid() LIMIT 1) OR (dg_account IS null AND public.unowned_account_in_shared_space(id, 'editor')));
+CREATE POLICY platform_account_update_policy ON public."PlatformAccount" FOR UPDATE USING (dg_account = (SELECT auth.uid() LIMIT 1) OR (dg_account IS null AND EXISTS (SELECT 1 FROM public."LocalAccess" AS la WHERE la.account_id = "PlatformAccount".id AND la.space_id = any((SELECT public.my_space_ids('editor'))::bigint[]))));
 
 -- SpaceAccess: Created through the create_account_in_space and the Space create route, both of which bypass RLS.
 -- Can be updated by a space peer for now, unless claimed by a user.
@@ -528,32 +556,33 @@ ALTER TABLE public."SpaceAccess" ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS space_access_policy ON public."SpaceAccess";
 
 DROP POLICY IF EXISTS space_access_select_policy ON public."SpaceAccess";
-CREATE POLICY space_access_select_policy ON public."SpaceAccess" FOR SELECT USING (public.in_space(space_id));
+CREATE POLICY space_access_select_policy ON public."SpaceAccess" FOR SELECT USING (space_id = any((SELECT public.my_space_ids('reader'))::bigint[]));
 
 DROP POLICY IF EXISTS space_access_delete_policy ON public."SpaceAccess";
-CREATE POLICY space_access_delete_policy ON public."SpaceAccess" FOR DELETE USING (public.in_space(space_id, 'editor'));
+CREATE POLICY space_access_delete_policy ON public."SpaceAccess" FOR DELETE USING (space_id = any((SELECT public.my_space_ids('editor'))::bigint[]));
 
 DROP POLICY IF EXISTS space_access_insert_policy ON public."SpaceAccess";
-CREATE POLICY space_access_insert_policy ON public."SpaceAccess" FOR INSERT WITH CHECK (public.in_space(space_id, 'editor'));
+CREATE POLICY space_access_insert_policy ON public."SpaceAccess" FOR INSERT WITH CHECK (space_id = any((SELECT public.my_space_ids('editor'))::bigint[]));
 
 DROP POLICY IF EXISTS space_access_update_policy ON public."SpaceAccess";
-CREATE POLICY space_access_update_policy ON public."SpaceAccess" FOR UPDATE USING (public.in_space(space_id, 'editor'));
+CREATE POLICY space_access_update_policy ON public."SpaceAccess" FOR UPDATE USING (space_id = any((SELECT public.my_space_ids('editor'))::bigint[]));
 
 ALTER TABLE public."LocalAccess" ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS local_access_policy ON public."LocalAccess";
 
+-- The PlatformAccount write policies read LocalAccess as the caller, so narrowing this policy narrows them too, with no error.
 DROP POLICY IF EXISTS local_access_select_policy ON public."LocalAccess";
-CREATE POLICY local_access_select_policy ON public."LocalAccess" FOR SELECT USING (public.in_space(space_id));
+CREATE POLICY local_access_select_policy ON public."LocalAccess" FOR SELECT USING (space_id = any((SELECT public.my_space_ids('reader'))::bigint[]));
 
 DROP POLICY IF EXISTS local_access_delete_policy ON public."LocalAccess";
-CREATE POLICY local_access_delete_policy ON public."LocalAccess" FOR DELETE USING (public.unowned_account_in_shared_space(account_id, 'editor') OR public.is_my_account(account_id));
+CREATE POLICY local_access_delete_policy ON public."LocalAccess" FOR DELETE USING (space_id = any((SELECT public.my_space_ids('editor'))::bigint[]) AND (account_id IN (SELECT account_id FROM public.account_ids_in_shared_spaces('editor') WHERE unowned) OR account_id IN (SELECT public.my_platform_account_ids())));
 
 DROP POLICY IF EXISTS local_access_insert_policy ON public."LocalAccess";
-CREATE POLICY local_access_insert_policy ON public."LocalAccess" FOR INSERT WITH CHECK (public.unowned_account_in_shared_space(account_id, 'editor') OR public.is_my_account(account_id));
+CREATE POLICY local_access_insert_policy ON public."LocalAccess" FOR INSERT WITH CHECK (space_id = any((SELECT public.my_space_ids('editor'))::bigint[]) AND (account_id IN (SELECT account_id FROM public.account_ids_in_shared_spaces('editor') WHERE unowned) OR account_id IN (SELECT public.my_platform_account_ids())));
 
 DROP POLICY IF EXISTS local_access_update_policy ON public."LocalAccess";
-CREATE POLICY local_access_update_policy ON public."LocalAccess" FOR UPDATE USING (public.unowned_account_in_shared_space(account_id, 'editor') OR public.is_my_account(account_id));
+CREATE POLICY local_access_update_policy ON public."LocalAccess" FOR UPDATE USING (space_id = any((SELECT public.my_space_ids('editor'))::bigint[]) AND (account_id IN (SELECT account_id FROM public.account_ids_in_shared_spaces('editor') WHERE unowned) OR account_id IN (SELECT public.my_platform_account_ids())));
 
 -- AgentIdentifier: Allow space members to do anything, to allow editing authors.
 -- Eventually: Once the account is claimed by a user, only allow this user to modify it.
@@ -563,16 +592,17 @@ ALTER TABLE public."AgentIdentifier" ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS agent_identifier_policy ON public."AgentIdentifier";
 
 DROP POLICY IF EXISTS agent_identifier_select_policy ON public."AgentIdentifier";
-CREATE POLICY agent_identifier_select_policy ON public."AgentIdentifier" FOR SELECT USING (public.account_in_shared_space(account_id));
+-- Identifiers hold emails, so they show only through the caller's own grants: a public grant does not count.
+CREATE POLICY agent_identifier_select_policy ON public."AgentIdentifier" FOR SELECT USING (account_id IN (SELECT account_id FROM public.account_ids_in_shared_spaces('reader')));
 
 DROP POLICY IF EXISTS agent_identifier_delete_policy ON public."AgentIdentifier";
-CREATE POLICY agent_identifier_delete_policy ON public."AgentIdentifier" FOR DELETE USING (public.unowned_account_in_shared_space(account_id, 'editor') OR public.is_my_account(account_id));
+CREATE POLICY agent_identifier_delete_policy ON public."AgentIdentifier" FOR DELETE USING (account_id IN (SELECT account_id FROM public.account_ids_in_shared_spaces('editor') WHERE unowned) OR account_id IN (SELECT public.my_platform_account_ids()));
 
 DROP POLICY IF EXISTS agent_identifier_insert_policy ON public."AgentIdentifier";
-CREATE POLICY agent_identifier_insert_policy ON public."AgentIdentifier" FOR INSERT WITH CHECK (public.unowned_account_in_shared_space(account_id, 'editor') OR public.is_my_account(account_id));
+CREATE POLICY agent_identifier_insert_policy ON public."AgentIdentifier" FOR INSERT WITH CHECK (account_id IN (SELECT account_id FROM public.account_ids_in_shared_spaces('editor') WHERE unowned) OR account_id IN (SELECT public.my_platform_account_ids()));
 
 DROP POLICY IF EXISTS agent_identifier_update_policy ON public."AgentIdentifier";
-CREATE POLICY agent_identifier_update_policy ON public."AgentIdentifier" FOR UPDATE USING (public.unowned_account_in_shared_space(account_id, 'editor') OR public.is_my_account(account_id));
+CREATE POLICY agent_identifier_update_policy ON public."AgentIdentifier" FOR UPDATE USING (account_id IN (SELECT account_id FROM public.account_ids_in_shared_spaces('editor') WHERE unowned) OR account_id IN (SELECT public.my_platform_account_ids()));
 
 ALTER TABLE public.group_membership ENABLE ROW LEVEL SECURITY;
 
@@ -580,10 +610,11 @@ DROP POLICY IF EXISTS group_membership_select_policy ON public.group_membership;
 CREATE POLICY group_membership_select_policy ON public.group_membership FOR SELECT USING (public.in_group(group_id));
 
 DROP POLICY IF EXISTS group_membership_delete_policy ON public.group_membership;
-CREATE POLICY group_membership_delete_policy ON public.group_membership FOR DELETE USING (member_id = auth.uid() OR public.is_group_admin(group_id));
+CREATE POLICY group_membership_delete_policy ON public.group_membership FOR DELETE USING (member_id = (SELECT auth.uid()) OR public.is_group_admin(group_id));
 
 DROP POLICY IF EXISTS group_membership_insert_policy ON public.group_membership;
-CREATE POLICY group_membership_insert_policy ON public.group_membership FOR INSERT WITH CHECK (public.is_group_admin(group_id) OR NOT public.group_exists(group_id));
+CREATE POLICY group_membership_insert_policy ON public.group_membership FOR INSERT WITH CHECK (public.is_group_admin(group_id));
+COMMENT ON POLICY group_membership_insert_policy ON public.group_membership IS 'Only group admins add members. The create-group edge function adds the first admin with the service role, and accept_group_invitation adds invited members as a security definer.';
 
 DROP POLICY IF EXISTS group_membership_update_policy ON public.group_membership;
 CREATE POLICY group_membership_update_policy ON public.group_membership FOR UPDATE USING (public.is_group_admin(group_id));

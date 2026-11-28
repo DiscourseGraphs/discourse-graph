@@ -34,7 +34,7 @@ export const DEFAULT_NODE_TYPES: Record<string, DiscourseNode> = {
   source: {
     id: generateUid("node"),
     name: "Source",
-    format: "SRC - {content}",
+    format: "@{content}",
     color: "#9E9E9E",
     tag: "src-candidate",
     created: now,
@@ -118,12 +118,12 @@ export const DEFAULT_SETTINGS: Settings = {
   canvasFolderPath: "",
   canvasAttachmentsFolderPath: "attachments",
   nodeTagHotkey: "\\",
+  nodeSearchTrigger: "@",
   showHelpMenuStatusBarIcon: false,
   showDiscourseContextOverlay: true,
   spacePassword: undefined,
   accountLocalId: undefined,
   syncModeEnabled: false,
-  nodeCardContextMenuEnabled: false,
   spaceNames: {},
 };
 

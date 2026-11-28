@@ -54,10 +54,12 @@ export type ModifyNodeDialogProps = {
     formattedTitle: string;
     configPageUid: string;
   }) => Promise<string>;
+  beforeSubmit?: () => void;
   onSuccess: (result: {
     text: string;
     uid: string;
     action: string;
+    nodeType?: string;
   }) => Promise<void>;
   onClose: () => void;
 };
@@ -74,6 +76,7 @@ const ModifyNodeDialog = ({
   imageUrl,
   disableNodeTypeChange = false,
   createOverride,
+  beforeSubmit,
   onSuccess,
   onClose,
 }: RoamOverlayProps<ModifyNodeDialogProps>) => {
@@ -108,6 +111,8 @@ const ModifyNodeDialog = ({
   const contentRequestIdRef = useRef(0);
   const referencedNodeRequestIdRef = useRef(0);
   const [error, setError] = useState("");
+  const submittingRef = useRef(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const discourseNodes = useMemo(() => {
     const allNodes = getDiscourseNodes();
@@ -334,6 +339,7 @@ const ModifyNodeDialog = ({
   );
 
   const onSubmit = async () => {
+    if (submittingRef.current) return;
     if (!content.text.trim()) return;
     if (!selectedNodeType && !isContentLocked) {
       setError("Please select a node type");
@@ -343,7 +349,10 @@ const ModifyNodeDialog = ({
       mode,
       nodeType: selectedNodeType?.type,
     });
+    submittingRef.current = true;
+    setIsSubmitting(true);
     try {
+      beforeSubmit?.();
       if (mode === "create") {
         // If content is locked (user selected existing node), just insert it
         if (isContentLocked && content.uid) {
@@ -371,6 +380,7 @@ const ModifyNodeDialog = ({
             text: content.text,
             uid: content.uid,
             action: "create",
+            nodeType: selectedNodeType?.type,
           });
 
           onClose();
@@ -394,13 +404,25 @@ const ModifyNodeDialog = ({
             formattedReferencedNodeText = formattedRefNode;
           }
 
+          // Block-backed references already contain formatted text, not a page title.
+          const referencedBlock = isReferencedNodeLocked
+            ? window.roamAlphaAPI.pull("[:block/string]", [
+                ":block/uid",
+                referencedNodeValue.uid,
+              ])
+            : undefined;
+          const formattedReference =
+            typeof referencedBlock?.[":block/string"] === "string"
+              ? formattedReferencedNodeText
+              : `[[${formattedReferencedNodeText}]]`;
+
           formattedTitle = nodeFormat.replace(
             /{([\w\d-]*)}/g,
             // unused variable will take _ as name
             (_, val: string) => {
               if (/content/i.test(val)) return content.text.trim();
               if (new RegExp(referencedNode.name, "i").test(val))
-                return `[[${formattedReferencedNodeText}]]`;
+                return formattedReference;
               return "";
             },
           );
@@ -480,6 +502,7 @@ const ModifyNodeDialog = ({
           text: formattedTitle,
           uid: newPageUid,
           action: "create",
+          nodeType: selectedNodeType?.type,
         });
       } else {
         // Edit mode: update the existing block
@@ -515,19 +538,24 @@ const ModifyNodeDialog = ({
           text: updatedContent,
           uid: sourceBlockUid || content.uid,
           action: "edit",
+          nodeType: selectedNodeType?.type,
         });
       }
       onClose();
     } catch (error) {
       setError((error as Error).message);
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
   return (
     <Dialog
       isOpen={isOpen}
-      onClose={onClose}
-      canEscapeKeyClose
+      onClose={isSubmitting ? undefined : onClose}
+      canOutsideClickClose={!isSubmitting}
+      canEscapeKeyClose={!isSubmitting}
       autoFocus={false}
       className={"roamjs-canvas-dialog"}
     >
@@ -592,6 +620,17 @@ const ModifyNodeDialog = ({
             </Label>
           </div>
 
+          {imageUrl && (
+            <Label className="w-full">
+              Image
+              <img
+                src={imageUrl}
+                alt=""
+                className="mt-1 block max-h-40 max-w-full rounded"
+              />
+            </Label>
+          )}
+
           {/* Referenced Node Input */}
           {referencedNode && !isContentLocked && mode === "create" && (
             <Label className="w-full">
@@ -618,14 +657,14 @@ const ModifyNodeDialog = ({
               text="Confirm"
               intent={Intent.PRIMARY}
               onClick={() => void onSubmit()}
-              disabled={loading || !content.text.trim()}
+              disabled={loading || isSubmitting || !content.text.trim()}
               className="flex-shrink-0"
               autoFocus={isContentLocked}
             />
             <Button
               text="Cancel"
               onClick={onCancelClick}
-              disabled={loading}
+              disabled={loading || isSubmitting}
               className="flex-shrink-0"
             />
             <span className="flex-grow text-red-700">{error}</span>
@@ -639,6 +678,8 @@ const ModifyNodeDialog = ({
 
 export const renderModifyNodeDialog = (props: ModifyNodeDialogProps) =>
   renderOverlay({
+    // The overlay helper uses this ID in an unescaped CSS selector.
+    id: `discourse-node-dialog-${window.roamAlphaAPI.util.generateUID()}`,
     Overlay: ModifyNodeDialog,
     props,
   });
