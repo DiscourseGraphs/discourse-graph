@@ -33,6 +33,12 @@ type RelWithDirection = DiscourseRelation & {
   forward: boolean;
 };
 
+type RelationMatch = {
+  relation: RelWithDirection | null;
+  error?: string;
+  isAmbiguous?: boolean;
+};
+
 type ExtendedCreateRelationDialogProps = CreateRelationDialogProps & {
   relData: RelWithDirection[];
   sourceNodeTitle: string;
@@ -97,12 +103,12 @@ const CreateRelationDialog = ({
     getFilteredPageNames(relKeys[0]),
   );
 
-  const identifyRelationMatch = (
-    targetText: string,
-  ): RelWithDirection | null => {
-    if (targetText.length === 0) return null;
+  // AutocompleteInput calls this through setResult on every keystroke, so it
+  // returns errors for onCreate to report instead of reporting them itself.
+  const identifyRelationMatch = (targetText: string): RelationMatch => {
+    if (targetText.length === 0) return { relation: null };
     const targetUid = pageOptions[targetText];
-    if (targetUid === undefined) return null;
+    if (targetUid === undefined) return { relation: null };
     const selectedTargetType = findDiscourseNode({
       uid: targetUid,
       title: targetText,
@@ -110,11 +116,7 @@ const CreateRelationDialog = ({
     });
     if (selectedTargetType === false) {
       // should not happen at this point, since the pattern was vetted at input.
-      internalError({
-        type: "Create Relation dialog",
-        error: "Could not identify node downstream",
-      });
-      return null;
+      return { relation: null, error: "Could not identify node downstream" };
     }
     const candidateRelations = relDataByTag[selectedRelationName].filter(
       (rel) => {
@@ -133,32 +135,37 @@ const CreateRelationDialog = ({
     );
     if (candidateRelations.length === 0) {
       // also should not happen
-      internalError({
-        type: "Create Relation dialog",
-        error: "Could not find the relation",
-      });
-      return null;
+      return { relation: null, error: "Could not find the relation" };
     }
-    if (candidateRelations.length > 1) {
-      // Control for one very innocuous case: Many times the same relation, with different triples.
+    // Candidates that share an id are one relation: it has one entry per set
+    // of triples, and a symmetric relation matches in both directions.
+    if (new Set(candidateRelations.map((r) => r.id)).size > 1) {
       const setOfRels = new Set(
         candidateRelations.map((r) => (r.forward ? r.id : `-${r.id}`)),
       );
-      if (setOfRels.size > 1) {
-        internalError({
-          type: "Create Relation dialog",
-          error: `Too many relations between ${selectedTargetType.type} and ${selectedSourceType.type}: ${[...setOfRels].join(",")}`,
-        });
-        // let it still fall through to the first
-      }
+      return {
+        relation: candidateRelations[0],
+        error: `Too many relations between ${selectedTargetType.type} and ${selectedSourceType.type}: ${[...setOfRels].join(",")}`,
+        isAmbiguous: true,
+      };
     }
-    return candidateRelations[0];
+    return { relation: candidateRelations[0] };
   };
 
-  const onCreate = async (): Promise<boolean> => {
-    if (selectedTargetUid === "") return false;
-    const relation = identifyRelationMatch(selectedTargetText);
-    if (relation === null) return false;
+  const onCreate = async (): Promise<{
+    created: boolean;
+    isAmbiguous?: boolean;
+  }> => {
+    if (selectedTargetUid === "") return { created: false };
+    const { relation, error, isAmbiguous } =
+      identifyRelationMatch(selectedTargetText);
+    if (error !== undefined)
+      internalError({
+        type: "Create Relation dialog",
+        error,
+        sendEmail: !isAmbiguous,
+      });
+    if (relation === null) return { created: false };
     const sourceUid = relation.forward ? sourceNodeUid : selectedTargetUid;
     const destinationUid = relation.forward ? selectedTargetUid : sourceNodeUid;
     const result = await createReifiedRelation({
@@ -166,11 +173,11 @@ const CreateRelationDialog = ({
       sourceUid,
       destinationUid,
     });
-    if (result === undefined) return false;
+    if (result === undefined) return { created: false };
     refreshDiscourseContextsForMutatedUids({
       uids: [sourceNodeUid, selectedTargetUid],
     });
-    return true;
+    return { created: true, isAmbiguous };
   };
 
   const onCreateSync = (): void => {
@@ -179,13 +186,19 @@ const CreateRelationDialog = ({
       hasTarget: !!selectedTargetUid,
     });
     onCreate()
-      .then((created) => {
+      .then(({ created, isAmbiguous }) => {
         if (created) {
           renderToast({
             id: `discourse-relation-created-${Date.now()}`,
             intent: "success",
             timeout: 10000,
-            content: <span>Created relation</span>,
+            content: (
+              <span>
+                Created relation
+                {isAmbiguous &&
+                  `. More than one relation type named "${selectedRelationName}" connects these node types, so the first one in settings was used.`}
+              </span>
+            ),
           });
           onCreated?.();
         } else {
@@ -223,7 +236,7 @@ const CreateRelationDialog = ({
 
   const setResult = (text: string): void => {
     setSelectedTargetText(text);
-    const relation = identifyRelationMatch(text);
+    const { relation } = identifyRelationMatch(text);
     if (relation === null) {
       setSelectedTargetUid("");
     } else {
@@ -396,7 +409,7 @@ export const CreateRelationButton = (
   let extProps: ExtendedCreateRelationDialogProps | null = null;
   try {
     extProps = extendProps(relationProps);
-  } catch (e) {
+  } catch {
     // the node's type was not identified. Swallow silently.
   }
   return (
