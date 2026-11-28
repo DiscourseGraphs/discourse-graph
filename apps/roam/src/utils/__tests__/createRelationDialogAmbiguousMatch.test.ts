@@ -11,15 +11,18 @@ import type { DiscourseRelation } from "~/utils/getDiscourseRelations";
 import internalError from "~/utils/internalError";
 
 const SOURCE_CLAIM = { title: "[[CLM]] - source claim", uid: "clm-1" };
-const PAGES: [string, string][] = [
-  [SOURCE_CLAIM.title, SOURCE_CLAIM.uid],
-  ["[[CLM]] - other claim", "clm-2"],
-  ["[[EVD]] - evidence one", "evd-1"],
-  ["[[EVD]] - evidence two", "evd-2"],
-];
+const UNIDENTIFIED_TITLE = "[[EVD]] - unidentified page";
+const SUPPORTS = {
+  source: "_EVD-node",
+  destination: "_CLM-node",
+  label: "Supports",
+  complement: "Supported By",
+  triples: [],
+};
 
 const mocks = vi.hoisted(() => ({
   relations: [] as DiscourseRelation[],
+  pages: [] as [string, string][],
 }));
 vi.mock("~/utils/getDiscourseNodes", () => ({
   default: () => [
@@ -28,12 +31,12 @@ vi.mock("~/utils/getDiscourseNodes", () => ({
   ],
 }));
 vi.mock("~/utils/findDiscourseNode", () => ({
-  default: ({ title }: { title: string }) =>
-    title.startsWith("[[CLM]]")
-      ? { type: "_CLM-node" }
-      : title.startsWith("[[EVD]]")
-        ? { type: "_EVD-node" }
-        : false,
+  default: ({ title }: { title: string }) => {
+    if (title === "[[EVD]] - unidentified page") return false;
+    if (title.startsWith("[[CLM]]")) return { type: "_CLM-node" };
+    if (title.startsWith("[[EVD]]")) return { type: "_EVD-node" };
+    return false;
+  },
 }));
 vi.mock("~/utils/getDiscourseRelations", () => ({
   default: () => mocks.relations,
@@ -63,9 +66,15 @@ vi.mock("roamjs-components/components/Toast", () => ({ render: vi.fn() }));
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  mocks.pages = [
+    [SOURCE_CLAIM.title, SOURCE_CLAIM.uid],
+    ["[[CLM]] - other claim", "clm-2"],
+    ["[[EVD]] - evidence one", "evd-1"],
+    ["[[EVD]] - evidence two", "evd-2"],
+  ];
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   Object.assign(window, {
-    roamAlphaAPI: { data: { fast: { q: () => PAGES } } },
+    roamAlphaAPI: { data: { fast: { q: () => mocks.pages } } },
   });
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -79,22 +88,27 @@ afterEach(() => {
 
 const openDialog = (): void => {
   renderCreateRelationDialog({ sourceNodeUid: SOURCE_CLAIM.uid });
-  const { Overlay, props } = vi.mocked(renderOverlay).mock.calls[0][0] ?? {};
-  expect(Overlay).toBeDefined();
+  const overlay = vi.mocked(renderOverlay).mock.calls[0]?.[0];
+  if (!overlay?.Overlay) throw new Error("The dialog did not open");
+  const { Overlay, props } = overlay;
   act(() => {
     root.render(
-      React.createElement(Overlay as React.FC, props as React.Attributes),
+      React.createElement(Overlay, {
+        ...props,
+        onClose: vi.fn(),
+        isOpen: true,
+      }),
     );
   });
 };
 
 // The real AutocompleteInput sends the highlighted suggestion to the dialog on
-// every keystroke, which is the path that used to report once per keystroke.
+// every keystroke.
 const typeTarget = (query: string): void => {
   const input = document.querySelector<HTMLInputElement>(
     "input[placeholder='Search for a page...']",
   );
-  expect(input).not.toBeNull();
+  if (!input) throw new Error("The target input did not render");
   const valueProperty = Object.getOwnPropertyDescriptor(
     HTMLInputElement.prototype,
     "value",
@@ -102,7 +116,7 @@ const typeTarget = (query: string): void => {
   for (let length = 1; length <= query.length; length += 1) {
     act(() => {
       valueProperty?.set?.call(input, query.slice(0, length));
-      input?.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("input", { bubbles: true }));
     });
   }
 };
@@ -130,16 +144,9 @@ const clickCreate = async (): Promise<string> => {
 };
 
 it("reports two same-named relation definitions once, on Create, and tells the user", async () => {
-  const supportedBy = {
-    source: "_EVD-node",
-    destination: "_CLM-node",
-    label: "Supports",
-    complement: "Supported By",
-    triples: [],
-  };
   mocks.relations = [
-    { ...supportedBy, id: "first-definition" },
-    { ...supportedBy, id: "second-definition" },
+    { ...SUPPORTS, id: "first-definition" },
+    { ...SUPPORTS, id: "second-definition" },
   ];
   openDialog();
 
@@ -187,4 +194,18 @@ it("does not report one symmetric relation that matches in both directions", asy
     destinationUid: "clm-2",
   });
   expect(toastText).toBe("Created relation");
+});
+
+it("reports a target whose node type cannot be identified once per dialog", () => {
+  mocks.relations = [{ ...SUPPORTS, id: "only-definition" }];
+  mocks.pages = [...mocks.pages, [UNIDENTIFIED_TITLE, "evd-3"]];
+  openDialog();
+
+  typeTarget("unidentified");
+
+  expect(internalError).toHaveBeenCalledTimes(1);
+  expect(internalError).toHaveBeenCalledWith({
+    type: "Create Relation dialog",
+    error: "Could not identify node downstream",
+  });
 });

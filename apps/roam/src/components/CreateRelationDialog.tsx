@@ -1,5 +1,5 @@
 import { useRelationSchemaRevision } from "~/utils/relationSchemaChanges";
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import { Dialog, Classes, Label, Button, Callout } from "@blueprintjs/core";
 import renderOverlay from "roamjs-components/util/renderOverlay";
 import { render as renderToast } from "roamjs-components/components/Toast";
@@ -33,11 +33,9 @@ type RelWithDirection = DiscourseRelation & {
   forward: boolean;
 };
 
-type RelationMatch = {
-  relation: RelWithDirection | null;
-  error?: string;
-  isAmbiguous?: boolean;
-};
+type RelationMatch =
+  | { relation: RelWithDirection; ambiguity?: string }
+  | { relation: null; error?: string };
 
 type ExtendedCreateRelationDialogProps = CreateRelationDialogProps & {
   relData: RelWithDirection[];
@@ -103,8 +101,10 @@ const CreateRelationDialog = ({
     getFilteredPageNames(relKeys[0]),
   );
 
+  const reportedErrors = useRef(new Set<string>());
+
   // AutocompleteInput calls this through setResult on every keystroke, so it
-  // returns errors for onCreate to report instead of reporting them itself.
+  // returns errors for its callers to report once instead of reporting them.
   const identifyRelationMatch = (targetText: string): RelationMatch => {
     if (targetText.length === 0) return { relation: null };
     const targetUid = pageOptions[targetText];
@@ -145,8 +145,7 @@ const CreateRelationDialog = ({
       );
       return {
         relation: candidateRelations[0],
-        error: `Too many relations between ${selectedTargetType.type} and ${selectedSourceType.type}: ${[...setOfRels].join(",")}`,
-        isAmbiguous: true,
+        ambiguity: `Too many relations between ${selectedTargetType.type} and ${selectedSourceType.type}: ${[...setOfRels].join(",")}`,
       };
     }
     return { relation: candidateRelations[0] };
@@ -157,15 +156,15 @@ const CreateRelationDialog = ({
     isAmbiguous?: boolean;
   }> => {
     if (selectedTargetUid === "") return { created: false };
-    const { relation, error, isAmbiguous } =
-      identifyRelationMatch(selectedTargetText);
-    if (error !== undefined)
+    const match = identifyRelationMatch(selectedTargetText);
+    if (match.relation === null) return { created: false };
+    const { relation, ambiguity } = match;
+    if (ambiguity !== undefined)
       internalError({
         type: "Create Relation dialog",
-        error,
-        sendEmail: !isAmbiguous,
+        error: ambiguity,
+        sendEmail: false,
       });
-    if (relation === null) return { created: false };
     const sourceUid = relation.forward ? sourceNodeUid : selectedTargetUid;
     const destinationUid = relation.forward ? selectedTargetUid : sourceNodeUid;
     const result = await createReifiedRelation({
@@ -177,7 +176,7 @@ const CreateRelationDialog = ({
     refreshDiscourseContextsForMutatedUids({
       uids: [sourceNodeUid, selectedTargetUid],
     });
-    return { created: true, isAmbiguous };
+    return { created: true, isAmbiguous: ambiguity !== undefined };
   };
 
   const onCreateSync = (): void => {
@@ -196,7 +195,7 @@ const CreateRelationDialog = ({
               <span>
                 Created relation
                 {isAmbiguous &&
-                  `. More than one relation type named "${selectedRelationName}" connects these node types, so the first one in settings was used.`}
+                  `. More than one relation type named "${selectedRelationName}" connects these node types, so one of them was used.`}
               </span>
             ),
           });
@@ -236,8 +235,15 @@ const CreateRelationDialog = ({
 
   const setResult = (text: string): void => {
     setSelectedTargetText(text);
-    const { relation } = identifyRelationMatch(text);
-    if (relation === null) {
+    const match = identifyRelationMatch(text);
+    if (match.relation === null) {
+      if (
+        match.error !== undefined &&
+        !reportedErrors.current.has(match.error)
+      ) {
+        reportedErrors.current.add(match.error);
+        internalError({ type: "Create Relation dialog", error: match.error });
+      }
       setSelectedTargetUid("");
     } else {
       setSelectedTargetUid(pageOptions[text]);
