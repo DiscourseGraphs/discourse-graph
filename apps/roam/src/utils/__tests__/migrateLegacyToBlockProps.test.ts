@@ -43,6 +43,8 @@ vi.mock("~/components/settings/utils/accessors", () => ({
   readAllLegacyFeatureFlags: mocks.readAllLegacyFeatureFlags,
   readAllLegacyGlobalSettings: mocks.readAllLegacyGlobalSettings,
   readAllLegacyPersonalSettings: mocks.readAllLegacyPersonalSettings,
+  getValidPersonalProps: (props: Record<string, unknown>) =>
+    Object.keys(props ?? {}).length > 0 ? props : undefined,
 }));
 
 import {
