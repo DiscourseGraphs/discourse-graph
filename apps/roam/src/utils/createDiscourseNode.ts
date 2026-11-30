@@ -87,12 +87,18 @@ const handleImageCreation = async ({
 
     if (keyImageOption === "query-builder") {
       if (!extensionAPI) return;
-      // The query must see the template's blocks. Bounded so a SmartBlock stuck on a prompt
-      // can't hang conversion; on timeout the image falls back to the first block.
-      await Promise.race([
-        templateReady,
-        new Promise((resolve) => setTimeout(resolve, SMARTBLOCK_WAIT_MS)),
-      ]);
+      if (templateReady) {
+        // The query must see the template's blocks. Bounded so a SmartBlock stuck on a prompt
+        // can't hang conversion; on timeout the image is inserted at the top of the page.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          templateReady,
+          new Promise((resolve) => {
+            timer = setTimeout(resolve, SMARTBLOCK_WAIT_MS);
+          }),
+        ]);
+        clearTimeout(timer);
+      }
 
       const parentUid = resolveQueryBuilderRef({ queryRef: qbAlias });
       const results = await runQuery({
