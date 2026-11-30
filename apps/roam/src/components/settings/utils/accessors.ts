@@ -301,7 +301,7 @@ const getLegacyPersonalSetting = (
   if (mappedOldKey) {
     return getSetting<unknown>(
       mappedOldKey,
-      defaults ? readPathValue(defaults, keys) : getLegacyPersonalDefault(keys),
+      readPathValue(defaults, keys) ?? getLegacyPersonalDefault(keys),
     );
   }
 
@@ -768,6 +768,10 @@ export const readAllLegacyGlobalSettings = (): Record<string, unknown> => {
   return result;
 };
 
+// Reads only the old store, so callers repairing the personal block don't parse it.
+export const getLegacyStoredRelationsEnabled = (): boolean =>
+  getLegacyPersonalSetting([PERSONAL_KEYS.reifiedRelationTriples]) === true;
+
 export const readAllLegacyPersonalSettings = (
   defaults?: Record<string, unknown>,
 ): Record<string, unknown> => {
@@ -888,13 +892,15 @@ export type SettingsSnapshot = {
   personalSettings: PersonalSettings;
 };
 
+// Returns the block's own keys, unfilled, so missing keys fall through to the old-store default.
 export const getValidPersonalProps = (
   props: json | null,
-): PersonalSettings | undefined => {
-  if (!isJsonObject(props) || Object.keys(props).length === 0) return undefined;
-  const parsed = PersonalSettingsSchema.safeParse(props);
-  return parsed.success ? parsed.data : undefined;
-};
+): Record<string, json> | undefined =>
+  isJsonObject(props) &&
+  Object.keys(props).length > 0 &&
+  PersonalSettingsSchema.safeParse(props).success
+    ? props
+    : undefined;
 
 export const bulkReadSettings = (): SettingsSnapshot => {
   const pageResult = window.roamAlphaAPI.pull(

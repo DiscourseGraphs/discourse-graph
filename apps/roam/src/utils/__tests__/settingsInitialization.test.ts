@@ -27,14 +27,13 @@ vi.mock("~/utils/setBlockProps", () => ({
   setBlockPropsAsync: mocks.setBlockPropsAsync,
 }));
 vi.mock("~/utils/internalError", () => ({ default: mocks.internalError }));
-vi.mock("~/utils/storedRelations", () => ({
-  getStoredRelationsEnabled: mocks.getStoredRelationsEnabled,
-}));
 vi.mock("~/utils/refreshConfigTree", () => ({ default: vi.fn() }));
 vi.mock("~/utils/discourseConfigRef", () => ({
   default: { tree: [{ text: "grammar" }] },
 }));
-vi.mock("~/components/settings/utils/accessors", () => ({}));
+vi.mock("~/components/settings/utils/accessors", () => ({
+  getLegacyStoredRelationsEnabled: mocks.getStoredRelationsEnabled,
+}));
 vi.mock("~/components/settings/utils/migrateLegacyToBlockProps", () => ({
   migrateGraphLevel: mocks.migrateGraphLevel,
   migratePersonalSettings: mocks.migratePersonalSettings,

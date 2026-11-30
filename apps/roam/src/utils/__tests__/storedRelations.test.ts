@@ -25,7 +25,7 @@ const stubGraph = ({
   newStore: boolean;
   migrated: boolean;
   extensionValue?: boolean;
-  blockValue?: boolean;
+  blockValue?: boolean | null;
   createdAt?: number;
 }): void => {
   vi.mocked(getSetting).mockImplementation((key, defaultValue) => {
@@ -49,7 +49,10 @@ const stubGraph = ({
             : [
                 {
                   ":block/string": "user-uid",
-                  ":block/props": { "Reified relation triples": blockValue },
+                  ":block/props":
+                    blockValue === null
+                      ? { "Text selection popup": true }
+                      : { "Reified relation triples": blockValue },
                 },
               ]),
         ],
@@ -113,5 +116,10 @@ describe("getStoredRelationsEnabled", () => {
       extensionValue: true,
     });
     expect(getStoredRelationsEnabled()).toBe(true);
+  });
+
+  it("uses the install default when the user's block lacks the key", () => {
+    stubGraph({ newStore: true, migrated: false, blockValue: null });
+    expect(getStoredRelationsEnabled()).toBe(false);
   });
 });

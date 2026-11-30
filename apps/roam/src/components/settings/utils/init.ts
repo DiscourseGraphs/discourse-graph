@@ -19,6 +19,7 @@ import {
   readAllLegacyGlobalSettings,
   readAllLegacyPersonalSettings,
   readAllLegacyDiscourseNodeSettings,
+  getLegacyStoredRelationsEnabled,
 } from "./accessors";
 import {
   migrateGraphLevel,
@@ -30,7 +31,6 @@ import {
   PersonalSettingsSchema,
 } from "~/components/settings/utils/zodSchema";
 import { PERSONAL_KEYS } from "./settingKeys";
-import { getStoredRelationsEnabled } from "~/utils/storedRelations";
 import { DG_BLOCK_PROP_SETTINGS_PAGE_TITLE } from "./zodSchema";
 import toFlexRegex from "roamjs-components/util/toFlexRegex";
 import refreshConfigTree from "~/utils/refreshConfigTree";
@@ -175,9 +175,9 @@ const initializeSettingsBlockProps = async (
           schema === PersonalSettingsSchema
             ? {
                 ...defaults,
-                // The getter falls back to this block, so seed the resolved choice, not the schema's true.
+                // Seed the old-store choice, not the schema's true; reads fall back to this block.
                 [PERSONAL_KEYS.reifiedRelationTriples]:
-                  getStoredRelationsEnabled(),
+                  getLegacyStoredRelationsEnabled(),
               }
             : defaults,
           false,
