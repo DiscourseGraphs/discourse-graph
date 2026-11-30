@@ -54,8 +54,8 @@ import {
 } from "~/components/LeftSidebarCommands";
 import { isSmartBlockUid } from "~/utils/isSmartBlockUid";
 import {
+  removePersonalFavorite,
   sectionsToBlockProps,
-  updatePersonalFavorites,
 } from "~/utils/updatePersonalFavorites";
 
 const isSmartBlockButtonRef = (text: string): boolean => {
@@ -270,16 +270,7 @@ const SectionItem = memo(
         child: PersonalSectionChild,
       ): Promise<void> => {
         try {
-          const updatedSections = await updatePersonalFavorites(
-            section.uid,
-            async (freshSection) => {
-              if (
-                freshSection.children?.some((entry) => entry.uid === child.uid)
-              ) {
-                await deleteBlock(child.uid);
-              }
-            },
-          );
+          const updatedSections = await removePersonalFavorite(section, child);
           if (updatedSections) setSections(updatedSections);
         } catch {
           renderToast({

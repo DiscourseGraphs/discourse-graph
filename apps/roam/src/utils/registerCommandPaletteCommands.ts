@@ -49,7 +49,7 @@ import {
 import { getUidAndBooleanSetting } from "~/utils/getExportSettings";
 import refreshConfigTree from "~/utils/refreshConfigTree";
 import { refreshAndNotify } from "~/components/LeftSidebarView";
-import { updatePersonalFavorites } from "./updatePersonalFavorites";
+import { addPersonalFavorite } from "./updatePersonalFavorites";
 import { renderAdvancedNodeSearchDialog } from "~/components/AdvancedNodeSearchDialog/AdvancedSearchDialog";
 import {
   getBlockSelection,
@@ -577,17 +577,7 @@ const addBlockToPersonalSection = async ({
   const blockRef = `((${blockUid}))`;
 
   try {
-    const sections = await updatePersonalFavorites(
-      sectionUid,
-      async (section, childrenUid) => {
-        if (section.children?.some((child) => child.text === blockRef)) return;
-        await createBlock({
-          parentUid: childrenUid,
-          order: "last",
-          node: { text: blockRef },
-        });
-      },
-    );
+    const sections = await addPersonalFavorite(sectionUid, blockRef);
     if (!sections) return;
 
     renderSettings({
