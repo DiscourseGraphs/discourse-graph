@@ -102,10 +102,10 @@ const styles = StyleSheet.create({
 
 // react-pdf reads any source that is not a URL as a path on the server, so
 // only web URLs may reach it.
-const isWebUrl = (src: unknown): src is string =>
+export const isWebUrl = (src: unknown): src is string =>
   typeof src === "string" && /^https?:\/\//i.test(src);
 
-const PdfImage = ({
+export const PdfImage = ({
   src,
 }: {
   src?: string | Blob;
@@ -116,7 +116,7 @@ const PdfImage = ({
  * Inline content must share one Text to flow on a line, but react-pdf cannot
  * put an Image inside Text, so images split the paragraph into text runs.
  */
-const renderParagraphChildren = (
+export const renderParagraphChildren = (
   children: React.ReactNode,
 ): React.ReactNode[] => {
   const blocks: React.ReactNode[] = [];
@@ -142,7 +142,7 @@ const renderParagraphChildren = (
 const NO_BREAK_SPACE = "\u00a0";
 
 /** react-pdf drops leading spaces, so indentation becomes non-breaking spaces. */
-const keepIndentation = (code: string): string =>
+export const keepIndentation = (code: string): string =>
   code.replace(/^[ \t]+/gm, (indent) =>
     indent.replace(/\t/g, "    ").replace(/ /g, NO_BREAK_SPACE),
   );
