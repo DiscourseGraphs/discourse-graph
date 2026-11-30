@@ -1,0 +1,47 @@
+Working on DiscourseGraph accounts. Reminder, we started with a spec in https://roamresearch.com/#/app/discourse-graphs/page/H3a0tja8D , then decided it was more a vision document because it went over many versions, and yesterday we finalized all decisions needed for v0. So we should now write a proper OpenSpec document for v0, on another page.
+
+---
+
+Ok, let's review the choices carefully before writing. 1. sounds good. 2. there is no mechanism for removing vouching yet, so maybe post-v0. 3. Correct. 4. Groups have '{"group": true}' in their raw_user_metadata field, and anon role. Anonymous (space) users have an email following this pattern: '<platform>-<space_id>-anon@database.discoursegraphs.com'. We may want to add metadata there as well, with an appropriate migration. So people would have empty metadata. 5. agreed. 7. Probably handled in https://roamresearch.com/#/app/discourse-graphs/page/kPg_0_-lh . 6. I think I need a more in-depth explanation of what caps buy us in v0, I feel they may come later.
+
+---
+
+Detail: We could also add a marker to everyone, but either way.
+Did we agree to caps at the meeting? I do not recall that. But I understand better why they're needed, and I tend to agree earlier is better. But I'm not sure that was discussed specifically, so it's an implementation choice that we'd have to defend.
+
+---
+
+Another relevant place where it's worth looking: https://roamresearch.com/#/app/discourse-graphs/page/DHOqLFwkT
+
+---
+
+The sentence "RLS must not trust user_metadata or app_metadata" should be corrected, I think. Caps: I think we should leave it as on open decision, listing pros and cons. I'm still leaning, but weakly.
+
+---
+
+yes.
+
+---
+
+Yes, go ahead.
+
+---
+
+Oh, sorry the title convention we've been using is `Spec: <title>`. Can you rename it?
+
+---
+
+Added the link, you can fix the eng-1837 situation. It's merged as my_identity_accounts, but I don't think that excludes a future rename, those are mostly internal functions.
+
+---
+
+Good. I think we're done for now?
+
+---
+
+Two things: The three layers of names for account-gathering functions, am I right that they made more sense when we had agent accounts? Maybe we can keep the current function names now that we don't.
+Second: With the read-only plan, tell me more about use cases for caps.
+
+---
+
+Let's not make it settled, but rewrite with a better estimate of the costs. Leaning to postpone.
