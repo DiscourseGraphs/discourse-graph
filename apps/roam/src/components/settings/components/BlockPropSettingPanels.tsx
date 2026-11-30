@@ -1,5 +1,6 @@
 import React, {
   type ChangeEvent,
+  type MutableRefObject,
   useState,
   useCallback,
   useRef,
@@ -68,6 +69,7 @@ type BaseTextPanelProps = {
   error?: string;
   disabled?: boolean;
   onChange?: (value: string) => void;
+  pendingSaveRef?: MutableRefObject<Promise<void> | undefined>;
 } & RoamBlockSyncProps &
   RowPresentationProps;
 
@@ -129,6 +131,7 @@ const BaseTextPanel = ({
   error,
   disabled,
   onChange,
+  pendingSaveRef,
   parentUid,
   uid,
   order,
@@ -140,6 +143,7 @@ const BaseTextPanel = ({
   const errorRef = useRef(error);
   errorRef.current = error;
   const debounceRef = useRef(0);
+  const resolvePendingSave = useRef<() => void>();
   const hasBlockSync = parentUid !== undefined && order !== undefined;
   const { onChange: rawSyncToBlock } = useSingleChildValue({
     title: blockKey ?? title,
@@ -152,9 +156,17 @@ const BaseTextPanel = ({
   });
   const syncToBlock = hasBlockSync ? rawSyncToBlock : undefined;
 
-  useEffect(() => {
-    return () => window.clearTimeout(debounceRef.current);
+  const finishPendingSave = useCallback((): void => {
+    resolvePendingSave.current?.();
+    resolvePendingSave.current = undefined;
   }, []);
+
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(debounceRef.current);
+      finishPendingSave();
+    };
+  }, [finishPendingSave]);
 
   const handleChange = (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
@@ -162,15 +174,32 @@ const BaseTextPanel = ({
     const newValue = e.target.value;
     setValue(newValue);
     onChange?.(newValue);
+    if (pendingSaveRef && !resolvePendingSave.current) {
+      pendingSaveRef.current = new Promise((resolve) => {
+        resolvePendingSave.current = resolve;
+      });
+    }
 
     window.clearTimeout(debounceRef.current);
     debounceRef.current = window.setTimeout(() => {
-      if (errorRef.current) return;
-      syncToBlock?.(newValue);
+      if (errorRef.current) {
+        finishPendingSave();
+        return;
+      }
+      try {
+        syncToBlock?.(newValue);
+      } catch (error) {
+        finishPendingSave();
+        throw error;
+      }
       debounceRef.current = window.setTimeout(() => {
-        if (errorRef.current) return;
-        refreshConfigTree();
-        setter(settingKeys, newValue);
+        try {
+          if (errorRef.current) return;
+          refreshConfigTree();
+          setter(settingKeys, newValue);
+        } finally {
+          finishPendingSave();
+        }
       }, 100);
     }, DEBOUNCE_MS);
   };

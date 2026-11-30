@@ -8,7 +8,6 @@ import {
   IntSetting,
   getUidAndIntSetting,
   StringSetting,
-  getUidAndStringSetting,
 } from "./getExportSettings";
 import { getSubTree } from "roamjs-components/util";
 import type {
@@ -178,7 +177,7 @@ export const getLeftSidebarPersonalSectionConfig = (
           : undefined,
         children: (childrenNode?.children || []).map((child) => ({
           ...child,
-          alias: getUidAndStringSetting({
+          alias: getUidAndStringSettingWithValueUid({
             tree: child.children || [],
             text: "Alias",
           }),

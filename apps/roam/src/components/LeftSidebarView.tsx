@@ -179,11 +179,13 @@ const toggleFoldedState = async ({
 
 const RoamRenderedBlock = ({
   uid,
+  alias,
   onNavigate,
 }: {
   uid: string;
+  alias?: string;
   onNavigate: (e: React.MouseEvent) => void;
-}) => {
+}): React.ReactElement => {
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -204,6 +206,8 @@ const RoamRenderedBlock = ({
 
   return (
     <div className="dg-sidebar-rendered-block" onClick={handleClick}>
+      {alias && <div className="page">{alias}</div>}
+      {/* SmartBlocks use the rendered source block to resolve their targets. */}
       <RenderRoamBlock key={version} uid={uid} open={false} />
     </div>
   );
@@ -221,6 +225,7 @@ const ChildRow = ({
   onloadArgs: OnloadArgs;
 }) => {
   const ref = parseReference(child.text);
+  const alias = child.alias?.value;
 
   if (ref.type === "block" && isSmartBlockUid(ref.uid)) {
     return (
@@ -228,6 +233,7 @@ const ChildRow = ({
         <div className="section-child-item cursor-pointer rounded-sm leading-normal text-gray-600">
           <RoamRenderedBlock
             uid={ref.uid}
+            alias={alias}
             onNavigate={(e) => void openTarget(e, child.text, onloadArgs)}
           />
         </div>
@@ -235,7 +241,6 @@ const ChildRow = ({
     );
   }
 
-  const alias = child.alias?.value;
   const display =
     ref.type === "command"
       ? ref.display

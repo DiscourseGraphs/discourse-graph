@@ -38,6 +38,7 @@ import {
 } from "~/utils/getLeftSidebarSettings";
 import { extractRef, getSubTree } from "roamjs-components/util";
 import getTextByBlockUid from "roamjs-components/queries/getTextByBlockUid";
+import getBasicTreeByParentUid from "roamjs-components/queries/getBasicTreeByParentUid";
 import getPageUidByPageTitle from "roamjs-components/queries/getPageUidByPageTitle";
 import { DISCOURSE_CONFIG_PAGE_TITLE } from "~/data/constants";
 import { render as renderToast } from "roamjs-components/components/Toast";
@@ -52,12 +53,6 @@ import {
   commands,
   SidebarCommandPopover,
 } from "~/components/LeftSidebarCommands";
-import { isSmartBlockUid } from "~/utils/isSmartBlockUid";
-
-const isSmartBlockButtonRef = (text: string): boolean => {
-  if (!text.startsWith("((") || !text.endsWith("))")) return false;
-  return isSmartBlockUid(extractRef(text));
-};
 
 export const sectionsToBlockProps = (
   sections: LeftSidebarPersonalSectionConfig[],
@@ -122,6 +117,14 @@ const SectionItem = memo(
     const [childSettingsUid, setChildSettingsUid] = useState<string | null>(
       null,
     );
+    const pendingChildAliasSave = useRef<Promise<void>>();
+
+    const closeChildSettings = async (): Promise<void> => {
+      // Closing the dialog unmounts the text panel and cancels its debounce timer.
+      await pendingChildAliasSave.current;
+      setChildSettingsUid(null);
+      refreshAndNotify();
+    };
 
     useEffect(() => {
       return () => {
@@ -567,9 +570,6 @@ const SectionItem = memo(
                   renderItem={(child, handle) => {
                     const childAlias = child.alias?.value;
                     const isSettingsOpen = childSettingsUid === child.uid;
-                    const childIsSmartBlockButtonRef = isSmartBlockButtonRef(
-                      child.text,
-                    );
                     const childDisplayTitle =
                       getPageTitleByPageUid(child.text) ||
                       getTextByBlockUid(extractRef(child.text)) ||
@@ -585,7 +585,7 @@ const SectionItem = memo(
                             className="mr-2 min-w-0 flex-1 truncate"
                             title={childDisplayTitle}
                           >
-                            {childAlias && !childIsSmartBlockButtonRef ? (
+                            {childAlias ? (
                               <span>
                                 <span className="font-medium">
                                   {childAlias}
@@ -599,15 +599,13 @@ const SectionItem = memo(
                             )}
                           </div>
                           <ButtonGroup minimal className="flex-shrink-0">
-                            {!childIsSmartBlockButtonRef && (
-                              <Button
-                                icon="settings"
-                                small
-                                onClick={() => setChildSettingsUid(child.uid)}
-                                title="Child settings"
-                                className="opacity-0 transition-opacity group-hover:opacity-100"
-                              />
-                            )}
+                            <Button
+                              icon="settings"
+                              small
+                              onClick={() => setChildSettingsUid(child.uid)}
+                              title="Child settings"
+                              className="opacity-0 transition-opacity group-hover:opacity-100"
+                            />
                             <Button
                               icon="trash"
                               small
@@ -619,9 +617,10 @@ const SectionItem = memo(
                         </div>
                         <Dialog
                           isOpen={isSettingsOpen}
-                          onClose={() => {
-                            setChildSettingsUid(null);
-                            refreshAndNotify();
+                          onClose={(event) => {
+                            // Blueprint portals bubble Escape to the parent settings dialog.
+                            event?.stopPropagation();
+                            void closeChildSettings();
                           }}
                           title={`Settings for "${childDisplayTitle}"`}
                           style={{ width: "400px" }}
@@ -632,10 +631,17 @@ const SectionItem = memo(
                               description="Display name for this item"
                               settingKeys={[]}
                               initialValue={child.alias?.value ?? ""}
+                              pendingSaveRef={pendingChildAliasSave}
                               order={0}
                               uid={child.alias?.uid}
                               parentUid={child.uid}
                               setter={(_keys, value) => {
+                                // The text panel creates the legacy Alias block on the first edit.
+                                const aliasUid =
+                                  child.alias?.uid ??
+                                  getBasicTreeByParentUid(child.uid).find(
+                                    (node) => node.text === "Alias",
+                                  )?.uid;
                                 const updatedSections = sectionsRef.current.map(
                                   (s) =>
                                     s.uid === section.uid
@@ -646,7 +652,7 @@ const SectionItem = memo(
                                               ? {
                                                   ...c,
                                                   alias: {
-                                                    ...c.alias,
+                                                    uid: aliasUid,
                                                     value,
                                                   },
                                                 }
@@ -655,6 +661,7 @@ const SectionItem = memo(
                                         }
                                       : s,
                                 );
+                                sectionsRef.current = updatedSections;
                                 setSections(updatedSections);
                                 syncAllSectionsToBlockProps(updatedSections);
                               }}
