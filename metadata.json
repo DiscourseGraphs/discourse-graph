@@ -1,0 +1,35 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M8PH6YFN4BG2YFG5WXHGMXCV",
+  "strategy": "manual-commit",
+  "branch": "eng-2274-collapsed-schema-type-aliases-drop-the-selected",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "apps/obsidian/src/utils/__tests__/specImport.test.ts",
+    "apps/obsidian/src/utils/schemaMatching.ts",
+    "apps/obsidian/src/utils/specImport.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 46,
+    "cache_creation_tokens": 230933,
+    "cache_read_tokens": 4163774,
+    "output_tokens": 12330,
+    "api_call_count": 18,
+    "subagent_tokens": {
+      "input_tokens": 20,
+      "cache_creation_tokens": 120018,
+      "cache_read_tokens": 655997,
+      "output_tokens": 6717,
+      "api_call_count": 9
+    }
+  }
+}
