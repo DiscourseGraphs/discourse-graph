@@ -44,6 +44,7 @@ const nodeSchema: CrossAppNodeSchema = {
   template: "* Evidence\n",
   templateTitle: "Claim template",
   format: "[[CLM]] - {content}",
+  color: "#1f6feb",
   slotDefinitions: { evidence: "evidence-type" },
 };
 
@@ -53,6 +54,7 @@ const relationTypeSchema: CrossAppRelationTypeSchema = {
   authorId,
   label: "supports",
   complement: "is supported by",
+  color: "#d1242f",
 };
 
 const tripleEndpoints = {
@@ -165,6 +167,12 @@ describe("cross-app validators", () => {
     },
     {
       validator: crossAppNodeSchemaValidator,
+      when: "node schema color is not a string",
+      value: { ...toJson(nodeSchema), color: 5 },
+      path: ["color"],
+    },
+    {
+      validator: crossAppNodeSchemaValidator,
       when: "node schema has a key the contract does not define",
       value: { ...toJson(nodeSchema), colour: "red" },
       path: [],
@@ -180,6 +188,12 @@ describe("cross-app validators", () => {
       when: "relation type schema label is not a string",
       value: { ...toJson(relationTypeSchema), label: 3 },
       path: ["label"],
+    },
+    {
+      validator: crossAppRelationTypeSchemaValidator,
+      when: "relation type schema color is not a string",
+      value: { ...toJson(relationTypeSchema), color: 5 },
+      path: ["color"],
     },
     {
       validator: crossAppRelationTripleSchemaValidator,
@@ -204,6 +218,12 @@ describe("cross-app validators", () => {
       when: "node has no core title",
       value: without(node, "coreTitle"),
       path: ["coreTitle"],
+    },
+    {
+      validator: crossAppNodeValidator,
+      when: "node has no modified date",
+      value: without(node, "modifiedAt"),
+      path: ["modifiedAt"],
     },
     {
       validator: crossAppNodeValidator,
