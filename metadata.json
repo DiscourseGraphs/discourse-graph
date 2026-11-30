@@ -1,0 +1,33 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M8PHYTP3ATTN70B0HFPKVZCG",
+  "strategy": "manual-commit",
+  "branch": "eng-2362-respect-query-builder-image-placement-when",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "apps/roam/src/utils/createDiscourseNode.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 34,
+    "cache_creation_tokens": 13488,
+    "cache_read_tokens": 4925317,
+    "output_tokens": 7206,
+    "api_call_count": 13,
+    "subagent_tokens": {
+      "input_tokens": 10,
+      "cache_creation_tokens": 144623,
+      "cache_read_tokens": 216095,
+      "output_tokens": 2639,
+      "api_call_count": 5
+    }
+  }
+}
