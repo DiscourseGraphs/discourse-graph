@@ -93,12 +93,20 @@ const updatePersonalFavorites = (
   return operation;
 };
 
-export const addPersonalFavorite = (
-  sectionUid: string,
-  target: string,
-): Promise<LeftSidebarPersonalSectionConfig[] | undefined> =>
+export const addPersonalFavorite = ({
+  sectionUid,
+  target,
+  allowDuplicate = false,
+}: {
+  sectionUid: string;
+  target: string;
+  allowDuplicate?: boolean;
+}): Promise<LeftSidebarPersonalSectionConfig[] | undefined> =>
   updatePersonalFavorites(sectionUid, async (section) => {
-    if (!section.children?.some((child) => child.text === target)) {
+    if (
+      allowDuplicate ||
+      !section.children?.some((child) => child.text === target)
+    ) {
       await createBlock({
         parentUid: section.childrenUid,
         order: "last",
@@ -106,6 +114,7 @@ export const addPersonalFavorite = (
       });
     }
     return (savedSection) =>
+      !allowDuplicate &&
       savedSection.Children.some((child) => child.uid === target)
         ? savedSection.Children
         : [...savedSection.Children, { uid: target, Alias: "" }];

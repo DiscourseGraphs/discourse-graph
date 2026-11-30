@@ -577,7 +577,10 @@ const addBlockToPersonalSection = async ({
   const blockRef = `((${blockUid}))`;
 
   try {
-    const sections = await addPersonalFavorite(sectionUid, blockRef);
+    const sections = await addPersonalFavorite({
+      sectionUid,
+      target: blockRef,
+    });
     if (!sections) return;
 
     renderSettings({

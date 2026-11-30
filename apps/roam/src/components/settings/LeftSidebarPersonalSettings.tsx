@@ -54,6 +54,7 @@ import {
 } from "~/components/LeftSidebarCommands";
 import { isSmartBlockUid } from "~/utils/isSmartBlockUid";
 import {
+  addPersonalFavorite,
   removePersonalFavorite,
   sectionsToBlockProps,
 } from "~/utils/updatePersonalFavorites";
@@ -220,41 +221,20 @@ const SectionItem = memo(
     const addChildToSection = useCallback(
       async (
         section: LeftSidebarPersonalSectionConfig,
-        childrenUid: string,
         childName: string,
-      ) => {
-        if (!childName || !childrenUid) return;
+      ): Promise<void> => {
+        if (!childName || !section.childrenUid) return;
 
         const targetUid = getPageUidByPageTitle(childName) || childName.trim();
 
         try {
-          const newChild = await createBlock({
-            parentUid: childrenUid,
-            order: "last",
-            node: { text: targetUid },
+          const updatedSections = await addPersonalFavorite({
+            sectionUid: section.uid,
+            target: targetUid,
+            allowDuplicate: true,
           });
-
-          const updatedSections = sectionsRef.current.map((s) => {
-            if (s.uid === section.uid) {
-              return {
-                ...s,
-                children: [
-                  ...(s.children || []),
-                  {
-                    text: targetUid,
-                    uid: newChild,
-                    children: [],
-                    alias: { value: "" },
-                  },
-                ],
-              };
-            }
-            return s;
-          });
-          setSections(updatedSections);
-          syncAllSectionsToBlockProps(updatedSections);
-          refreshAndNotify();
-        } catch (error) {
+          if (updatedSections) setSections(updatedSections);
+        } catch {
           renderToast({
             content: "Failed to add child",
             intent: "danger",
@@ -262,7 +242,7 @@ const SectionItem = memo(
           });
         }
       },
-      [setSections, sectionsRef],
+      [setSections],
     );
     const removeChild = useCallback(
       async (
@@ -406,7 +386,7 @@ const SectionItem = memo(
 
     const handleAddChild = useCallback(async () => {
       if (childInput && section.childrenUid) {
-        await addChildToSection(section, section.childrenUid, childInput);
+        await addChildToSection(section, childInput);
         resetAutocomplete("");
         refreshAndNotify();
       }
