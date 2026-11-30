@@ -223,9 +223,12 @@ export const mergePersonalSectionsWithAccessor = (
   const legacyByName = new Map(sections.map((s) => [s.text, s]));
   return (personalValues ?? []).map((snap) => {
     const legacy = legacyByName.get(snap.name);
-    const legacyChildByPageUid = new Map(
-      (legacy?.children ?? []).map((c) => [c.text, c]),
-    );
+    const legacyChildrenByTarget = new Map<string, PersonalSectionChild[]>();
+    for (const child of legacy?.children ?? []) {
+      const matches = legacyChildrenByTarget.get(child.text) ?? [];
+      matches.push(child);
+      legacyChildrenByTarget.set(child.text, matches);
+    }
     return {
       uid: legacy?.uid ?? "",
       text: snap.name,
@@ -252,7 +255,10 @@ export const mergePersonalSectionsWithAccessor = (
       children:
         snap.Children.length > 0
           ? snap.Children.map((snapChild) => {
-              const legacyChild = legacyChildByPageUid.get(snapChild.uid);
+              // Match repeated targets in order so each row keeps its own block UID.
+              const legacyChild = legacyChildrenByTarget
+                .get(snapChild.uid)
+                ?.shift();
               return {
                 uid: legacyChild?.uid ?? "",
                 text: snapChild.uid,

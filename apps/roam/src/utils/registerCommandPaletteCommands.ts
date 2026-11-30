@@ -49,7 +49,7 @@ import {
 import { getUidAndBooleanSetting } from "~/utils/getExportSettings";
 import refreshConfigTree from "~/utils/refreshConfigTree";
 import { refreshAndNotify } from "~/components/LeftSidebarView";
-import { sectionsToBlockProps } from "~/components/settings/LeftSidebarPersonalSettings";
+import { updatePersonalFavorites } from "./updatePersonalFavorites";
 import { renderAdvancedNodeSearchDialog } from "~/components/AdvancedNodeSearchDialog/AdvancedSearchDialog";
 import {
   getBlockSelection,
@@ -573,45 +573,23 @@ const addBlockToPersonalSection = async ({
   blockUid: string;
   sectionUid: string;
   onloadArgs: OnloadArgs;
-}) => {
-  refreshConfigTree();
-  const leftSidebarNode = discourseConfigRef.tree.find(
-    (node) => node.text === "Left Sidebar",
-  );
-  const sections = getLeftSidebarPersonalSectionConfig(
-    leftSidebarNode?.children || [],
-  ).sections;
-  const section = sections.find((s) => s.uid === sectionUid);
-  if (!section?.childrenUid) return;
-
+}): Promise<void> => {
   const blockRef = `((${blockUid}))`;
 
   try {
-    const newChildBlockUid = await createBlock({
-      parentUid: section.childrenUid,
-      order: "last",
-      node: { text: blockRef },
-    });
-
-    const updatedSections = sections.map((s) =>
-      s.uid === sectionUid
-        ? {
-            ...s,
-            children: [
-              ...(s.children || []),
-              {
-                text: blockRef,
-                uid: newChildBlockUid,
-                children: [],
-                alias: { value: "" },
-              },
-            ],
-          }
-        : s,
+    const sections = await updatePersonalFavorites(
+      sectionUid,
+      async (section, childrenUid) => {
+        if (section.children?.some((child) => child.text === blockRef)) return;
+        await createBlock({
+          parentUid: childrenUid,
+          order: "last",
+          node: { text: blockRef },
+        });
+      },
     );
+    if (!sections) return;
 
-    setPersonalSetting(["Left sidebar"], sectionsToBlockProps(updatedSections));
-    refreshAndNotify();
     renderSettings({
       onloadArgs,
       selectedTabId: SETTINGS_TAB_IDS.featuresLeftSidebar,

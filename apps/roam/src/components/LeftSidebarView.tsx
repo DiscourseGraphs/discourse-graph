@@ -36,7 +36,7 @@ import {
   mergePersonalSectionsWithAccessor,
 } from "~/utils/getLeftSidebarSettings";
 import runQuery from "~/utils/runQuery";
-import { sectionsToBlockProps } from "./settings/LeftSidebarPersonalSettings";
+import { sectionsToBlockProps } from "~/utils/updatePersonalFavorites";
 import discourseConfigRef, { notify } from "~/utils/discourseConfigRef";
 import { getLeftSidebarSettings } from "~/utils/getLeftSidebarSettings";
 import {

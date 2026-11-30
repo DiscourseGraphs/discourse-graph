@@ -53,29 +53,15 @@ import {
   SidebarCommandPopover,
 } from "~/components/LeftSidebarCommands";
 import { isSmartBlockUid } from "~/utils/isSmartBlockUid";
+import {
+  sectionsToBlockProps,
+  updatePersonalFavorites,
+} from "~/utils/updatePersonalFavorites";
 
 const isSmartBlockButtonRef = (text: string): boolean => {
   if (!text.startsWith("((") || !text.endsWith("))")) return false;
   return isSmartBlockUid(extractRef(text));
 };
-
-export const sectionsToBlockProps = (
-  sections: LeftSidebarPersonalSectionConfig[],
-) =>
-  sections.map((s) => ({
-    name: s.text,
-    Children: (s.children || []).map((c) => ({
-      uid: c.text,
-      Alias: c.alias?.value || "",
-    })),
-    Settings: {
-      "Truncate-result?": s.settings?.truncateResult?.value ?? 75,
-      Folded: s.settings?.folded?.value ?? false,
-      Alias: s.settings?.alias?.value ?? "",
-      "Result-limit": s.settings?.resultLimit?.value ?? 10,
-    },
-  }));
-/* eslint-enable @typescript-eslint/naming-convention */
 
 const syncAllSectionsToBlockProps = (
   sections: LeftSidebarPersonalSectionConfig[],
@@ -282,23 +268,20 @@ const SectionItem = memo(
       async (
         section: LeftSidebarPersonalSectionConfig,
         child: PersonalSectionChild,
-      ) => {
+      ): Promise<void> => {
         try {
-          await deleteBlock(child.uid);
-
-          const updatedSections = sectionsRef.current.map((s) => {
-            if (s.uid === section.uid) {
-              return {
-                ...s,
-                children: s.children?.filter((c) => c.uid !== child.uid),
-              };
-            }
-            return s;
-          });
-          setSections(updatedSections);
-          syncAllSectionsToBlockProps(updatedSections);
-          refreshAndNotify();
-        } catch (error) {
+          const updatedSections = await updatePersonalFavorites(
+            section.uid,
+            async (freshSection) => {
+              if (
+                freshSection.children?.some((entry) => entry.uid === child.uid)
+              ) {
+                await deleteBlock(child.uid);
+              }
+            },
+          );
+          if (updatedSections) setSections(updatedSections);
+        } catch {
           renderToast({
             content: "Failed to remove child",
             intent: "danger",
@@ -306,7 +289,7 @@ const SectionItem = memo(
           });
         }
       },
-      [setSections, sectionsRef],
+      [setSections],
     );
 
     const reorderChildren = useCallback(
