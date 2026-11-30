@@ -1,0 +1,71 @@
+I'd like to see if we can quickly dispatch ENG-2507. The issue is better described in https://linear.app/discourse-graphs/issue/ENG-2487/cannot-export-pdf#comment-1a20555b . The needed code essentially needs to be ported from /Users/maparent/OpenSource/samepage/samepage.network/app/components/Pdf.tsx and /Users/maparent/OpenSource/samepage/samepage.network/api/pdf/post.ts
+
+---
+
+<task-notification>
+<task-id>bfi3jr597</task-id>
+<tool-use-id>toolu_017mV6gDSK3mmkXbmaDs4d78</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-maparent-OpenSource-discourse-graph/4cd99aa3-4e10-4b10-9428-06da919f6b3a/tasks/bfi3jr597.output</output-file>
+<status>failed</status>
+<summary>Background command "Start website dev server on port 3099" failed with exit code 1</summary>
+</task-notification>
+
+---
+
+are you working on lts/jod?
+
+---
+
+<task-notification>
+<task-id>b6ua9jvoa</task-id>
+<tool-use-id>toolu_01PwPaxpVTWtz3FP3ZQPdwQq</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-maparent-OpenSource-discourse-graph/4cd99aa3-4e10-4b10-9428-06da919f6b3a/tasks/b6ua9jvoa.output</output-file>
+<status>failed</status>
+<summary>Background command "Reinstall, type-check, lint, retest route" failed with exit code 1</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bcmozeqjg</task-id>
+<tool-use-id>toolu_01E2X4tssgSHkW724PkGFkmC</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-maparent-OpenSource-discourse-graph/4cd99aa3-4e10-4b10-9428-06da919f6b3a/tasks/bcmozeqjg.output</output-file>
+<status>completed</status>
+<summary>Background command "Type-check Roam app under Node 22" completed (exit code 1: No matches found)</summary>
+</task-notification>
+
+---
+
+Works from roam.
+
+---
+
+the italics and bold are there, but put on separate lines. If it's a simple fix, let's do it.
+
+---
+
+Worth testing
+
+---
+
+do the courier change, we will wait on indentation.
+
+---
+
+Hmmm. actually, let's try the indentation change, as you said it's probably a few lines. Also, do images show up?
+
+---
+
+While I do this, I saw `.replace(/ /g, " ")`, the non-breaking space is invisible to a reader, can we use a codepoint or something?
+
+---
+
+I tried https://roamresearch.com/#/app/discourse-dev-graph/page/xZFrT1a_4 the result is `~/Downloads/[[EVD]] - image - [[@uhm]].pdf`. The images are fine, the unicode and emoji line goes from `Unicode and emoji: café 🚀 中文 → ← ∑` to `Unicode and emoji: café € -‡ ’ •`
+
+---
+
+No, I agree, that's an issue candidate.
+
+---
+
+It's not a database one, put it under https://roamresearch.com/#/app/discourse-graphs/page/JzkR8n8Li

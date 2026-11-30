@@ -1,0 +1,30 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M8PJ1W57N0Y7VCC3H6A5PG75",
+  "strategy": "manual-commit",
+  "branch": "eng-2507-cannot-export-page-as-pdf",
+  "checkpoints_count": 10,
+  "files_touched": [
+    "apps/roam/src/components/Export.tsx",
+    "apps/website/app/api/pdf/route.ts",
+    "apps/website/app/utils/pdf/createPdfZip.tsx",
+    "apps/website/package.json",
+    "pnpm-lock.yaml"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 200,
+    "cache_creation_tokens": 484401,
+    "cache_read_tokens": 10266657,
+    "output_tokens": 40715,
+    "api_call_count": 85
+  }
+}
