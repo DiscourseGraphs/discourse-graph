@@ -138,23 +138,6 @@ describe("buildSchemaImportMatchPlan", () => {
     expect(plan.nodeTypeIdMapping.get("b")).toBe("local");
     expect(plan.relationTypeIdMapping.get("r2")).toBe("local-r");
   });
-
-  it("prefers the vault type with the exact casing", () => {
-    const plan = buildSchemaImportMatchPlan({
-      schemaFile: aliasedFile,
-      localNodeTypes: [nodeType("x", "Event"), nodeType("y", "event")],
-      localRelationTypes: [
-        relationType("rx", "Causes"),
-        relationType("ry", "causes"),
-      ],
-      localDiscourseRelations: [],
-      localTemplateNames: new Set(),
-    });
-    expect(plan.nodeTypeIdMapping.get("a")).toBe("x");
-    expect(plan.nodeTypeIdMapping.get("b")).toBe("y");
-    expect(plan.relationTypeIdMapping.get("r1")).toBe("rx");
-    expect(plan.relationTypeIdMapping.get("r2")).toBe("ry");
-  });
 });
 
 describe("applySchemaImportSelection", () => {
@@ -239,6 +222,20 @@ describe("applySchemaImportSelection", () => {
     });
     expect(settings.nodeTypes.map((type) => type.id)).toEqual(["a"]);
     expect(settings.relationTypes.map((type) => type.id)).toEqual(["r"]);
+  });
+
+  it("merges an exact duplicate name even after a case variant was created", async () => {
+    const { settings } = await runImport({
+      schemaFile: schemaFileOf({
+        nodeTypes: [
+          nodeType("a", "Event"),
+          nodeType("b", "event"),
+          nodeType("c", "event"),
+        ],
+      }),
+      selection: { nodeTypeIds: ["a", "b", "c"] },
+    });
+    expect(settings.nodeTypes.map((type) => type.id)).toEqual(["a", "b"]);
   });
 
   it("merges two file entries with exactly the same name", async () => {

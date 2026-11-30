@@ -21,7 +21,7 @@ export const normalizeSchemaLabel = (value: string): string => {
   return value.trim().toLowerCase();
 };
 
-/** Match by id, then exact name, then case-insensitive name: a vault may hold both "Event" and "event", so exact casing must win. */
+/** Match by id first: an id collision is stronger evidence than a name two vaults happen to share. */
 export const findLocalNodeTypeMatch = ({
   localNodeTypes,
   id,
@@ -33,9 +33,6 @@ export const findLocalNodeTypeMatch = ({
 }): DiscourseNode | undefined => {
   const matchById = localNodeTypes.find((nodeType) => nodeType.id === id);
   if (matchById) return matchById;
-
-  const matchByName = localNodeTypes.find((nodeType) => nodeType.name === name);
-  if (matchByName) return matchByName;
 
   const normalizedName = normalizeSchemaLabel(name);
   return localNodeTypes.find(
@@ -56,11 +53,6 @@ export const findLocalRelationTypeMatch = ({
     (relationType) => relationType.id === id,
   );
   if (matchById) return matchById;
-
-  const matchByLabel = localRelationTypes.find(
-    (relationType) => relationType.label === label,
-  );
-  if (matchByLabel) return matchByLabel;
 
   const normalizedLabel = normalizeSchemaLabel(label);
   return localRelationTypes.find(

@@ -416,20 +416,23 @@ export const applySchemaImportSelection = async ({
       continue;
     }
 
-    // Re-matched against live settings, as the plan is a preview-time snapshot.
-    const liveNodeTypeMatch = findLocalNodeTypeMatch({
-      localNodeTypes: plugin.settings.nodeTypes,
-      id: matchPlan.nodeTypeIdMapping.get(nodeTypeId) ?? nodeTypeId,
-      name: importedNodeType.name,
-    });
     // A type created this run matches only by id or exact name, so case variants in one file stay separate.
+    const createdNodeTypeMatch = plugin.settings.nodeTypes.find(
+      (nodeType) =>
+        createdNodeTypeIds.has(nodeType.id) &&
+        (nodeType.id === importedNodeType.id ||
+          nodeType.name === importedNodeType.name),
+    );
+    // Re-matched against live settings, as the plan is a preview-time snapshot.
     const localMatch =
-      liveNodeTypeMatch &&
-      createdNodeTypeIds.has(liveNodeTypeMatch.id) &&
-      liveNodeTypeMatch.id !== importedNodeType.id &&
-      liveNodeTypeMatch.name !== importedNodeType.name
-        ? undefined
-        : liveNodeTypeMatch;
+      createdNodeTypeMatch ??
+      findLocalNodeTypeMatch({
+        localNodeTypes: plugin.settings.nodeTypes.filter(
+          (nodeType) => !createdNodeTypeIds.has(nodeType.id),
+        ),
+        id: matchPlan.nodeTypeIdMapping.get(nodeTypeId) ?? nodeTypeId,
+        name: importedNodeType.name,
+      });
 
     if (localMatch) {
       effectiveNodeTypeIds.set(nodeTypeId, localMatch.id);
@@ -494,18 +497,22 @@ export const applySchemaImportSelection = async ({
       continue;
     }
 
-    const liveRelationTypeMatch = findLocalRelationTypeMatch({
-      localRelationTypes: plugin.settings.relationTypes,
-      id: matchPlan.relationTypeIdMapping.get(relationTypeId) ?? relationTypeId,
-      label: importedRelationType.label,
-    });
+    const createdRelationTypeMatch = plugin.settings.relationTypes.find(
+      (relationType) =>
+        createdRelationTypeIds.has(relationType.id) &&
+        (relationType.id === importedRelationType.id ||
+          relationType.label === importedRelationType.label),
+    );
     const localMatch =
-      liveRelationTypeMatch &&
-      createdRelationTypeIds.has(liveRelationTypeMatch.id) &&
-      liveRelationTypeMatch.id !== importedRelationType.id &&
-      liveRelationTypeMatch.label !== importedRelationType.label
-        ? undefined
-        : liveRelationTypeMatch;
+      createdRelationTypeMatch ??
+      findLocalRelationTypeMatch({
+        localRelationTypes: plugin.settings.relationTypes.filter(
+          (relationType) => !createdRelationTypeIds.has(relationType.id),
+        ),
+        id:
+          matchPlan.relationTypeIdMapping.get(relationTypeId) ?? relationTypeId,
+        label: importedRelationType.label,
+      });
 
     if (localMatch) {
       effectiveRelationTypeIds.set(relationTypeId, localMatch.id);
