@@ -36,6 +36,27 @@ export const sectionsToBlockProps = (
 ): PersonalSection[] => sections.map(sectionToBlockProps);
 
 let pendingFavoritesWrite = Promise.resolve();
+let pendingSidebarSave = Promise.resolve();
+
+const queueSidebarSave = <T>(save: () => Promise<T>): Promise<T> => {
+  const operation = pendingSidebarSave.then(save);
+  pendingSidebarSave = operation.then(
+    () => undefined,
+    () => undefined,
+  );
+  return operation;
+};
+
+export const savePersonalSidebar = (
+  sections: PersonalSection[],
+): Promise<void> =>
+  queueSidebarSave(() =>
+    setPersonalSettingAsync([PERSONAL_KEYS.leftSidebar], sections),
+  );
+
+export type ShowFavoriteEdit = (
+  sections: LeftSidebarPersonalSectionConfig[],
+) => void;
 
 type UpdateSavedChildren = (
   savedSection: PersonalSection,
@@ -43,10 +64,16 @@ type UpdateSavedChildren = (
 
 const updatePersonalFavorites = (
   sectionUid: string,
-  updateLegacy: (
-    section: LeftSidebarPersonalSectionConfig & { childrenUid: string },
-  ) => Promise<UpdateSavedChildren>,
-): Promise<LeftSidebarPersonalSectionConfig[] | undefined> => {
+  {
+    updateLegacy,
+    showEdit,
+  }: {
+    updateLegacy: (
+      section: LeftSidebarPersonalSectionConfig & { childrenUid: string },
+    ) => Promise<UpdateSavedChildren>;
+    showEdit?: ShowFavoriteEdit;
+  },
+): Promise<boolean> => {
   // The properties write replaces the full personal sidebar list, even for one section.
   const operation = pendingFavoritesWrite.then(async () => {
     refreshConfigTree();
@@ -54,37 +81,47 @@ const updatePersonalFavorites = (
       discourseConfigRef.tree,
     ).personal;
     const section = sections.find((s) => s.uid === sectionUid);
-    if (!section?.childrenUid) return;
+    if (!section?.childrenUid) return false;
 
     const updateSavedChildren = await updateLegacy({
       ...section,
       childrenUid: section.childrenUid,
     });
-    // Read current properties after Roam's write, which can wait for a retry.
-    // The legacy accessor still needs the pre-edit config tree for matching rows.
-    const savedSections = getPersonalSettings()[PERSONAL_KEYS.leftSidebar];
-    refreshConfigTree();
-    const updatedLegacy = getLeftSidebarSettings(discourseConfigRef.tree)
-      .personal.sections;
-    const updatedSection = updatedLegacy.find((s) => s.uid === sectionUid);
-    if (!updatedSection) return;
+    return queueSidebarSave(async () => {
+      // Read current properties after Roam's write, which can wait for a retry.
+      // The legacy accessor still needs the pre-edit config tree for matching rows.
+      const savedSections = getPersonalSettings()[PERSONAL_KEYS.leftSidebar];
+      refreshConfigTree();
+      const updatedLegacy = getLeftSidebarSettings(discourseConfigRef.tree)
+        .personal.sections;
+      const updatedSection = updatedLegacy.find((s) => s.uid === sectionUid);
+      if (!updatedSection) return false;
 
-    const savedIndex = savedSections.findIndex(
-      (s) => s.name === updatedSection.text,
-    );
-    const savedSection = savedSections[savedIndex] ?? {
-      ...sectionToBlockProps(updatedSection),
-      Children: [],
-    };
-    const updatedSections = [...savedSections];
-    updatedSections[savedIndex === -1 ? updatedSections.length : savedIndex] = {
-      ...savedSection,
-      Children: updateSavedChildren(savedSection),
-    };
+      const savedIndex = savedSections.findIndex(
+        (s) => s.name === updatedSection.text,
+      );
+      const savedSection = savedSections[savedIndex] ?? {
+        ...sectionToBlockProps(updatedSection),
+        Children: [],
+      };
+      const updatedSections = [...savedSections];
+      updatedSections[savedIndex === -1 ? updatedSections.length : savedIndex] =
+        {
+          ...savedSection,
+          Children: updateSavedChildren(savedSection),
+        };
 
-    await setPersonalSettingAsync([PERSONAL_KEYS.leftSidebar], updatedSections);
-    notify();
-    return mergePersonalSectionsWithAccessor(updatedLegacy, updatedSections);
+      // Reorder and settings edits need the pending list before they queue their writes.
+      showEdit?.(
+        mergePersonalSectionsWithAccessor(updatedLegacy, updatedSections),
+      );
+      await setPersonalSettingAsync(
+        [PERSONAL_KEYS.leftSidebar],
+        updatedSections,
+      );
+      notify();
+      return true;
+    });
   });
   pendingFavoritesWrite = operation.then(
     () => undefined,
@@ -97,62 +134,77 @@ export const addPersonalFavorite = ({
   sectionUid,
   target,
   allowDuplicate = false,
+  showEdit,
 }: {
   sectionUid: string;
   target: string;
   allowDuplicate?: boolean;
-}): Promise<LeftSidebarPersonalSectionConfig[] | undefined> =>
-  updatePersonalFavorites(sectionUid, async (section) => {
-    if (
-      allowDuplicate ||
-      !section.children?.some((child) => child.text === target)
-    ) {
-      await createBlock({
-        parentUid: section.childrenUid,
-        order: "last",
-        node: { text: target },
-      });
-    }
-    return (savedSection) =>
-      !allowDuplicate &&
-      savedSection.Children.some((child) => child.uid === target)
-        ? savedSection.Children
-        : [...savedSection.Children, { uid: target, Alias: "" }];
+  showEdit?: ShowFavoriteEdit;
+}): Promise<boolean> =>
+  updatePersonalFavorites(sectionUid, {
+    showEdit,
+    updateLegacy: async (section) => {
+      if (
+        allowDuplicate ||
+        !section.children?.some((child) => child.text === target)
+      ) {
+        await createBlock({
+          parentUid: section.childrenUid,
+          order: "last",
+          node: { text: target },
+        });
+      }
+      return (savedSection) =>
+        !allowDuplicate &&
+        savedSection.Children.some((child) => child.uid === target)
+          ? savedSection.Children
+          : [...savedSection.Children, { uid: target, Alias: "" }];
+    },
   });
 
-export const removePersonalFavorite = (
-  section: LeftSidebarPersonalSectionConfig,
-  child: PersonalSectionChild,
-): Promise<LeftSidebarPersonalSectionConfig[] | undefined> =>
-  updatePersonalFavorites(section.uid, async (legacySection) => {
-    const legacyChildren = legacySection.children ?? [];
-    if (legacyChildren.some((entry) => entry.uid === child.uid)) {
-      await deleteBlock(child.uid);
-      return (savedSection) => {
-        const [merged] = mergePersonalSectionsWithAccessor(
-          [legacySection],
-          [savedSection],
-        );
-        const index = merged?.children?.findIndex(
-          (entry) => entry.uid === child.uid,
-        );
-        return savedSection.Children.filter((_, i) => i !== index);
-      };
-    }
+export const removePersonalFavorite = ({
+  section,
+  child,
+  showEdit,
+}: {
+  section: LeftSidebarPersonalSectionConfig;
+  child: PersonalSectionChild;
+  showEdit: ShowFavoriteEdit;
+}): Promise<boolean> =>
+  updatePersonalFavorites(section.uid, {
+    showEdit,
+    updateLegacy: async (legacySection) => {
+      const legacyChildren = legacySection.children ?? [];
+      if (legacyChildren.some((entry) => entry.uid === child.uid)) {
+        await deleteBlock(child.uid);
+        return (savedSection) => {
+          const [merged] = mergePersonalSectionsWithAccessor(
+            [legacySection],
+            [savedSection],
+          );
+          const index = merged?.children?.findIndex(
+            (entry) => entry.uid === child.uid,
+          );
+          return savedSection.Children.filter((_, i) => i !== index);
+        };
+      }
 
-    // If the legacy deletion already succeeded, retry only while an extra saved copy remains.
-    const legacyCount = legacyChildren.filter(
-      (entry) => entry.text === child.text,
-    ).length;
-    const siblings = section.children ?? [];
-    const occurrence = siblings
-      .slice(0, siblings.indexOf(child))
-      .filter((entry) => entry.text === child.text).length;
-    return (savedSection) => {
-      const indices = savedSection.Children.flatMap((entry, i) =>
-        entry.uid === child.text ? [i] : [],
-      );
-      if (indices.length <= legacyCount) return savedSection.Children;
-      return savedSection.Children.filter((_, i) => i !== indices[occurrence]);
-    };
+      // If the legacy deletion already succeeded, retry only while an extra saved copy remains.
+      const legacyCount = legacyChildren.filter(
+        (entry) => entry.text === child.text,
+      ).length;
+      const siblings = section.children ?? [];
+      const occurrence = siblings
+        .slice(0, siblings.indexOf(child))
+        .filter((entry) => entry.text === child.text).length;
+      return (savedSection) => {
+        const indices = savedSection.Children.flatMap((entry, i) =>
+          entry.uid === child.text ? [i] : [],
+        );
+        if (indices.length <= legacyCount) return savedSection.Children;
+        return savedSection.Children.filter(
+          (_, i) => i !== indices[occurrence],
+        );
+      };
+    },
   });

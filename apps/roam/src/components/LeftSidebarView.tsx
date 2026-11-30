@@ -36,7 +36,10 @@ import {
   mergePersonalSectionsWithAccessor,
 } from "~/utils/getLeftSidebarSettings";
 import runQuery from "~/utils/runQuery";
-import { sectionsToBlockProps } from "~/utils/updatePersonalFavorites";
+import {
+  savePersonalSidebar,
+  sectionsToBlockProps,
+} from "~/utils/updatePersonalFavorites";
 import discourseConfigRef, { notify } from "~/utils/discourseConfigRef";
 import { getLeftSidebarSettings } from "~/utils/getLeftSidebarSettings";
 import {
@@ -173,7 +176,7 @@ const toggleFoldedState = async ({
         Folded: newFolded,
       },
     };
-    setPersonalSetting([PERSONAL_KEYS.leftSidebar], sections);
+    void savePersonalSidebar(sections);
   }
 };
 
@@ -546,10 +549,7 @@ const PersonalSections = ({
       ...config,
       personal: { ...config.personal, sections: reordered },
     });
-    setPersonalSetting(
-      [PERSONAL_KEYS.leftSidebar],
-      sectionsToBlockProps(reordered),
-    );
+    void savePersonalSidebar(sectionsToBlockProps(reordered));
     void moveRoamBlockToIndex({
       blockUid: moved.uid,
       parentUid: config.personal.uid,
@@ -582,10 +582,7 @@ const PersonalSections = ({
       ...config,
       personal: { ...config.personal, sections: newSections },
     });
-    setPersonalSetting(
-      [PERSONAL_KEYS.leftSidebar],
-      sectionsToBlockProps(newSections),
-    );
+    void savePersonalSidebar(sectionsToBlockProps(newSections));
     void moveRoamBlockToIndex({
       blockUid: child.uid,
       parentUid: section.childrenUid,

@@ -20,10 +20,7 @@ import createBlock from "roamjs-components/writes/createBlock";
 import deleteBlock from "roamjs-components/writes/deleteBlock";
 import updateBlock from "roamjs-components/writes/updateBlock";
 import type { RoamBasicNode } from "roamjs-components/types";
-import {
-  setPersonalSetting,
-  type SettingsSnapshot,
-} from "~/components/settings/utils/accessors";
+import type { SettingsSnapshot } from "~/components/settings/utils/accessors";
 import { PERSONAL_KEYS } from "~/components/settings/utils/settingKeys";
 import {
   PersonalNumberPanel,
@@ -56,7 +53,9 @@ import { isSmartBlockUid } from "~/utils/isSmartBlockUid";
 import {
   addPersonalFavorite,
   removePersonalFavorite,
+  savePersonalSidebar,
   sectionsToBlockProps,
+  type ShowFavoriteEdit,
 } from "~/utils/updatePersonalFavorites";
 
 const isSmartBlockButtonRef = (text: string): boolean => {
@@ -67,10 +66,7 @@ const isSmartBlockButtonRef = (text: string): boolean => {
 const syncAllSectionsToBlockProps = (
   sections: LeftSidebarPersonalSectionConfig[],
 ) => {
-  setPersonalSetting(
-    [PERSONAL_KEYS.leftSidebar],
-    sectionsToBlockProps(sections),
-  );
+  void savePersonalSidebar(sectionsToBlockProps(sections));
 };
 
 const SectionItem = memo(
@@ -218,6 +214,30 @@ const SectionItem = memo(
       [setSections, sectionsRef],
     );
 
+    const commitFavoriteEdit = useCallback(
+      async (
+        edit: (showEdit: ShowFavoriteEdit) => Promise<boolean>,
+      ): Promise<void> => {
+        let previous = sectionsRef.current;
+        let pending: LeftSidebarPersonalSectionConfig[] | undefined;
+        try {
+          await edit((next) => {
+            previous = sectionsRef.current;
+            pending = next;
+            sectionsRef.current = next;
+            setSections(next);
+          });
+        } catch (error) {
+          if (sectionsRef.current === pending) {
+            sectionsRef.current = previous;
+            setSections(previous);
+          }
+          throw error;
+        }
+      },
+      [sectionsRef, setSections],
+    );
+
     const addChildToSection = useCallback(
       async (
         section: LeftSidebarPersonalSectionConfig,
@@ -228,12 +248,14 @@ const SectionItem = memo(
         const targetUid = getPageUidByPageTitle(childName) || childName.trim();
 
         try {
-          const updatedSections = await addPersonalFavorite({
-            sectionUid: section.uid,
-            target: targetUid,
-            allowDuplicate: true,
-          });
-          if (updatedSections) setSections(updatedSections);
+          await commitFavoriteEdit((showEdit) =>
+            addPersonalFavorite({
+              sectionUid: section.uid,
+              target: targetUid,
+              allowDuplicate: true,
+              showEdit,
+            }),
+          );
         } catch {
           renderToast({
             content: "Failed to add child",
@@ -242,7 +264,7 @@ const SectionItem = memo(
           });
         }
       },
-      [setSections],
+      [commitFavoriteEdit],
     );
     const removeChild = useCallback(
       async (
@@ -250,8 +272,9 @@ const SectionItem = memo(
         child: PersonalSectionChild,
       ): Promise<void> => {
         try {
-          const updatedSections = await removePersonalFavorite(section, child);
-          if (updatedSections) setSections(updatedSections);
+          await commitFavoriteEdit((showEdit) =>
+            removePersonalFavorite({ section, child, showEdit }),
+          );
         } catch {
           renderToast({
             content: "Failed to remove child",
@@ -260,7 +283,7 @@ const SectionItem = memo(
           });
         }
       },
-      [setSections],
+      [commitFavoriteEdit],
     );
 
     const reorderChildren = useCallback(
