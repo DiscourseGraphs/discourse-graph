@@ -92,6 +92,27 @@ describe("createBlocksFromTemplate with a SmartBlock template", () => {
     });
   });
 
+  it("stops waiting for a SmartBlock that never finishes", async () => {
+    vi.useFakeTimers();
+    try {
+      const done = run(() => new Promise(() => {}));
+      await vi.advanceTimersByTimeAsync(5000);
+      await done;
+      expect(mocks.runQuery).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("still places the image when the SmartBlock throws synchronously", async () => {
+    await expect(
+      run(() => {
+        throw new Error("boom");
+      }),
+    ).resolves.toBeUndefined();
+    expect(mocks.updateBlock).toHaveBeenCalled();
+  });
+
   it("still places the image when the SmartBlock fails", async () => {
     await expect(
       run(() => Promise.reject(new Error("boom"))),

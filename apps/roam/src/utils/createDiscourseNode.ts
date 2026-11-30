@@ -40,6 +40,8 @@ const stripTemplateUids = (nodes: InputTextNode[]): InputTextNode[] =>
     };
   });
 
+const SMARTBLOCK_WAIT_MS = 5000;
+
 const handleImageCreation = async ({
   pageUid,
   discourseNodes,
@@ -85,8 +87,12 @@ const handleImageCreation = async ({
 
     if (keyImageOption === "query-builder") {
       if (!extensionAPI) return;
-      // The query must see the template's blocks, so wait for an async template run.
-      await templateReady;
+      // The query must see the template's blocks. Bounded so a SmartBlock stuck on a prompt
+      // can't hang conversion; on timeout the image falls back to the first block.
+      await Promise.race([
+        templateReady,
+        new Promise((resolve) => setTimeout(resolve, SMARTBLOCK_WAIT_MS)),
+      ]);
 
       const parentUid = resolveQueryBuilderRef({ queryRef: qbAlias });
       const results = await runQuery({
@@ -168,13 +174,15 @@ export const createBlocksFromTemplate = async ({
     canUseLegacySmartBlock &&
     window.roamjs?.extension?.smartblocks
   ) {
-    // Not awaited here: only QB image placement waits; a failing SmartBlock never blocks creation.
-    const templateReady = Promise.resolve(
-      window.roamjs.extension.smartblocks?.triggerSmartblock({
-        srcUid: legacyTemplateNode.uid,
-        targetUid: pageUid,
-      }),
-    ).catch(() => undefined);
+    // Not awaited here: only QB image placement waits. Errors, sync or async, never block creation.
+    const templateReady = Promise.resolve()
+      .then(() =>
+        window.roamjs?.extension?.smartblocks?.triggerSmartblock({
+          srcUid: legacyTemplateNode.uid,
+          targetUid: pageUid,
+        }),
+      )
+      .catch(() => undefined);
     await handleImageCreation({
       pageUid,
       discourseNodes,
