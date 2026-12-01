@@ -30,6 +30,7 @@ import {
   getFeatureFlag,
   getPersonalSetting,
   setPersonalSetting,
+  setPersonalSettingAsync,
   setGlobalSetting,
   isSyncEnabled,
   isNodeSharingEnabled,
@@ -610,7 +611,10 @@ const addBlockToPersonalSection = async ({
         : s,
     );
 
-    setPersonalSetting(["Left sidebar"], sectionsToBlockProps(updatedSections));
+    await setPersonalSettingAsync(
+      ["Left sidebar"],
+      sectionsToBlockProps(updatedSections),
+    );
     refreshAndNotify();
     renderSettings({
       onloadArgs,
