@@ -1,5 +1,9 @@
-/start eng-2511
+Yes, plan it
 
 ---
 
-Looks good
+hmm the 720px caps are there because sometimes users have very wide screen. eg: i'm on a monitor not my laptop -> if the toggle is too far off to the right it's hard to pair. so maybe the entire modal should grow 80vw only to a certain point?
+
+---
+
+ok go with your plans then
