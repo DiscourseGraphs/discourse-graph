@@ -49,6 +49,14 @@ it("omits the outline for short notes", () => {
   expect(html).not.toContain("note-section-");
 });
 
+it("shows the empty state when Markdown has no visible content", () => {
+  for (const source of ["&nbsp;", "#", "```\n```"])
+    expect(render("text/markdown", source)).toContain(
+      "No note content to display.",
+    );
+  expect(render("text/markdown", "---")).toContain("<hr");
+});
+
 it("links displayed headings to distinct targets without counting fenced code", () => {
   const html = render(
     "text/roam+markdown",

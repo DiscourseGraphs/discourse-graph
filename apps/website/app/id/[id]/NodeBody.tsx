@@ -9,6 +9,9 @@ const markdownTypes = [
 
 const emptyBody = <p className="text-stone-600">No note content to display.</p>;
 
+const visibleText = (html: string): string =>
+  html.replace(/<[^>]+>/g, "").trim();
+
 const addOutlineTargets = (
   html: string,
 ): { html: string; headings: { id: string; label: string }[] } => {
@@ -17,7 +20,7 @@ const addOutlineTargets = (
   const linkedHtml = html.replace(
     /<h([1-6])>([\s\S]*?)<\/h\1>/g,
     (heading: string, level: string, inner: string) => {
-      const label = inner.replace(/<[^>]+>/g, "").trim();
+      const label = visibleText(inner);
       if (!label) return heading;
       const id = `note-section-${headings.length + 1}`;
       headings.push({ id, label });
@@ -64,7 +67,8 @@ export const NodeBody = ({
     /<img src="[^"]*" alt="([^"]*)"(?: title="[^"]*")? \/>/g,
     "$1",
   );
-  if (!bodyHtml.trim()) return emptyBody;
+  if (!visibleText(bodyHtml) && !/<(?:hr|input)\b/.test(bodyHtml))
+    return emptyBody;
   const { html: linkedHtml, headings } = addOutlineTargets(bodyHtml);
   const articleHtml = linkedHtml
     .replaceAll(
