@@ -563,6 +563,9 @@ importers:
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@1.21.7)
+      micromark-util-types:
+        specifier: 2.0.2
+        version: 2.0.2
       pagefind:
         specifier: ^1.4.0
         version: 1.4.0

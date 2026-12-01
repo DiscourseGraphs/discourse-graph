@@ -4,6 +4,7 @@ import type { Database } from "@repo/database/dbTypes";
 import { ridToSpaceUriAndLocalId } from "@repo/database/lib/rid";
 import { notFound } from "next/navigation";
 import { NodeBody } from "./NodeBody";
+import { resolvePublishedImages } from "./publishedImages";
 import "~/globals.css";
 
 export const dynamic = "force-dynamic";
@@ -66,7 +67,27 @@ const PublicNodePage = async ({
         <p className="text-sm text-slate-600">{space.name}</p>
         <h1 className="mt-2 text-3xl font-semibold">{title}</h1>
       </header>
-      <NodeBody contents={contents.filter((row) => row.variant === "full")} />
+      <NodeBody
+        contents={contents.filter((row) => row.variant === "full")}
+        resolveImage={resolvePublishedImages({
+          supabaseUrl: SUPABASE_URL,
+          publishableKey: SUPABASE_PUBLISHABLE_KEY,
+          loadReferences: async () => {
+            const { data, error } = await db
+              .from("FileReference")
+              .select("filepath, filehash")
+              .eq("space_id", space.id)
+              .eq("source_local_id", sourceLocalId);
+            if (error) {
+              console.warn(
+                "Could not read published file references",
+                error.code,
+              );
+            }
+            return data ?? [];
+          },
+        })}
+      />
     </main>
   );
 };

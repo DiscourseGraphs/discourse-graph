@@ -17,6 +17,6 @@ it("sets noindex only on the public node route and preserves its image policy", 
   expect(headers).toContainEqual({ key: "X-Robots-Tag", value: "noindex" });
   expect(headers).toContainEqual({
     key: "Content-Security-Policy",
-    value: "img-src 'none'",
+    value: "img-src data:",
   });
 });
