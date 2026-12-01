@@ -99,7 +99,7 @@ export const NodeBody = ({
         </details>
       )}
       <article
-        className="prose prose-lg prose-stone prose-headings:font-sans prose-h1:text-2xl prose-h2:text-xl prose-a:text-secondary prose-a:underline-offset-2 prose-pre:overflow-x-auto max-w-none font-serif leading-relaxed [overflow-wrap:anywhere]"
+        className="prose prose-lg prose-stone prose-headings:font-sans prose-h1:text-2xl prose-h2:text-xl prose-a:text-secondary prose-a:underline-offset-2 prose-pre:overflow-x-auto prose-table:[overflow-wrap:normal] max-w-none font-serif leading-relaxed [overflow-wrap:anywhere]"
         dangerouslySetInnerHTML={{ __html: articleHtml }}
       />
     </>
