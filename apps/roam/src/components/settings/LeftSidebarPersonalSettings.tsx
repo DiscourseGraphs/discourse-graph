@@ -15,13 +15,7 @@ import {
   Dialog,
   InputGroup,
 } from "@blueprintjs/core";
-import { arrayMove } from "@dnd-kit/sortable";
 import createBlock from "roamjs-components/writes/createBlock";
-import deleteBlock from "roamjs-components/writes/deleteBlock";
-import updateBlock from "roamjs-components/writes/updateBlock";
-import type { RoamBasicNode } from "roamjs-components/types";
-import type { SettingsSnapshot } from "~/components/settings/utils/accessors";
-import { PERSONAL_KEYS } from "~/components/settings/utils/settingKeys";
 import {
   PersonalNumberPanel,
   PersonalTextPanel,
@@ -29,19 +23,16 @@ import {
 import {
   isQueryBlockRef,
   LeftSidebarPersonalSectionConfig,
-  getLeftSidebarPersonalSectionConfig,
-  mergePersonalSectionsWithAccessor,
+  getLeftSidebarSettings,
   PersonalSectionChild,
 } from "~/utils/getLeftSidebarSettings";
-import { extractRef, getSubTree } from "roamjs-components/util";
+import { extractRef } from "roamjs-components/util";
 import getTextByBlockUid from "roamjs-components/queries/getTextByBlockUid";
 import getPageUidByPageTitle from "roamjs-components/queries/getPageUidByPageTitle";
-import { DISCOURSE_CONFIG_PAGE_TITLE } from "~/data/constants";
 import { render as renderToast } from "roamjs-components/components/Toast";
-import refreshConfigTree from "~/utils/refreshConfigTree";
-import { refreshAndNotify } from "~/components/LeftSidebarView";
+import { refreshAndNotify, useConfig } from "~/components/LeftSidebarView";
 import { SortableList, type SortableHandle } from "~/components/SortableList";
-import { memo, Dispatch, SetStateAction } from "react";
+import { memo } from "react";
 import getPageTitleByPageUid from "roamjs-components/queries/getPageTitleByPageUid";
 import posthog from "posthog-js";
 import {
@@ -51,11 +42,14 @@ import {
 import { isSmartBlockUid } from "~/utils/isSmartBlockUid";
 import {
   addPersonalFavorite,
+  addPersonalSection,
+  enablePersonalSectionChildren,
   removePersonalFavorite,
+  removePersonalSection,
+  renamePersonalSection,
   reorderPersonalSidebar,
-  savePersonalSidebar,
-  sectionsToBlockProps,
-  type ShowFavoriteEdit,
+  savePersonalFavoriteAlias,
+  savePersonalSectionSetting,
 } from "~/utils/updatePersonalFavorites";
 
 const isSmartBlockButtonRef = (text: string): boolean => {
@@ -63,10 +57,12 @@ const isSmartBlockButtonRef = (text: string): boolean => {
   return isSmartBlockUid(extractRef(text));
 };
 
-const syncAllSectionsToBlockProps = (
-  sections: LeftSidebarPersonalSectionConfig[],
-) => {
-  void savePersonalSidebar(sectionsToBlockProps(sections));
+const showWriteError = (content: string): void => {
+  renderToast({
+    content,
+    intent: "danger",
+    id: "personal-sidebar-write-error",
+  });
 };
 
 const SectionItem = memo(
@@ -74,14 +70,10 @@ const SectionItem = memo(
     section,
     setSettingsDialogSectionUid,
     pageNames,
-    setSections,
-    sectionsRef,
     dragHandle,
     initiallyExpanded,
   }: {
     section: LeftSidebarPersonalSectionConfig;
-    setSections: Dispatch<SetStateAction<LeftSidebarPersonalSectionConfig[]>>;
-    sectionsRef: React.MutableRefObject<LeftSidebarPersonalSectionConfig[]>;
     setSettingsDialogSectionUid: (uid: string | null) => void;
     pageNames: string[];
     dragHandle: SortableHandle;
@@ -125,196 +117,43 @@ const SectionItem = memo(
       });
     }, []);
 
-    const convertToComplexSection = useCallback(
-      async (section: LeftSidebarPersonalSectionConfig) => {
-        try {
-          const settingsUid = await createBlock({
-            parentUid: section.uid,
-            order: 0,
-            node: { text: "Settings" },
-          });
-          const truncateSettingUid = await createBlock({
-            parentUid: settingsUid,
-            order: 0,
-            node: { text: "Truncate-result?", children: [{ text: "75" }] },
-          });
-
-          const childrenUid = await createBlock({
-            parentUid: section.uid,
-            order: 1,
-            node: { text: "Children" },
-          });
-
-          setSections((prev) =>
-            prev.map((s) => {
-              if (s.uid === section.uid) {
-                return {
-                  ...s,
-                  settings: {
-                    uid: settingsUid,
-                    folded: { uid: undefined, value: false },
-                    truncateResult: { uid: truncateSettingUid, value: 75 },
-                  },
-                  childrenUid,
-                  children: [],
-                };
-              }
-              return s;
-            }),
-          );
-
-          syncAllSectionsToBlockProps(
-            sectionsRef.current.map((s) =>
-              s.uid === section.uid
-                ? {
-                    ...s,
-                    settings: {
-                      uid: settingsUid,
-                      folded: { uid: undefined, value: false },
-                      truncateResult: { uid: truncateSettingUid, value: 75 },
-                    },
-                    children: [],
-                  }
-                : s,
-            ),
-          );
-
+    const convertToComplexSection = async (): Promise<void> => {
+      try {
+        if (await enablePersonalSectionChildren(section.uid)) {
           setExpandedChildLists((prev) => new Set([...prev, section.uid]));
-          refreshAndNotify();
-        } catch (error) {
-          renderToast({
-            content: "Failed to convert to complex section",
-            intent: "danger",
-            id: "convert-to-complex-section-error",
-          });
         }
-      },
-      [setSections, sectionsRef],
-    );
+      } catch {
+        showWriteError("Failed to add section children");
+      }
+    };
 
-    const removeSection = useCallback(
-      async (section: LeftSidebarPersonalSectionConfig) => {
-        try {
-          await deleteBlock(section.uid);
+    const removeSection = async (): Promise<void> => {
+      try {
+        await removePersonalSection(section.uid);
+      } catch {
+        showWriteError("Failed to remove section");
+      }
+    };
 
-          const updatedSections = sectionsRef.current.filter(
-            (s) => s.uid !== section.uid,
-          );
-          setSections(updatedSections);
-          syncAllSectionsToBlockProps(updatedSections);
-          refreshAndNotify();
-        } catch (error) {
-          renderToast({
-            content: "Failed to remove section",
-            intent: "danger",
-            id: "remove-section-error",
-          });
-        }
-      },
-      [setSections, sectionsRef],
-    );
+    const removeChild = async (child: PersonalSectionChild): Promise<void> => {
+      try {
+        await removePersonalFavorite({ section, child });
+      } catch {
+        showWriteError("Failed to remove child");
+      }
+    };
 
-    const commitFavoriteEdit = useCallback(
-      async (
-        edit: (showEdit: ShowFavoriteEdit) => Promise<boolean>,
-      ): Promise<void> => {
-        let previous = sectionsRef.current;
-        let pending: LeftSidebarPersonalSectionConfig[] | undefined;
-        try {
-          await edit((next) => {
-            previous = sectionsRef.current;
-            pending = next;
-            sectionsRef.current = next;
-            setSections(next);
-          });
-        } catch (error) {
-          if (sectionsRef.current === pending) {
-            sectionsRef.current = previous;
-            setSections(previous);
-          }
-          throw error;
-        }
-      },
-      [sectionsRef, setSections],
-    );
-
-    const addChildToSection = useCallback(
-      async (
-        section: LeftSidebarPersonalSectionConfig,
-        childName: string,
-      ): Promise<void> => {
-        if (!childName || !section.childrenUid) return;
-
-        const targetUid = getPageUidByPageTitle(childName) || childName.trim();
-
-        try {
-          await commitFavoriteEdit((showEdit) =>
-            addPersonalFavorite({
-              sectionUid: section.uid,
-              target: targetUid,
-              allowDuplicate: true,
-              showEdit,
-            }),
-          );
-        } catch {
-          renderToast({
-            content: "Failed to add child",
-            intent: "danger",
-            id: "add-child-error",
-          });
-        }
-      },
-      [commitFavoriteEdit],
-    );
-    const removeChild = useCallback(
-      async (
-        section: LeftSidebarPersonalSectionConfig,
-        child: PersonalSectionChild,
-      ): Promise<void> => {
-        try {
-          await commitFavoriteEdit((showEdit) =>
-            removePersonalFavorite({ section, child, showEdit }),
-          );
-        } catch {
-          renderToast({
-            content: "Failed to remove child",
-            intent: "danger",
-            id: "remove-child-error",
-          });
-        }
-      },
-      [commitFavoriteEdit],
-    );
-
-    const reorderChildren = useCallback(
-      ({
-        section,
-        oldIndex,
-        newIndex,
-      }: {
-        section: LeftSidebarPersonalSectionConfig;
-        oldIndex: number;
-        newIndex: number;
-      }) => {
-        const children = section.children;
-        if (!children || !section.childrenUid) return;
-        const moved = children[oldIndex];
-        const over = children[newIndex];
-        if (!moved?.uid || !over?.uid) return;
-
-        const newChildren = arrayMove(children, oldIndex, newIndex);
-        const updatedSections = sectionsRef.current.map((s) =>
-          s.uid === section.uid ? { ...s, children: newChildren } : s,
-        );
-        setSections(updatedSections);
-        void reorderPersonalSidebar({
-          sectionUid: section.uid,
-          movedUid: moved.uid,
-          overUid: over.uid,
-        });
-      },
-      [setSections, sectionsRef],
-    );
+    const reorderChildren = (oldIndex: number, newIndex: number): void => {
+      const moved = section.children?.[oldIndex];
+      const over = section.children?.[newIndex];
+      if (!moved?.uid || !over?.uid) return;
+      void reorderPersonalSidebar({
+        sectionUid: section.uid,
+        movedUid: moved.uid,
+        overUid: over.uid,
+        after: oldIndex < newIndex,
+      }).catch(() => showWriteError("Failed to reorder children"));
+    };
 
     const resetAutocomplete = useCallback((nextValue = "") => {
       setChildInput(nextValue);
@@ -325,95 +164,34 @@ const SectionItem = memo(
       setChildInputKey((prev) => prev + 1);
     }, []);
 
-    const handleAliasChange = useCallback(
-      (newValue: string) => {
-        setAliasValue(newValue);
+    const handleAliasChange = (value: string): void => {
+      setAliasValue(value);
+      clearTimeout(aliasUpdateTimeoutRef.current);
+      aliasUpdateTimeoutRef.current = setTimeout(() => {
+        void savePersonalSectionSetting(section.uid, {
+          key: "Alias",
+          value,
+        }).catch(() => showWriteError("Failed to save section alias"));
+      }, 300);
+    };
 
-        clearTimeout(aliasUpdateTimeoutRef.current);
-        aliasUpdateTimeoutRef.current = setTimeout(() => {
-          const currentSection = sectionsRef.current.find(
-            (s) => s.uid === section.uid,
-          );
-          if (!currentSection?.uid) return;
-
-          void (async () => {
-            let settingsUid = currentSection.settings?.uid;
-            if (!settingsUid) {
-              settingsUid = await createBlock({
-                parentUid: currentSection.uid,
-                order: 0,
-                node: { text: "Settings" },
-              });
-            }
-
-            let aliasUid = currentSection.settings?.alias?.uid;
-            if (!aliasUid) {
-              aliasUid = await createBlock({
-                parentUid: settingsUid,
-                order: 0,
-                node: { text: "Alias" },
-              });
-            }
-
-            let valueUid = currentSection.settings?.alias?.valueUid;
-            if (valueUid) {
-              await updateBlock({ uid: valueUid, text: newValue });
-            } else {
-              valueUid = await createBlock({
-                parentUid: aliasUid,
-                order: 0,
-                node: { text: newValue },
-              });
-            }
-            const nextSections = sectionsRef.current.map((s) =>
-              s.uid === section.uid
-                ? {
-                    ...s,
-                    settings: {
-                      uid: settingsUid,
-                      folded: s.settings?.folded ?? {
-                        uid: undefined,
-                        value: false,
-                      },
-                      truncateResult: s.settings?.truncateResult ?? {
-                        uid: undefined,
-                        value: 75,
-                      },
-                      alias: {
-                        ...(s.settings?.alias ?? {}),
-                        uid: aliasUid,
-                        valueUid,
-                        value: newValue,
-                      },
-                      resultLimit: s.settings?.resultLimit ?? {
-                        uid: undefined,
-                        value: 10,
-                      },
-                    },
-                  }
-                : s,
-            );
-            sectionsRef.current = nextSections;
-            setSections(nextSections);
-            syncAllSectionsToBlockProps(nextSections);
-            refreshAndNotify();
-          })();
-        }, 300);
-      },
-      [section.uid, sectionsRef, setSections],
-    );
-
-    const handleAddChild = useCallback(async () => {
-      if (childInput && section.childrenUid) {
-        await addChildToSection(section, childInput);
+    const handleAddChild = async (): Promise<void> => {
+      if (!childInput || !section.childrenUid) return;
+      const target = getPageUidByPageTitle(childInput) || childInput.trim();
+      try {
+        await addPersonalFavorite({
+          sectionUid: section.uid,
+          target,
+          allowDuplicate: true,
+        });
         resetAutocomplete("");
-        refreshAndNotify();
+      } catch {
+        showWriteError("Failed to add child");
       }
-    }, [childInput, section, addChildToSection, resetAutocomplete]);
+    };
 
     const sectionWithoutSettingsAndChildren =
-      (!section.settings && section.children?.length === 0) ||
-      !section.children;
+      !section.settings?.uid && !section.childrenUid;
 
     if (isQuery) {
       return (
@@ -442,7 +220,7 @@ const SectionItem = memo(
               <Button
                 icon="trash"
                 intent="danger"
-                onClick={() => void removeSection(section)}
+                onClick={() => void removeSection()}
                 title="Remove section"
               />
             </ButtonGroup>
@@ -491,14 +269,14 @@ const SectionItem = memo(
               }
               onClick={() =>
                 sectionWithoutSettingsAndChildren
-                  ? void convertToComplexSection(section)
+                  ? void convertToComplexSection()
                   : void setSettingsDialogSectionUid(section.uid)
               }
             />
             <Button
               icon="trash"
               intent="danger"
-              onClick={() => void removeSection(section)}
+              onClick={() => void removeSection()}
               title="Remove section"
             />
           </ButtonGroup>
@@ -533,9 +311,7 @@ const SectionItem = memo(
                 <SortableList
                   items={section.children || []}
                   getId={(c) => c.uid}
-                  onReorder={(oldIndex, newIndex) =>
-                    reorderChildren({ section, oldIndex, newIndex })
-                  }
+                  onReorder={reorderChildren}
                   className="space-y-1"
                   renderItem={(child, handle) => {
                     const childAlias = child.alias?.value;
@@ -572,7 +348,7 @@ const SectionItem = memo(
                             )}
                           </div>
                           <ButtonGroup minimal className="flex-shrink-0">
-                            {!childIsSmartBlockButtonRef && (
+                            {child.uid && !childIsSmartBlockButtonRef && (
                               <Button
                                 icon="settings"
                                 small
@@ -585,17 +361,14 @@ const SectionItem = memo(
                               icon="trash"
                               small
                               intent="danger"
-                              onClick={() => void removeChild(section, child)}
+                              onClick={() => void removeChild(child)}
                               title="Remove child"
                             />
                           </ButtonGroup>
                         </div>
                         <Dialog
                           isOpen={isSettingsOpen}
-                          onClose={() => {
-                            setChildSettingsUid(null);
-                            refreshAndNotify();
-                          }}
+                          onClose={() => setChildSettingsUid(null)}
                           title={`Settings for "${childDisplayTitle}"`}
                           style={{ width: "400px" }}
                         >
@@ -605,31 +378,14 @@ const SectionItem = memo(
                               description="Display name for this item"
                               settingKeys={[]}
                               initialValue={child.alias?.value ?? ""}
-                              order={0}
-                              uid={child.alias?.uid}
-                              parentUid={child.uid}
                               setter={(_keys, value) => {
-                                const updatedSections = sectionsRef.current.map(
-                                  (s) =>
-                                    s.uid === section.uid
-                                      ? {
-                                          ...s,
-                                          children: s.children?.map((c) =>
-                                            c.uid === child.uid
-                                              ? {
-                                                  ...c,
-                                                  alias: {
-                                                    ...c.alias,
-                                                    value,
-                                                  },
-                                                }
-                                              : c,
-                                          ),
-                                        }
-                                      : s,
+                                void savePersonalFavoriteAlias({
+                                  sectionUid: section.uid,
+                                  childUid: child.uid,
+                                  value,
+                                }).catch(() =>
+                                  showWriteError("Failed to save child alias"),
                                 );
-                                setSections(updatedSections);
-                                syncAllSectionsToBlockProps(updatedSections);
                               }}
                             />
                           </div>
@@ -655,159 +411,56 @@ const SectionItem = memo(
 
 SectionItem.displayName = "SectionItem";
 
-const LeftSidebarPersonalSectionsContent = ({
-  leftSidebar,
-  personalSettings,
+export const LeftSidebarPersonalSections = ({
   expandedSectionUid,
 }: {
-  leftSidebar: RoamBasicNode;
-  personalSettings: SettingsSnapshot["personalSettings"];
   expandedSectionUid?: string;
-}) => {
-  const [sections, setSections] = useState<LeftSidebarPersonalSectionConfig[]>(
-    [],
-  );
-  const [personalSectionUid, setPersonalSectionUid] = useState<string | null>(
-    null,
-  );
+}): React.ReactElement | null => {
+  const { config } = useConfig();
+  const { uid: personalSectionUid, sections } = config.personal;
   const [newSectionInput, setNewSectionInput] = useState("");
   const [settingsDialogSectionUid, setSettingsDialogSectionUid] = useState<
     string | null
   >(null);
   const sectionTitleUpdateTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
-  const sectionsRef = useRef(sections);
-  sectionsRef.current = sections;
-
   useEffect(() => {
-    const initialize = async () => {
-      const userUid = window.roamAlphaAPI.user.uid();
-      const personalSectionText = userUid + "/Personal-Section";
+    refreshAndNotify();
+    const { uid, personal } = getLeftSidebarSettings(discourseConfigRef.tree);
+    if (!uid || personal.uid) return;
+    void createBlock({
+      parentUid: uid,
+      node: { text: window.roamAlphaAPI.user.uid() + "/Personal-Section" },
+    })
+      .then(refreshAndNotify)
+      .catch(() => showWriteError("Failed to create personal section"));
+  }, []);
 
-      const personalSection = leftSidebar.children.find(
-        (n) => n.text === personalSectionText,
-      );
+  useEffect(() => () => clearTimeout(sectionTitleUpdateTimeoutRef.current), []);
 
-      if (!personalSection) {
-        const newSectionUid = await createBlock({
-          parentUid: leftSidebar.uid,
-          order: 0,
-          node: {
-            text: personalSectionText,
-          },
-        });
-        setPersonalSectionUid(newSectionUid);
-        setSections([]);
-      } else {
-        setPersonalSectionUid(personalSection.uid);
-
-        const personalValues = personalSettings[PERSONAL_KEYS.leftSidebar];
-        const loadedSections = getLeftSidebarPersonalSectionConfig(
-          leftSidebar.children,
-        ).sections;
-        setSections(
-          mergePersonalSectionsWithAccessor(loadedSections, personalValues),
-        );
-      }
-    };
-
-    void initialize();
-  }, [leftSidebar, personalSettings]);
-
-  const addSection = useCallback(
-    async (sectionName: string) => {
-      if (!sectionName || !personalSectionUid) return;
-      if (sectionsRef.current.some((s) => s.text === sectionName)) return;
-
-      try {
-        const newBlock = await createBlock({
-          parentUid: personalSectionUid,
-          order: "last",
-          node: { text: sectionName },
-        });
-
-        let newSection: LeftSidebarPersonalSectionConfig;
-
-        if (isQueryBlockRef(sectionName)) {
-          const settingsUid = await createBlock({
-            parentUid: newBlock,
-            order: 0,
-            node: { text: "Settings" },
-          });
-          const aliasUid = await createBlock({
-            parentUid: settingsUid,
-            order: 0,
-            node: { text: "Alias" },
-          });
-          const truncateUid = await createBlock({
-            parentUid: settingsUid,
-            order: 1,
-            node: { text: "Truncate-result?", children: [{ text: "75" }] },
-          });
-          const resultLimitUid = await createBlock({
-            parentUid: settingsUid,
-            order: 2,
-            node: { text: "Result-limit", children: [{ text: "10" }] },
-          });
-
-          newSection = {
-            text: sectionName,
-            uid: newBlock,
-            settings: {
-              uid: settingsUid,
-              alias: { uid: aliasUid, value: "" },
-              folded: { uid: undefined, value: false },
-              truncateResult: { uid: truncateUid, value: 75 },
-              resultLimit: { uid: resultLimitUid, value: 10 },
-            },
-            children: undefined,
-            childrenUid: undefined,
-          };
-        } else {
-          newSection = {
-            text: sectionName,
-            uid: newBlock,
-            settings: undefined,
-            children: undefined,
-            childrenUid: undefined,
-          } as LeftSidebarPersonalSectionConfig;
-        }
-
-        const updatedSections = [...sectionsRef.current, newSection];
-        setSections(updatedSections);
-        syncAllSectionsToBlockProps(updatedSections);
-
+  const addSection = async (sectionName: string): Promise<void> => {
+    if (!sectionName) return;
+    try {
+      if (await addPersonalSection(sectionName)) {
         posthog.capture("Left Sidebar Personal Settings: Section Added", {
           sectionName,
         });
         setNewSectionInput("");
-        refreshAndNotify();
-      } catch (error) {
-        renderToast({
-          content: "Failed to add section",
-          intent: "danger",
-          id: "add-section-error",
-        });
       }
-    },
-    [personalSectionUid],
-  );
+    } catch {
+      showWriteError("Failed to add section");
+    }
+  };
 
-  const handleNewSectionInputChange = useCallback((value: string) => {
-    setNewSectionInput(value);
-  }, []);
-
-  const reorderSections = useCallback(
-    (oldIndex: number, newIndex: number) => {
-      const moved = sections[oldIndex];
-      const over = sections[newIndex];
-      if (!moved?.uid || !over?.uid || !personalSectionUid) return;
-
-      const newSections = arrayMove(sections, oldIndex, newIndex);
-      setSections(newSections);
-      void reorderPersonalSidebar({ movedUid: moved.uid, overUid: over.uid });
-    },
-    [sections, personalSectionUid],
-  );
+  const reorderSections = (oldIndex: number, newIndex: number): void => {
+    const moved = sections[oldIndex];
+    const over = sections[newIndex];
+    if (!moved?.uid || !over?.uid) return;
+    void reorderPersonalSidebar({
+      movedUid: moved.uid,
+      overUid: over.uid,
+      after: oldIndex < newIndex,
+    }).catch(() => showWriteError("Failed to reorder sections"));
+  };
 
   const activeDialogSection = useMemo(() => {
     return sections.find((s) => s.uid === settingsDialogSectionUid) || null;
@@ -831,7 +484,7 @@ const LeftSidebarPersonalSectionsContent = ({
         <div className="flex items-center gap-2">
           <InputGroup
             value={newSectionInput}
-            onChange={(e) => handleNewSectionInputChange(e.target.value)}
+            onChange={(e) => setNewSectionInput(e.target.value)}
             placeholder="Add section …"
             onKeyDown={(e) => {
               if (e.key === "Enter" && newSectionInput) {
@@ -864,8 +517,6 @@ const LeftSidebarPersonalSectionsContent = ({
             section={section}
             setSettingsDialogSectionUid={setSettingsDialogSectionUid}
             pageNames={pageAndCommandNames}
-            setSections={setSections}
-            sectionsRef={sectionsRef}
             dragHandle={handle}
             initiallyExpanded={section.uid === expandedSectionUid}
           />
@@ -892,24 +543,16 @@ const LeftSidebarPersonalSectionsContent = ({
                   />
                 </label>
                 <InputGroup
-                  value={activeDialogSection.text}
+                  key={activeDialogSection.uid}
+                  defaultValue={activeDialogSection.text}
                   onChange={(e) => {
                     const nextValue = e.target.value;
                     const sectionUid = activeDialogSection.uid;
-                    setSections((prev) =>
-                      prev.map((s) =>
-                        s.uid === sectionUid ? { ...s, text: nextValue } : s,
-                      ),
-                    );
                     clearTimeout(sectionTitleUpdateTimeoutRef.current);
                     sectionTitleUpdateTimeoutRef.current = setTimeout(() => {
-                      void updateBlock({
-                        uid: sectionUid,
-                        text: nextValue,
-                      }).then(() => {
-                        refreshAndNotify();
-                      });
-                      syncAllSectionsToBlockProps(sectionsRef.current);
+                      void renamePersonalSection(sectionUid, nextValue).catch(
+                        () => showWriteError("Failed to save section title"),
+                      );
                     }, 300);
                   }}
                 />
@@ -921,28 +564,13 @@ const LeftSidebarPersonalSectionsContent = ({
                 initialValue={
                   activeDialogSection.settings.truncateResult?.value ?? 75
                 }
-                order={1}
-                uid={activeDialogSection.settings.truncateResult?.uid}
-                parentUid={activeDialogSection.settings.uid || ""}
                 setter={(_keys, value) => {
-                  const updatedSections = sectionsRef.current.map((s) =>
-                    s.uid === activeDialogSection.uid
-                      ? {
-                          ...s,
-                          settings: s.settings
-                            ? {
-                                ...s.settings,
-                                truncateResult: {
-                                  ...s.settings.truncateResult,
-                                  value,
-                                },
-                              }
-                            : s.settings,
-                        }
-                      : s,
+                  void savePersonalSectionSetting(activeDialogSection.uid, {
+                    key: "Truncate-result?",
+                    value,
+                  }).catch(() =>
+                    showWriteError("Failed to save section settings"),
                   );
-                  setSections(updatedSections);
-                  syncAllSectionsToBlockProps(updatedSections);
                 }}
               />
               <PersonalNumberPanel
@@ -953,29 +581,13 @@ const LeftSidebarPersonalSectionsContent = ({
                   activeDialogSection.settings.resultLimit?.value ?? 10
                 }
                 min={0}
-                order={2}
-                uid={activeDialogSection.settings.resultLimit?.uid}
-                parentUid={activeDialogSection.settings.uid || ""}
-                // eslint-disable-next-line @typescript-eslint/naming-convention
-                setter={(_, value) => {
-                  const updatedSections = sectionsRef.current.map((s) =>
-                    s.uid === activeDialogSection.uid
-                      ? {
-                          ...s,
-                          settings: s.settings
-                            ? {
-                                ...s.settings,
-                                resultLimit: {
-                                  ...s.settings.resultLimit,
-                                  value,
-                                },
-                              }
-                            : s.settings,
-                        }
-                      : s,
+                setter={(_keys, value) => {
+                  void savePersonalSectionSetting(activeDialogSection.uid, {
+                    key: "Result-limit",
+                    value,
+                  }).catch(() =>
+                    showWriteError("Failed to save section settings"),
                   );
-                  setSections(updatedSections);
-                  syncAllSectionsToBlockProps(updatedSections);
                 }}
               />
             </div>
@@ -983,48 +595,5 @@ const LeftSidebarPersonalSectionsContent = ({
         </Dialog>
       )}
     </div>
-  );
-};
-
-export const LeftSidebarPersonalSections = ({
-  personalSettings,
-  expandedSectionUid,
-}: {
-  personalSettings: SettingsSnapshot["personalSettings"];
-  expandedSectionUid?: string;
-}) => {
-  const [leftSidebar, setLeftSidebar] = useState<RoamBasicNode | null>(null);
-
-  useEffect(() => {
-    const loadData = () => {
-      refreshConfigTree();
-
-      const configPageUid = getPageUidByPageTitle(DISCOURSE_CONFIG_PAGE_TITLE);
-      const updatedSettings = discourseConfigRef.tree;
-      const leftSidebarNode = getSubTree({
-        tree: updatedSettings,
-        parentUid: configPageUid,
-        key: "Left Sidebar",
-      });
-
-      setTimeout(() => {
-        refreshAndNotify();
-      }, 10);
-      setLeftSidebar(leftSidebarNode);
-    };
-
-    void loadData();
-  }, []);
-
-  if (!leftSidebar) {
-    return null;
-  }
-
-  return (
-    <LeftSidebarPersonalSectionsContent
-      leftSidebar={leftSidebar}
-      personalSettings={personalSettings}
-      expandedSectionUid={expandedSectionUid}
-    />
   );
 };

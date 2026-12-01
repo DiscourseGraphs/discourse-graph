@@ -284,7 +284,6 @@ export const SettingsDialog = ({
             panel={
               <LeftSidebarSettings
                 globalSettings={settings.globalSettings}
-                personalSettings={settings.personalSettings}
                 expandedSectionUid={expandedSectionUid}
               />
             }

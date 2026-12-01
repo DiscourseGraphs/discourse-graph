@@ -8,11 +8,9 @@ import { type SettingsSnapshot } from "./utils/accessors";
  *  gate themselves; the enable toggle lives on Preferences > General. */
 const LeftSidebarSettings = ({
   globalSettings,
-  personalSettings,
   expandedSectionUid,
 }: {
   globalSettings: SettingsSnapshot["globalSettings"];
-  personalSettings: SettingsSnapshot["personalSettings"];
   expandedSectionUid?: string;
 }): React.ReactElement => (
   <div className="flex flex-col gap-6 p-1">
@@ -22,10 +20,7 @@ const LeftSidebarSettings = ({
     </div>
     <div className="flex flex-col gap-2">
       <SettingsSectionHeading>Personal</SettingsSectionHeading>
-      <LeftSidebarPersonalSections
-        personalSettings={personalSettings}
-        expandedSectionUid={expandedSectionUid}
-      />
+      <LeftSidebarPersonalSections expandedSectionUid={expandedSectionUid} />
     </div>
   </div>
 );

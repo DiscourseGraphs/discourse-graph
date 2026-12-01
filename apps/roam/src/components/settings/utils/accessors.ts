@@ -30,7 +30,10 @@ import {
   getUidAndStringSetting,
 } from "~/utils/getExportSettings";
 import { getSuggestiveModeConfigAndUids } from "~/utils/getSuggestiveModeConfigSettings";
-import { getLeftSidebarSettings } from "~/utils/getLeftSidebarSettings";
+import {
+  getLeftSidebarSettings,
+  personalSectionToBlockProps,
+} from "~/utils/getLeftSidebarSettings";
 import {
   getDiscourseNodeTypeCacheVersion,
   invalidateDiscourseNodeTypeCaches,
@@ -254,21 +257,7 @@ const PERSONAL_SCHEMA_PATH_TO_LEGACY_KEY = new Map<string, string>([
 
 const getLegacyPersonalLeftSidebarSetting = (): unknown[] => {
   const settings = getLeftSidebarSettings(discourseConfigRef.tree);
-
-  return settings.personal.sections.map((section) => ({
-    uid: section.uid,
-    name: section.text,
-    Children: (section.children || []).map((child) => ({
-      uid: child.text,
-      Alias: child.alias?.value || "",
-    })),
-    Settings: {
-      "Truncate-result?": section.settings?.truncateResult.value ?? 75,
-      Folded: section.settings?.folded.value ?? false,
-      Alias: section.settings?.alias?.value ?? "",
-      "Result-limit": section.settings?.resultLimit?.value ?? 0,
-    },
-  }));
+  return settings.personal.sections.map(personalSectionToBlockProps);
 };
 
 const getLegacyPersonalSetting = (keys: string[]): unknown => {
@@ -864,6 +853,10 @@ export type SettingsSnapshot = {
   personalSettings: PersonalSettings;
 };
 
+export const isPersonalSettingsStoreReady = (flags: FeatureFlags): boolean =>
+  flags[FEATURE_FLAG_KEYS.useNewSettingsStore] &&
+  getSetting<boolean>(PERSONAL_MIGRATION_MARKER, false) === true;
+
 export const bulkReadSettings = (): SettingsSnapshot => {
   const pageResult = window.roamAlphaAPI.pull(
     "[{:block/children [:block/string :block/props]}]",
@@ -911,10 +904,9 @@ export const bulkReadSettings = (): SettingsSnapshot => {
     globalSettings: GlobalSettingsSchema.parse(globalProps || {}),
     // Another user can enable the graph-wide flag before this user's migration.
     // Startup reads (including the diagnostics opt-out) must wait for their data.
-    personalSettings:
-      getSetting<boolean>(PERSONAL_MIGRATION_MARKER, false) === true
-        ? PersonalSettingsSchema.parse(personalProps || {})
-        : (readAllLegacyPersonalSettings() as PersonalSettings),
+    personalSettings: isPersonalSettingsStoreReady(featureFlags)
+      ? PersonalSettingsSchema.parse(personalProps || {})
+      : (readAllLegacyPersonalSettings() as PersonalSettings),
   };
 };
 

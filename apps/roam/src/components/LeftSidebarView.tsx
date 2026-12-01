@@ -38,9 +38,12 @@ import {
 import runQuery from "~/utils/runQuery";
 import {
   reorderPersonalSidebar,
-  savePersonalSectionFolded,
+  savePersonalSectionSetting,
 } from "~/utils/updatePersonalFavorites";
-import discourseConfigRef, { notify } from "~/utils/discourseConfigRef";
+import discourseConfigRef, {
+  notify,
+  subscribe,
+} from "~/utils/discourseConfigRef";
 import { getLeftSidebarSettings } from "~/utils/getLeftSidebarSettings";
 import {
   getGlobalSetting,
@@ -58,6 +61,7 @@ import {
 import type { LeftSidebarGlobalSettings } from "~/components/settings/utils/zodSchema";
 import { createBlock } from "roamjs-components/writes";
 import deleteBlock from "roamjs-components/writes/deleteBlock";
+import { render as renderToast } from "roamjs-components/components/Toast";
 import getTextByBlockUid from "roamjs-components/queries/getTextByBlockUid";
 import refreshConfigTree from "~/utils/refreshConfigTree";
 import { Dispatch, SetStateAction } from "react";
@@ -130,44 +134,38 @@ const openTarget = async (
   }
 };
 
+const showPersonalSidebarWriteError = (content: string): void => {
+  renderToast({
+    content,
+    intent: "danger",
+    id: "personal-sidebar-write-error",
+  });
+};
+
 const toggleFoldedState = async ({
   isOpen,
   setIsOpen,
-  folded,
-  parentUid,
   sectionUid,
 }: {
   isOpen: boolean;
   setIsOpen: Dispatch<SetStateAction<boolean>>;
-  folded: { uid?: string; value: boolean };
-  parentUid: string;
   sectionUid: string;
-}) => {
-  const newFolded = !isOpen;
-  setIsOpen(newFolded);
-
-  if (isOpen) {
-    const children = getBasicTreeByParentUid(parentUid);
-    await Promise.all(
-      children
-        .filter((c) => c.text === "Folded")
-        .map((c) => deleteBlock(c.uid)),
-    );
-    folded.uid = undefined;
-    folded.value = false;
-  } else {
-    const newUid = window.roamAlphaAPI.util.generateUID();
-    await createBlock({
-      parentUid,
-      node: { text: "Folded", uid: newUid },
-    });
-    folded.uid = newUid;
-    folded.value = true;
+}): Promise<void> => {
+  const folded = !isOpen;
+  setIsOpen(folded);
+  try {
+    if (
+      !(await savePersonalSectionSetting(sectionUid, {
+        key: "Folded",
+        value: folded,
+      }))
+    ) {
+      setIsOpen(isOpen);
+    }
+  } catch {
+    setIsOpen(isOpen);
+    showPersonalSidebarWriteError("Failed to save section visibility");
   }
-
-  refreshConfigTree();
-
-  await savePersonalSectionFolded(sectionUid, newFolded);
 };
 
 const RoamRenderedBlock = ({
@@ -294,8 +292,6 @@ const PersonalSectionItem = ({
       await toggleFoldedState({
         isOpen,
         setIsOpen,
-        folded: section.settings.folded,
-        parentUid: section.settings.uid || "",
         sectionUid: section.uid,
       });
     } finally {
@@ -421,8 +417,6 @@ const QuerySectionItem = ({
       await toggleFoldedState({
         isOpen,
         setIsOpen,
-        folded: section.settings.folded,
-        parentUid: section.settings.uid || "",
         sectionUid: section.uid,
       });
     } finally {
@@ -516,11 +510,9 @@ const QuerySectionItem = ({
 
 const PersonalSections = ({
   config,
-  setConfig,
   onloadArgs,
 }: {
   config: LeftSidebarConfig;
-  setConfig: Dispatch<SetStateAction<LeftSidebarConfig>>;
   onloadArgs: OnloadArgs;
 }) => {
   const sections = config.personal.sections || [];
@@ -531,12 +523,11 @@ const PersonalSections = ({
     const moved = sections[oldIndex];
     const over = sections[newIndex];
     if (!moved?.uid || !over?.uid) return;
-    const reordered = arrayMove(sections, oldIndex, newIndex);
-    setConfig({
-      ...config,
-      personal: { ...config.personal, sections: reordered },
-    });
-    void reorderPersonalSidebar({ movedUid: moved.uid, overUid: over.uid });
+    void reorderPersonalSidebar({
+      movedUid: moved.uid,
+      overUid: over.uid,
+      after: oldIndex < newIndex,
+    }).catch(() => showPersonalSidebarWriteError("Failed to reorder sections"));
   };
 
   const reorderChildren = ({
@@ -554,19 +545,12 @@ const PersonalSections = ({
     const child = children[oldIndex];
     const over = children[newIndex];
     if (!child?.uid || !over?.uid) return;
-    const reorderedChildren = arrayMove(children, oldIndex, newIndex);
-    const newSections = sections.map((s) =>
-      s.uid === sectionUid ? { ...s, children: reorderedChildren } : s,
-    );
-    setConfig({
-      ...config,
-      personal: { ...config.personal, sections: newSections },
-    });
     void reorderPersonalSidebar({
       sectionUid,
       movedUid: child.uid,
       overUid: over.uid,
-    });
+      after: oldIndex < newIndex,
+    }).catch(() => showPersonalSidebarWriteError("Failed to reorder children"));
   };
 
   return (
@@ -727,9 +711,11 @@ export const useConfig = (initialSnapshot?: SettingsSnapshot) => {
       settingKeys.personalLeftSidebar,
       handleUpdate,
     );
+    const unsubscribe = subscribe(handleUpdate);
     return () => {
       unsubGlobal();
       unsubPersonal();
+      unsubscribe();
     };
   }, []);
   return { config, setConfig };
@@ -821,11 +807,7 @@ const LeftSidebarView = ({
         onGlobalChildrenReorder={reorderGlobalChildren}
         onloadArgs={onloadArgs}
       />
-      <PersonalSections
-        config={config}
-        setConfig={setConfig}
-        onloadArgs={onloadArgs}
-      />
+      <PersonalSections config={config} onloadArgs={onloadArgs} />
     </>
   );
 };

@@ -237,6 +237,23 @@ export const withPersonalSectionUids = (
   });
 };
 
+export const personalSectionToBlockProps = (
+  section: LeftSidebarPersonalSectionConfig,
+): PersonalSection => ({
+  uid: section.uid,
+  name: section.text,
+  Children: (section.children ?? []).map((child) => ({
+    uid: child.text,
+    Alias: child.alias?.value ?? "",
+  })),
+  Settings: {
+    "Truncate-result?": section.settings?.truncateResult.value ?? 75,
+    Folded: section.settings?.folded.value ?? false,
+    Alias: section.settings?.alias?.value ?? "",
+    "Result-limit": section.settings?.resultLimit?.value ?? 0,
+  },
+});
+
 export const mergePersonalSectionsWithAccessor = (
   sections: LeftSidebarPersonalSectionConfig[],
   personalValues: PersonalSection[] | undefined,
@@ -250,6 +267,13 @@ export const mergePersonalSectionsWithAccessor = (
       matches.push(child);
       legacyChildrenByTarget.set(child.text, matches);
     }
+    // When a legacy move succeeds before its properties write, distinct aliases
+    // still identify the duplicate rows even though their order now differs.
+    const exactMatches = snap.Children.map(({ uid, Alias: alias }) => {
+      const rows = legacyChildrenByTarget.get(uid);
+      const index = rows?.findIndex((row) => row.alias.value === alias) ?? -1;
+      return index < 0 ? undefined : rows?.splice(index, 1)[0];
+    });
     return {
       uid: snap.uid ?? "",
       text: snap.name,
@@ -275,11 +299,10 @@ export const mergePersonalSectionsWithAccessor = (
       },
       children:
         snap.Children.length > 0
-          ? snap.Children.map((snapChild) => {
-              // Match repeated targets in order so each row keeps its own block UID.
-              const legacyChild = legacyChildrenByTarget
-                .get(snapChild.uid)
-                ?.shift();
+          ? snap.Children.map((snapChild, i) => {
+              const legacyChild =
+                exactMatches[i] ??
+                legacyChildrenByTarget.get(snapChild.uid)?.shift();
               return {
                 uid: legacyChild?.uid ?? "",
                 text: snapChild.uid,
