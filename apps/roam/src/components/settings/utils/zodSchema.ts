@@ -206,6 +206,7 @@ export const PersonalSectionSchema = z.object({
     .array(
       z.object({
         uid: z.string(),
+        rowUid: z.string().optional(),
         Alias: z.string().default(""),
       }),
     )

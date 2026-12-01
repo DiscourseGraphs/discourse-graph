@@ -72,12 +72,14 @@ const SectionItem = memo(
     pageNames,
     dragHandle,
     initiallyExpanded,
+    orphanIndex,
   }: {
     section: LeftSidebarPersonalSectionConfig;
     setSettingsDialogSectionUid: (uid: string | null) => void;
     pageNames: string[];
     dragHandle: SortableHandle;
     initiallyExpanded?: boolean;
+    orphanIndex: number;
   }) => {
     const ref = extractRef(section.text);
     const blockText = getTextByBlockUid(ref);
@@ -129,7 +131,7 @@ const SectionItem = memo(
 
     const removeSection = async (): Promise<void> => {
       try {
-        await removePersonalSection(section.uid);
+        await removePersonalSection(section, orphanIndex);
       } catch {
         showWriteError("Failed to remove section");
       }
@@ -509,7 +511,9 @@ export const LeftSidebarPersonalSections = ({
 
       <SortableList
         items={sections}
-        getId={(s) => s.uid}
+        getId={(section) =>
+          section.uid || `orphan-${sections.indexOf(section)}`
+        }
         onReorder={reorderSections}
         className="mt-2 space-y-2"
         renderItem={(section, handle) => (
@@ -519,6 +523,9 @@ export const LeftSidebarPersonalSections = ({
             pageNames={pageAndCommandNames}
             dragHandle={handle}
             initiallyExpanded={section.uid === expandedSectionUid}
+            orphanIndex={sections
+              .filter((entry) => !entry.uid && entry.text === section.text)
+              .indexOf(section)}
           />
         )}
       />

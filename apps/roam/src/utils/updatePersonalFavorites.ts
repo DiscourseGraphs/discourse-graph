@@ -19,11 +19,11 @@ import discourseConfigRef, { notify } from "./discourseConfigRef";
 import {
   getLeftSidebarSettings,
   isQueryBlockRef,
-  mergePersonalSectionsWithAccessor,
   personalSectionToBlockProps,
   type LeftSidebarConfig,
   type LeftSidebarPersonalSectionConfig,
   type PersonalSectionChild,
+  withPersonalChildUids,
   withPersonalSectionUids,
 } from "./getLeftSidebarSettings";
 import { moveRoamBlockToIndex } from "./moveRoamBlock";
@@ -39,6 +39,12 @@ const readSavedSections = (legacy: LegacySidebar): PersonalSection[] => {
     : legacy.sections.map(personalSectionToBlockProps);
 };
 
+const saveSections = async (sections: PersonalSection[]): Promise<void> => {
+  if (!(await setPersonalSettingAsync([PERSONAL_KEYS.leftSidebar], sections))) {
+    throw new Error("Personal sidebar settings could not be saved");
+  }
+};
+
 let pendingEdit = Promise.resolve();
 
 const readLegacySidebar = (): LegacySidebar => {
@@ -48,16 +54,24 @@ const readLegacySidebar = (): LegacySidebar => {
 
 const editPersonalSidebar = (
   edit: (legacy: LegacySidebar) => Promise<UpdateSections | undefined>,
-  bindBeforeEdit = false,
+  bindBeforeEdit: boolean | string = false,
 ): Promise<boolean> => {
   const operation = pendingEdit.then(async () => {
     let legacy = readLegacySidebar();
     if (bindBeforeEdit) {
       const saved = readSavedSections(legacy);
-      const bound = withPersonalSectionUids(legacy.sections, saved);
-      // A rename, removal, or move can make name-only entries ambiguous on retry.
+      const bound = withPersonalSectionUids(legacy.sections, saved).map(
+        (section) =>
+          section.uid === bindBeforeEdit
+            ? withPersonalChildUids(
+                legacy.sections.find((row) => row.uid === section.uid),
+                section,
+              )
+            : section,
+      );
+      // Persist row identities before changing the order or removing a legacy row.
       if (bound.some((section, index) => section !== saved[index])) {
-        await setPersonalSettingAsync([PERSONAL_KEYS.leftSidebar], bound);
+        await saveSections(bound);
         legacy = readLegacySidebar();
       }
     }
@@ -69,7 +83,7 @@ const editPersonalSidebar = (
       withPersonalSectionUids(legacy.sections, readSavedSections(legacy)),
     );
     refreshConfigTree();
-    await setPersonalSettingAsync([PERSONAL_KEYS.leftSidebar], saved);
+    await saveSections(saved);
     notify();
     return true;
   });
@@ -86,13 +100,14 @@ const editPersonalSection = (
   uid: string,
   edit: (
     section: LeftSidebarPersonalSectionConfig,
+    legacy: LegacySidebar,
   ) => Promise<UpdateSection | undefined>,
-  bindBeforeEdit = false,
+  bindBeforeEdit: boolean | string = false,
 ): Promise<boolean> =>
-  editPersonalSidebar(async ({ sections }) => {
-    const section = sections.find((entry) => entry.uid === uid);
+  editPersonalSidebar(async (legacy) => {
+    const section = legacy.sections.find((entry) => entry.uid === uid);
     if (!section) return;
-    const update = await edit(section);
+    const update = await edit(section, legacy);
     if (!update) return;
     return (saved) => {
       const index = saved.findIndex((entry) => entry.uid === uid);
@@ -109,6 +124,10 @@ export const addPersonalSection = (name: string): Promise<boolean> =>
       readSavedSections(legacy).some((entry) => entry.name === name)
     )
       return;
+    const existing = legacy.sections.find((section) => section.text === name);
+    if (existing)
+      return (saved) => [...saved, personalSectionToBlockProps(existing)];
+
     const children = isQueryBlockRef(name)
       ? [
           {
@@ -130,12 +149,21 @@ export const addPersonalSection = (name: string): Promise<boolean> =>
     return (saved) => [...saved, section];
   });
 
-export const removePersonalSection = (uid: string): Promise<boolean> =>
+export const removePersonalSection = (
+  { uid, text }: Pick<LeftSidebarPersonalSectionConfig, "uid" | "text">,
+  orphanIndex = 0,
+): Promise<boolean> =>
   editPersonalSidebar(async ({ sections }) => {
-    if (!uid) return;
     // A saved UID may still point to a block someone moved out of this sidebar.
-    if (sections.some((section) => section.uid === uid)) await deleteBlock(uid);
-    return (saved) => saved.filter((section) => section.uid !== uid);
+    if (uid && sections.some((section) => section.uid === uid))
+      await deleteBlock(uid);
+    return (saved) => {
+      if (uid) return saved.filter((section) => section.uid !== uid);
+      const index = saved.flatMap((section, i) =>
+        !section.uid && section.name === text ? [i] : [],
+      )[orphanIndex];
+      return saved.filter((_, i) => i !== index);
+    };
   }, true);
 
 export const enablePersonalSectionChildren = (uid: string): Promise<boolean> =>
@@ -232,15 +260,6 @@ export const savePersonalSectionSetting = <
     });
   });
 
-const getSavedChildIndex = (
-  section: LeftSidebarPersonalSectionConfig,
-  saved: PersonalSection,
-  uid: string,
-): number =>
-  mergePersonalSectionsWithAccessor([section], [saved])[0]?.children?.findIndex(
-    (child) => child.uid === uid,
-  ) ?? -1;
-
 export const savePersonalFavoriteAlias = ({
   sectionUid,
   childUid,
@@ -250,20 +269,24 @@ export const savePersonalFavoriteAlias = ({
   childUid: string;
   value: string;
 }): Promise<boolean> =>
-  editPersonalSection(sectionUid, async (section) => {
-    if (!childUid || !section.children?.some((child) => child.uid === childUid))
-      return;
-    await writeSetting({ parentUid: childUid, key: "Alias", value });
-    return (saved) => {
-      const index = getSavedChildIndex(section, saved, childUid);
-      return {
+  editPersonalSection(
+    sectionUid,
+    async (section) => {
+      if (
+        !childUid ||
+        !section.children?.some((child) => child.uid === childUid)
+      )
+        return;
+      await writeSetting({ parentUid: childUid, key: "Alias", value });
+      return (saved) => ({
         ...saved,
-        Children: saved.Children.map((child, i) =>
-          i === index ? { ...child, Alias: value } : child,
+        Children: saved.Children.map((child) =>
+          child.rowUid === childUid ? { ...child, Alias: value } : child,
         ),
-      };
-    };
-  });
+      });
+    },
+    sectionUid,
+  );
 
 export const addPersonalFavorite = ({
   sectionUid,
@@ -274,25 +297,55 @@ export const addPersonalFavorite = ({
   target: string;
   allowDuplicate?: boolean;
 }): Promise<boolean> =>
-  editPersonalSection(sectionUid, async (section) => {
+  editPersonalSection(sectionUid, async (section, legacy) => {
     if (!section.childrenUid) return;
-    if (
-      allowDuplicate ||
-      !section.children?.some((child) => child.text === target)
-    ) {
-      await createBlock({
+    const savedSection = withPersonalSectionUids(
+      legacy.sections,
+      readSavedSections(legacy),
+    ).find((entry) => entry.uid === sectionUid);
+    const saved = withPersonalChildUids(
+      section,
+      savedSection ?? personalSectionToBlockProps(section),
+    );
+    const legacyMatches =
+      section.children?.filter((row) => row.text === target) ?? [];
+    // A legacy-only row can be left by a failed properties write. Finish it before
+    // creating another row, even from the settings control that allows duplicates.
+    const reusable = legacyMatches.find(
+      (row) => !saved.Children.some((child) => child.rowUid === row.uid),
+    );
+    const committed = !allowDuplicate
+      ? legacyMatches.find((row) =>
+          saved.Children.some((child) => child.rowUid === row.uid),
+        )
+      : undefined;
+    const rowUid =
+      committed?.uid ??
+      reusable?.uid ??
+      (await createBlock({
         parentUid: section.childrenUid,
         order: "last",
         node: { text: target },
-      });
-    }
-    return (saved) =>
-      !allowDuplicate && saved.Children.some((child) => child.uid === target)
-        ? saved
-        : {
-            ...saved,
-            Children: [...saved.Children, { uid: target, Alias: "" }],
-          };
+      }));
+    return (current) => {
+      const { Children } = withPersonalChildUids(section, current);
+      if (Children.some((child) => child.rowUid === rowUid)) return current;
+      const missing =
+        !allowDuplicate &&
+        Children.find(
+          (child) =>
+            child.uid === target &&
+            !legacyMatches.some((row) => row.uid === child.rowUid),
+        );
+      return {
+        ...current,
+        Children: missing
+          ? Children.map((child) =>
+              child === missing ? { ...child, rowUid } : child,
+            )
+          : [...Children, { uid: target, rowUid, Alias: "" }],
+      };
+    };
   });
 
 export const removePersonalFavorite = ({
@@ -302,31 +355,39 @@ export const removePersonalFavorite = ({
   section: LeftSidebarPersonalSectionConfig;
   child: PersonalSectionChild;
 }): Promise<boolean> =>
-  editPersonalSection(section.uid, async (legacy) => {
-    const children = legacy.children ?? [];
-    const exists = children.some((entry) => entry.uid === child.uid);
-    if (exists) await deleteBlock(child.uid);
-    return (saved) => {
-      // A retry can repair properties after the legacy deletion already succeeded.
-      const siblings = section.children ?? [];
-      const occurrence = siblings
-        .slice(0, siblings.indexOf(child))
-        .filter((entry) => entry.text === child.text).length;
-      const indices = saved.Children.flatMap((entry, i) =>
-        entry.uid === child.text ? [i] : [],
-      );
-      const index = exists
-        ? getSavedChildIndex(legacy, saved, child.uid)
-        : indices.length >
-            children.filter((entry) => entry.text === child.text).length
-          ? indices[occurrence]
-          : -1;
-      return {
-        ...saved,
-        Children: saved.Children.filter((_, i) => i !== index),
+  editPersonalSection(
+    section.uid,
+    async (legacy) => {
+      if (
+        child.uid &&
+        legacy.children?.some((entry) => entry.uid === child.uid)
+      ) {
+        await deleteBlock(child.uid);
+      }
+      return (saved) => {
+        if (child.uid) {
+          return {
+            ...saved,
+            Children: saved.Children.filter(
+              (entry) => entry.rowUid !== child.uid,
+            ),
+          };
+        }
+        const siblings = section.children ?? [];
+        const occurrence = siblings
+          .slice(0, siblings.indexOf(child))
+          .filter((entry) => !entry.uid && entry.text === child.text).length;
+        const index = saved.Children.flatMap((entry, i) =>
+          !entry.rowUid && entry.uid === child.text ? [i] : [],
+        )[occurrence];
+        return {
+          ...saved,
+          Children: saved.Children.filter((_, i) => i !== index),
+        };
       };
-    };
-  });
+    },
+    section.uid,
+  );
 
 type SidebarMove = { movedUid: string; overUid: string; after: boolean };
 
@@ -367,11 +428,13 @@ export const reorderPersonalSidebar = ({
       }
       return saved.map((entry) => {
         if (entry.uid !== section.uid) return entry;
-        const [merged] = mergePersonalSectionsWithAccessor([section], [entry]);
-        const placement = getMove(merged?.children ?? [], move);
+        const placement = getMove(
+          entry.Children.map((child) => ({ uid: child.rowUid })),
+          move,
+        );
         return placement
           ? { ...entry, Children: arrayMove(entry.Children, ...placement) }
           : entry;
       });
     };
-  }, !sectionUid);
+  }, sectionUid ?? true);

@@ -611,13 +611,13 @@ const setBlockPropAtPath = async (
   blockUid: string,
   keys: string[],
   value: json,
-): Promise<void> => {
+): Promise<boolean> => {
   if (!blockUid) {
     internalError({
       error: "setBlockPropAtPath called with empty blockUid",
       type: "DG Accessor",
     });
-    return;
+    return false;
   }
 
   if (keys.length === 0) {
@@ -625,7 +625,7 @@ const setBlockPropAtPath = async (
       error: "setBlockPropAtPath called with empty keys array",
       type: "DG Accessor",
     });
-    return;
+    return false;
   }
 
   const currentProps = getBlockProps(blockUid);
@@ -649,7 +649,7 @@ const setBlockPropAtPath = async (
     return currentContext[currentKey];
   }, updatedProps);
 
-  await setBlockPropsAsync(blockUid, updatedProps, false);
+  return isRecord(await setBlockPropsAsync(blockUid, updatedProps, false));
 };
 
 const setBlockPropBasedSettings = async ({
@@ -658,13 +658,13 @@ const setBlockPropBasedSettings = async ({
 }: {
   keys: string[];
   value: json;
-}): Promise<void> => {
+}): Promise<boolean> => {
   if (keys.length === 0) {
     internalError({
       error: "setBlockPropBasedSettings called with no keys",
       type: "DG Accessor",
     });
-    return;
+    return false;
   }
 
   const pageResult = window.roamAlphaAPI.pull(
@@ -684,10 +684,10 @@ const setBlockPropBasedSettings = async ({
       error: `Block not found for key "${keys[0]}" on settings page`,
       type: "DG Accessor",
     });
-    return;
+    return false;
   }
 
-  await setBlockPropAtPath(blockUid, keys.slice(1), value);
+  return setBlockPropAtPath(blockUid, keys.slice(1), value);
 };
 
 export const getFeatureFlags = (): FeatureFlags => {
@@ -917,13 +917,13 @@ export const setPersonalSetting = (keys: string[], value: json): void => {
 export const setPersonalSettingAsync = async (
   keys: string[],
   value: json,
-): Promise<void> => {
+): Promise<boolean> => {
   if (keys.length === 0) {
     internalError({
       error: "setPersonalSetting called with empty keys array",
       type: "DG Accessor",
     });
-    return;
+    return false;
   }
 
   const personalKey = getPersonalSettingsKey();
@@ -936,10 +936,10 @@ export const setPersonalSettingAsync = async (
       context: "Personal",
     })
   ) {
-    return;
+    return false;
   }
 
-  await setBlockPropBasedSettings({
+  return setBlockPropBasedSettings({
     keys: [personalKey, ...keys],
     value,
   });

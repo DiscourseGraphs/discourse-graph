@@ -10,6 +10,7 @@ import {
   addPersonalSection,
   removePersonalSection,
   reorderPersonalSidebar,
+  savePersonalFavoriteAlias,
 } from "~/utils/updatePersonalFavorites";
 
 const state = vi.hoisted(() => ({
@@ -66,7 +67,19 @@ vi.mock("~/utils/moveRoamBlock", () => ({
     return Promise.resolve();
   },
 }));
+vi.mock("roamjs-components/queries/getBasicTreeByParentUid", () => ({
+  default: (uid: string) => [{ text: "Alias", children: [{ uid }] }],
+}));
 vi.mock("roamjs-components/writes", () => ({
+  updateBlock: ({ uid, text }: { uid: string; text: string }) => {
+    state.legacy = state.legacy.map((section) => ({
+      ...section,
+      children: section.children?.map((child) =>
+        child.uid === uid ? { ...child, alias: { value: text } } : child,
+      ),
+    }));
+    return Promise.resolve();
+  },
   createBlock: ({
     parentUid,
     node,
@@ -83,6 +96,7 @@ vi.mock("roamjs-components/writes", () => ({
     );
     const children = section?.children;
     if (!children) throw new Error("Missing legacy children");
+    const rowUid = `saved-row-${children.length}`;
     // A config refresh returns new rows and leaves earlier snapshots intact.
     state.legacy = state.legacy.map((entry) =>
       entry === section
@@ -91,7 +105,7 @@ vi.mock("roamjs-components/writes", () => ({
             children: [
               ...children,
               {
-                uid: "saved-row",
+                uid: rowUid,
                 text: node.text,
                 children: [],
                 alias: { value: "" },
@@ -100,12 +114,26 @@ vi.mock("roamjs-components/writes", () => ({
           }
         : entry,
     );
-    return Promise.resolve("saved-row");
+    return Promise.resolve(rowUid);
   },
   deleteBlock: state.deleteBlock,
 }));
 
 const favorite = "((new-block))";
+
+const saveSettings = (
+  _keys: string[],
+  settings: PersonalSection[],
+): Promise<boolean> => {
+  state.saved = settings;
+  return Promise.resolve(true);
+};
+
+const failSecondWrite = (): void => {
+  state.save
+    .mockImplementationOnce(saveSettings)
+    .mockRejectedValueOnce(new Error("Settings write failed"));
+};
 
 beforeEach(() => {
   state.legacy = ["reading", "projects"].map((uid) => ({
@@ -119,12 +147,7 @@ beforeEach(() => {
   );
   state.save.mockReset();
   state.deleteBlock.mockReset();
-  state.save.mockImplementation(
-    (_keys: string[], settings: PersonalSection[]): Promise<void> => {
-      state.saved = settings;
-      return Promise.resolve();
-    },
-  );
+  state.save.mockImplementation(saveSettings);
 });
 
 it("binds same-name sections individually when saving older settings without IDs", async () => {
@@ -154,10 +177,10 @@ it("adds and reorders sections without overwriting a pending context-menu add", 
     startSave = resolve;
   });
   state.save.mockImplementationOnce(
-    async (_keys: string[], settings: PersonalSection[]): Promise<void> => {
+    async (_keys: string[], settings: PersonalSection[]): Promise<boolean> => {
       startSave();
       await pendingSave;
-      state.saved = settings;
+      return saveSettings(_keys, settings);
     },
   );
 
@@ -193,7 +216,7 @@ it("removes orphaned settings without deleting a moved section's Roam block", as
   state.saved[1] = { ...state.saved[1], uid: "projects" };
   state.legacy = state.legacy.filter(({ uid }) => uid !== "projects");
 
-  await removePersonalSection("projects");
+  await removePersonalSection({ uid: "projects", text: "Projects" });
 
   expect(state.deleteBlock).not.toHaveBeenCalled();
   expect(state.saved.map(({ uid }) => uid)).toEqual(["reading"]);
@@ -218,20 +241,15 @@ it("seeds a missing settings entry from the section before adding a favorite", a
     favorite,
   ]);
   expect(state.saved[1]?.Children).toEqual([
-    { uid: old, Alias: "Old favorite" },
-    { uid: favorite, Alias: "" },
+    { uid: old, rowUid: "old-row", Alias: "Old favorite" },
+    { uid: favorite, rowUid: "saved-row-1", Alias: "" },
   ]);
 });
 
 it("retries section placement without reversing the legacy move", async () => {
   state.saved[0].Settings.Alias = "Reading";
   state.saved[1].Settings.Alias = "Projects";
-  state.save
-    .mockImplementationOnce((_keys: string[], settings: PersonalSection[]) => {
-      state.saved = settings;
-      return Promise.resolve();
-    })
-    .mockRejectedValueOnce(new Error("Settings write failed"));
+  failSecondWrite();
   const move = { movedUid: "reading", overUid: "projects", after: true };
 
   await expect(reorderPersonalSidebar(move)).rejects.toThrow(
@@ -248,7 +266,79 @@ it("retries section placement without reversing the legacy move", async () => {
   ]);
 });
 
-it("keeps distinct aliases attached to duplicate favorite rows when retrying a move", async () => {
+it("keeps identical favorites in order across a partial move and retry", async () => {
+  const other = "other";
+  state.legacy[1].children = ["first", "middle", "second"].map((uid) => ({
+    uid,
+    text: uid === "middle" ? other : favorite,
+    children: [],
+    alias: { value: "" },
+  }));
+  state.saved[1].Children = [favorite, other, favorite].map((uid) => ({
+    uid,
+    Alias: "",
+  }));
+  failSecondWrite();
+  const move = {
+    sectionUid: "projects",
+    movedUid: "first",
+    overUid: "second",
+    after: true,
+  };
+
+  await expect(reorderPersonalSidebar(move)).rejects.toThrow(
+    "Settings write failed",
+  );
+  expect(state.legacy[1].children?.map((row) => row.uid)).toEqual([
+    "middle",
+    "second",
+    "first",
+  ]);
+  await reorderPersonalSidebar(move);
+
+  expect(state.legacy[1].children?.map((row) => row.uid)).toEqual([
+    "middle",
+    "second",
+    "first",
+  ]);
+  expect(state.saved[1].Children.map((child) => child.uid)).toEqual([
+    other,
+    favorite,
+    favorite,
+  ]);
+});
+
+it("finishes a partially saved settings add without suppressing intentional duplicates", async () => {
+  state.save.mockResolvedValueOnce(false);
+  await expect(addPersonalSection("Reading list")).rejects.toThrow(
+    "could not be saved",
+  );
+  await addPersonalSection("Reading list");
+  expect(
+    state.legacy.filter((row) => row.text === "Reading list"),
+  ).toHaveLength(1);
+  expect(
+    state.saved.filter((section) => section.name === "Reading list"),
+  ).toHaveLength(1);
+
+  const add = {
+    sectionUid: "projects",
+    target: favorite,
+    allowDuplicate: true,
+  };
+  state.save.mockRejectedValueOnce(new Error("Settings write failed"));
+  await expect(addPersonalFavorite(add)).rejects.toThrow(
+    "Settings write failed",
+  );
+  await addPersonalFavorite(add);
+  expect(state.legacy[1].children).toHaveLength(1);
+  expect(state.saved[1].Children).toHaveLength(1);
+  await addPersonalFavorite(add);
+  expect(state.legacy[1].children).toHaveLength(2);
+  expect(state.saved[1].Children).toHaveLength(2);
+});
+
+it("retries an alias edit on the same row when the new alias matches its sibling", async () => {
   state.legacy[1].children = ["First", "Second"].map((value) => ({
     uid: value,
     text: favorite,
@@ -259,25 +349,40 @@ it("keeps distinct aliases attached to duplicate favorite rows when retrying a m
     uid: favorite,
     Alias: alias,
   }));
-  state.save.mockRejectedValueOnce(new Error("Settings write failed"));
-  const move = {
-    sectionUid: "projects",
-    movedUid: "First",
-    overUid: "Second",
-    after: true,
-  };
+  const edit = { sectionUid: "projects", childUid: "First", value: "Second" };
+  failSecondWrite();
 
-  await expect(reorderPersonalSidebar(move)).rejects.toThrow(
+  await expect(savePersonalFavoriteAlias(edit)).rejects.toThrow(
     "Settings write failed",
   );
-  await reorderPersonalSidebar(move);
+  await savePersonalFavoriteAlias(edit);
 
-  expect(state.legacy[1]?.children?.map(({ uid }) => uid)).toEqual([
+  expect(state.legacy[1].children?.map((row) => row.alias.value)).toEqual([
     "Second",
-    "First",
-  ]);
-  expect(state.saved[1]?.Children.map((child) => child.Alias)).toEqual([
     "Second",
-    "First",
   ]);
+  expect(state.saved[1].Children.map((child) => child.Alias)).toEqual([
+    "Second",
+    "Second",
+  ]);
+});
+
+it("removes only the selected name-only orphan without deleting any block", async () => {
+  state.saved.push(
+    ...["First", "Second"].map((alias) =>
+      PersonalSectionSchema.parse({
+        name: "Orphan",
+        Settings: { Alias: alias },
+      }),
+    ),
+  );
+
+  await removePersonalSection({ uid: "", text: "Orphan" }, 1);
+
+  expect(state.deleteBlock).not.toHaveBeenCalled();
+  expect(
+    state.saved
+      .filter((section) => section.name === "Orphan")
+      .map((section) => section.Settings.Alias),
+  ).toEqual(["First"]);
 });

@@ -16,32 +16,29 @@ import type {
   PersonalSection,
 } from "~/components/settings/utils/zodSchema";
 
-type StringSettingWithValueUid = StringSetting & { valueUid?: string };
-
 type LeftSidebarPersonalSectionSettings = {
   uid: string;
   truncateResult: IntSetting;
   folded: BooleanSetting;
-  alias?: StringSettingWithValueUid;
+  alias?: StringSetting;
   resultLimit?: IntSetting;
 };
 
 const BLOCK_REF_FULL_MATCH = new RegExp(`^${BLOCK_REF_REGEX.source}$`);
 export const QUERY_BLOCK_MARKER = /\{\{query block(?::[^}]*)?\}\}/;
 
-const getUidAndStringSettingWithValueUid = ({
+const getPersonalSectionAlias = ({
   tree,
   text,
 }: {
   tree: RoamBasicNode[];
   text: string;
-}): StringSettingWithValueUid => {
+}): StringSetting => {
   const node = tree.find((node) => node.text === text);
   const valueChild = node?.children?.[0];
   return {
     uid: node?.uid,
     value: valueChild?.text ?? "",
-    valueUid: valueChild?.uid,
   };
 };
 
@@ -124,7 +121,7 @@ const getPersonalSectionSettings = (
     text: "Folded",
   });
 
-  const aliasSetting = getUidAndStringSettingWithValueUid({
+  const aliasSetting = getPersonalSectionAlias({
     tree: settingsTree,
     text: "Alias",
   });
@@ -244,6 +241,7 @@ export const personalSectionToBlockProps = (
   name: section.text,
   Children: (section.children ?? []).map((child) => ({
     uid: child.text,
+    rowUid: child.uid,
     Alias: child.alias?.value ?? "",
   })),
   Settings: {
@@ -254,6 +252,28 @@ export const personalSectionToBlockProps = (
   },
 });
 
+export const withPersonalChildUids = (
+  section: LeftSidebarPersonalSectionConfig | undefined,
+  saved: PersonalSection,
+): PersonalSection => {
+  const claimed = new Set(saved.Children.map((child) => child.rowUid));
+  const rowsByTarget = new Map<string, string[]>();
+  for (const row of section?.children ?? []) {
+    if (claimed.has(row.uid)) continue;
+    const matches = rowsByTarget.get(row.text) ?? [];
+    matches.push(row.uid);
+    rowsByTarget.set(row.text, matches);
+  }
+  const children = saved.Children.map((child) => {
+    if (child.rowUid) return child;
+    const rowUid = rowsByTarget.get(child.uid)?.shift();
+    return rowUid ? { ...child, rowUid } : child;
+  });
+  return children.some((child, i) => child !== saved.Children[i])
+    ? { ...saved, Children: children }
+    : saved;
+};
+
 export const mergePersonalSectionsWithAccessor = (
   sections: LeftSidebarPersonalSectionConfig[],
   personalValues: PersonalSection[] | undefined,
@@ -261,19 +281,10 @@ export const mergePersonalSectionsWithAccessor = (
   const legacyByUid = new Map(sections.map((s) => [s.uid, s]));
   return withPersonalSectionUids(sections, personalValues ?? []).map((snap) => {
     const legacy = snap.uid ? legacyByUid.get(snap.uid) : undefined;
-    const legacyChildrenByTarget = new Map<string, PersonalSectionChild[]>();
-    for (const child of legacy?.children ?? []) {
-      const matches = legacyChildrenByTarget.get(child.text) ?? [];
-      matches.push(child);
-      legacyChildrenByTarget.set(child.text, matches);
-    }
-    // When a legacy move succeeds before its properties write, distinct aliases
-    // still identify the duplicate rows even though their order now differs.
-    const exactMatches = snap.Children.map(({ uid, Alias: alias }) => {
-      const rows = legacyChildrenByTarget.get(uid);
-      const index = rows?.findIndex((row) => row.alias.value === alias) ?? -1;
-      return index < 0 ? undefined : rows?.splice(index, 1)[0];
-    });
+    const legacyChildren = new Map(
+      legacy?.children?.map((child) => [child.uid, child]),
+    );
+    const children = withPersonalChildUids(legacy, snap).Children;
     return {
       uid: snap.uid ?? "",
       text: snap.name,
@@ -289,7 +300,6 @@ export const mergePersonalSectionsWithAccessor = (
         },
         alias: {
           uid: legacy?.settings?.alias?.uid,
-          valueUid: legacy?.settings?.alias?.valueUid,
           value: snap.Settings.Alias,
         },
         resultLimit: {
@@ -297,23 +307,17 @@ export const mergePersonalSectionsWithAccessor = (
           value: snap.Settings["Result-limit"],
         },
       },
-      children:
-        snap.Children.length > 0
-          ? snap.Children.map((snapChild, i) => {
-              const legacyChild =
-                exactMatches[i] ??
-                legacyChildrenByTarget.get(snapChild.uid)?.shift();
-              return {
-                uid: legacyChild?.uid ?? "",
-                text: snapChild.uid,
-                children: legacyChild?.children ?? [],
-                alias: {
-                  uid: legacyChild?.alias.uid,
-                  value: snapChild.Alias,
-                },
-              };
-            })
-          : [],
+      children: children.map((saved) => {
+        const legacyChild = saved.rowUid
+          ? legacyChildren.get(saved.rowUid)
+          : undefined;
+        return {
+          uid: saved.rowUid ?? "",
+          text: saved.uid,
+          children: legacyChild?.children ?? [],
+          alias: { uid: legacyChild?.alias.uid, value: saved.Alias },
+        };
+      }),
       childrenUid: legacy?.childrenUid,
     };
   });
