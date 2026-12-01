@@ -223,13 +223,14 @@ const ChildRow = ({
   const ref = parseReference(child.text);
 
   if (ref.type === "block" && isSmartBlockUid(ref.uid)) {
+    const alias = child.alias?.value;
+    const onNavigate = (e: React.MouseEvent) =>
+      void openTarget(e, child.text, onloadArgs);
     return (
       <div className="pl-8 pr-2.5">
         <div className="section-child-item cursor-pointer rounded-sm leading-normal text-gray-600">
-          <RoamRenderedBlock
-            uid={ref.uid}
-            onNavigate={(e) => void openTarget(e, child.text, onloadArgs)}
-          />
+          {alias && <div onClick={onNavigate}>{alias}</div>}
+          <RoamRenderedBlock uid={ref.uid} onNavigate={onNavigate} />
         </div>
       </div>
     );
