@@ -177,8 +177,9 @@ export const RelationEditPanel = ({
         } else {
           setSelectedRelation({
             display: "block",
-            top: e.position.y,
-            left: e.position.x,
+            // The menu is positioned in canvas pixels, which differ from model coordinates once the canvas is fitted.
+            top: e.renderedPosition.y,
+            left: e.renderedPosition.x,
             relation: edge.data("relation"),
             id: edge.id(),
           });
