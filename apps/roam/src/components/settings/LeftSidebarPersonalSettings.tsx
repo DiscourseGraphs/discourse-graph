@@ -117,13 +117,73 @@ const SectionItem = memo(
     const [childSettingsUid, setChildSettingsUid] = useState<string | null>(
       null,
     );
-    const pendingChildAliasSave = useRef<Promise<void>>();
+    const pendingChildAliasSave = useRef<Promise<boolean>>();
 
     const closeChildSettings = async (): Promise<void> => {
-      // Closing the dialog unmounts the text panel and cancels its debounce timer.
-      await pendingChildAliasSave.current;
+      let pendingSave = pendingChildAliasSave.current;
+      while (pendingSave) {
+        const saved = await pendingSave;
+        if (pendingSave === pendingChildAliasSave.current) {
+          if (!saved) {
+            renderToast({
+              content: "Failed to save alias. Edit the alias to try again.",
+              intent: "danger",
+              id: "save-child-alias-error",
+            });
+            return;
+          }
+          break;
+        }
+        pendingSave = pendingChildAliasSave.current;
+      }
       setChildSettingsUid(null);
       refreshAndNotify();
+    };
+
+    const saveChildAlias = async (childUid: string, value: string) => {
+      const currentChild = sectionsRef.current
+        .find((currentSection) => currentSection.uid === section.uid)
+        ?.children?.find((child) => child.uid === childUid);
+      if (!currentChild) return;
+
+      const alias = getBasicTreeByParentUid(childUid).find(
+        (node) => node.text === "Alias",
+      );
+      const aliasUid =
+        currentChild.alias?.uid ??
+        alias?.uid ??
+        (await createBlock({
+          parentUid: childUid,
+          order: 0,
+          node: { text: "Alias" },
+        }));
+      const valueUid = alias?.children[0]?.uid;
+      if (valueUid) {
+        await updateBlock({ uid: valueUid, text: value });
+      } else {
+        await createBlock({
+          parentUid: aliasUid,
+          order: 0,
+          node: { text: value },
+        });
+      }
+
+      refreshConfigTree();
+      const updatedSections = sectionsRef.current.map((currentSection) =>
+        currentSection.uid === section.uid
+          ? {
+              ...currentSection,
+              children: currentSection.children?.map((child) =>
+                child.uid === childUid
+                  ? { ...child, alias: { uid: aliasUid, value } }
+                  : child,
+              ),
+            }
+          : currentSection,
+      );
+      sectionsRef.current = updatedSections;
+      setSections(updatedSections);
+      syncAllSectionsToBlockProps(updatedSections);
     };
 
     useEffect(() => {
@@ -632,39 +692,9 @@ const SectionItem = memo(
                               settingKeys={[]}
                               initialValue={child.alias?.value ?? ""}
                               pendingSaveRef={pendingChildAliasSave}
-                              order={0}
-                              uid={child.alias?.uid}
-                              parentUid={child.uid}
-                              setter={(_keys, value) => {
-                                // The text panel creates the legacy Alias block on the first edit.
-                                const aliasUid =
-                                  child.alias?.uid ??
-                                  getBasicTreeByParentUid(child.uid).find(
-                                    (node) => node.text === "Alias",
-                                  )?.uid;
-                                const updatedSections = sectionsRef.current.map(
-                                  (s) =>
-                                    s.uid === section.uid
-                                      ? {
-                                          ...s,
-                                          children: s.children?.map((c) =>
-                                            c.uid === child.uid
-                                              ? {
-                                                  ...c,
-                                                  alias: {
-                                                    uid: aliasUid,
-                                                    value,
-                                                  },
-                                                }
-                                              : c,
-                                          ),
-                                        }
-                                      : s,
-                                );
-                                sectionsRef.current = updatedSections;
-                                setSections(updatedSections);
-                                syncAllSectionsToBlockProps(updatedSections);
-                              }}
+                              setter={(_keys, value) =>
+                                saveChildAlias(child.uid, value)
+                              }
                             />
                           </div>
                         </Dialog>

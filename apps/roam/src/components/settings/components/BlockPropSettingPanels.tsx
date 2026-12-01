@@ -62,14 +62,15 @@ type BaseTextPanelProps = {
   title: string;
   description: React.ReactNode;
   settingKeys: string[];
-  setter: TextSetter;
+  setter: (keys: string[], value: string) => void | Promise<void>;
   initialValue: string;
   placeholder?: string;
   multiline?: boolean;
   error?: string;
   disabled?: boolean;
   onChange?: (value: string) => void;
-  pendingSaveRef?: MutableRefObject<Promise<void> | undefined>;
+  /** The setter owns persistence when the caller needs to wait for the save. */
+  pendingSaveRef?: MutableRefObject<Promise<boolean> | undefined>;
 } & RoamBlockSyncProps &
   RowPresentationProps;
 
@@ -143,7 +144,7 @@ const BaseTextPanel = ({
   const errorRef = useRef(error);
   errorRef.current = error;
   const debounceRef = useRef(0);
-  const resolvePendingSave = useRef<() => void>();
+  const cancelDebouncedSave = useRef<() => void>();
   const hasBlockSync = parentUid !== undefined && order !== undefined;
   const { onChange: rawSyncToBlock } = useSingleChildValue({
     title: blockKey ?? title,
@@ -156,17 +157,12 @@ const BaseTextPanel = ({
   });
   const syncToBlock = hasBlockSync ? rawSyncToBlock : undefined;
 
-  const finishPendingSave = useCallback((): void => {
-    resolvePendingSave.current?.();
-    resolvePendingSave.current = undefined;
-  }, []);
-
   useEffect(() => {
     return () => {
       window.clearTimeout(debounceRef.current);
-      finishPendingSave();
+      cancelDebouncedSave.current?.();
     };
-  }, [finishPendingSave]);
+  }, []);
 
   const handleChange = (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
@@ -174,32 +170,37 @@ const BaseTextPanel = ({
     const newValue = e.target.value;
     setValue(newValue);
     onChange?.(newValue);
-    if (pendingSaveRef && !resolvePendingSave.current) {
-      pendingSaveRef.current = new Promise((resolve) => {
-        resolvePendingSave.current = resolve;
+    window.clearTimeout(debounceRef.current);
+    if (pendingSaveRef) {
+      cancelDebouncedSave.current?.();
+      const previousSave = pendingSaveRef.current;
+      const ready = new Promise<boolean>((resolve) => {
+        cancelDebouncedSave.current = () => resolve(false);
+        debounceRef.current = window.setTimeout(
+          () => resolve(true),
+          DEBOUNCE_MS,
+        );
       });
+      pendingSaveRef.current = ready
+        .then(async (shouldSave) => {
+          // A new edit may have to wait for the first write to create its block.
+          await previousSave;
+          if (shouldSave && !errorRef.current) {
+            await setter(settingKeys, newValue);
+          }
+          return true;
+        })
+        .catch(() => false);
+      return;
     }
 
-    window.clearTimeout(debounceRef.current);
     debounceRef.current = window.setTimeout(() => {
-      if (errorRef.current) {
-        finishPendingSave();
-        return;
-      }
-      try {
-        syncToBlock?.(newValue);
-      } catch (error) {
-        finishPendingSave();
-        throw error;
-      }
+      if (errorRef.current) return;
+      syncToBlock?.(newValue);
       debounceRef.current = window.setTimeout(() => {
-        try {
-          if (errorRef.current) return;
-          refreshConfigTree();
-          setter(settingKeys, newValue);
-        } finally {
-          finishPendingSave();
-        }
+        if (errorRef.current) return;
+        refreshConfigTree();
+        void setter(settingKeys, newValue);
       }, 100);
     }, DEBOUNCE_MS);
   };
@@ -593,7 +594,7 @@ const BaseMultiTextPanel = ({
 };
 
 type TextWrapperProps = Omit<BaseTextPanelProps, "setter"> & {
-  setter?: TextSetter;
+  setter?: BaseTextPanelProps["setter"];
 };
 type FlagWrapperProps = Omit<BaseFlagPanelProps, "setter">;
 type NumberWrapperProps = Omit<BaseNumberPanelProps, "setter"> & {
