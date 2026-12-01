@@ -1,0 +1,24 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M8SR61G1XFSZ7VZYYTFV66SQ",
+  "strategy": "manual-commit",
+  "branch": "eng-2511-reduce-roam-settings-modal-whitespace-on-full-width",
+  "checkpoints_count": 5,
+  "files_touched": null,
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 92,
+    "cache_creation_tokens": 261172,
+    "cache_read_tokens": 5103784,
+    "output_tokens": 20443,
+    "api_call_count": 41
+  }
+}
