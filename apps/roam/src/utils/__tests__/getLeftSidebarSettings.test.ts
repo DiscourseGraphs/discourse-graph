@@ -8,6 +8,23 @@ import { PersonalSectionSchema } from "~/components/settings/utils/zodSchema";
 vi.mock("~/utils/getExportSettings", () => ({}));
 
 describe("mergePersonalSectionsWithAccessor", () => {
+  it("reserves explicitly identified sections before pairing older same-name entries", () => {
+    const legacy = ["first", "second"].map((uid) => ({
+      uid,
+      text: "Projects",
+    }));
+    const saved = [
+      PersonalSectionSchema.parse({ uid: "first", name: "Projects" }),
+      PersonalSectionSchema.parse({ name: "Projects" }),
+    ].reverse();
+
+    expect(
+      mergePersonalSectionsWithAccessor(legacy, saved).map(
+        (section) => section.uid,
+      ),
+    ).toEqual(["second", "first"]);
+  });
+
   it("gives repeated favorites their own legacy row and alias block IDs", () => {
     const target = "((favorite1))";
     const legacySection: LeftSidebarPersonalSectionConfig = {

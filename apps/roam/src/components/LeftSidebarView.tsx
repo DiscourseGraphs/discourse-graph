@@ -37,8 +37,8 @@ import {
 } from "~/utils/getLeftSidebarSettings";
 import runQuery from "~/utils/runQuery";
 import {
-  savePersonalSidebar,
-  sectionsToBlockProps,
+  reorderPersonalSidebar,
+  savePersonalSectionFolded,
 } from "~/utils/updatePersonalFavorites";
 import discourseConfigRef, { notify } from "~/utils/discourseConfigRef";
 import { getLeftSidebarSettings } from "~/utils/getLeftSidebarSettings";
@@ -135,13 +135,13 @@ const toggleFoldedState = async ({
   setIsOpen,
   folded,
   parentUid,
-  sectionIndex,
+  sectionUid,
 }: {
   isOpen: boolean;
   setIsOpen: Dispatch<SetStateAction<boolean>>;
   folded: { uid?: string; value: boolean };
   parentUid: string;
-  sectionIndex: number;
+  sectionUid: string;
 }) => {
   const newFolded = !isOpen;
   setIsOpen(newFolded);
@@ -167,17 +167,7 @@ const toggleFoldedState = async ({
 
   refreshConfigTree();
 
-  const sections = [...getPersonalSettings()[PERSONAL_KEYS.leftSidebar]];
-  if (sections[sectionIndex]) {
-    sections[sectionIndex] = {
-      ...sections[sectionIndex],
-      Settings: {
-        ...sections[sectionIndex].Settings,
-        Folded: newFolded,
-      },
-    };
-    void savePersonalSidebar(sections);
-  }
+  await savePersonalSectionFolded(sectionUid, newFolded);
 };
 
 const RoamRenderedBlock = ({
@@ -271,13 +261,11 @@ const ChildRow = ({
 
 const PersonalSectionItem = ({
   section,
-  sectionIndex,
   dragHandle,
   onChildrenReorder,
   onloadArgs,
 }: {
   section: LeftSidebarPersonalSectionConfig;
-  sectionIndex: number;
   dragHandle: SortableHandle;
   onChildrenReorder: (args: {
     sectionUid: string;
@@ -308,7 +296,7 @@ const PersonalSectionItem = ({
         setIsOpen,
         folded: section.settings.folded,
         parentUid: section.settings.uid || "",
-        sectionIndex,
+        sectionUid: section.uid,
       });
     } finally {
       isTogglingRef.current = false;
@@ -367,12 +355,10 @@ const PersonalSectionItem = ({
 
 const QuerySectionItem = ({
   section,
-  sectionIndex,
   dragHandle,
   onloadArgs,
 }: {
   section: LeftSidebarPersonalSectionConfig;
-  sectionIndex: number;
   dragHandle: SortableHandle;
   onloadArgs: OnloadArgs;
 }) => {
@@ -437,7 +423,7 @@ const QuerySectionItem = ({
         setIsOpen,
         folded: section.settings.folded,
         parentUid: section.settings.uid || "",
-        sectionIndex,
+        sectionUid: section.uid,
       });
     } finally {
       isTogglingRef.current = false;
@@ -543,21 +529,14 @@ const PersonalSections = ({
 
   const reorderSections = (oldIndex: number, newIndex: number) => {
     const moved = sections[oldIndex];
-    if (!moved) return;
+    const over = sections[newIndex];
+    if (!moved?.uid || !over?.uid) return;
     const reordered = arrayMove(sections, oldIndex, newIndex);
     setConfig({
       ...config,
       personal: { ...config.personal, sections: reordered },
     });
-    void savePersonalSidebar(sectionsToBlockProps(reordered));
-    void moveRoamBlockToIndex({
-      blockUid: moved.uid,
-      parentUid: config.personal.uid,
-      sourceIndex: oldIndex,
-      destIndex: newIndex,
-    }).then(() => {
-      refreshAndNotify();
-    });
+    void reorderPersonalSidebar({ movedUid: moved.uid, overUid: over.uid });
   };
 
   const reorderChildren = ({
@@ -573,7 +552,8 @@ const PersonalSections = ({
     const children = section?.children;
     if (!section || !children || !section.childrenUid) return;
     const child = children[oldIndex];
-    if (!child) return;
+    const over = children[newIndex];
+    if (!child?.uid || !over?.uid) return;
     const reorderedChildren = arrayMove(children, oldIndex, newIndex);
     const newSections = sections.map((s) =>
       s.uid === sectionUid ? { ...s, children: reorderedChildren } : s,
@@ -582,14 +562,10 @@ const PersonalSections = ({
       ...config,
       personal: { ...config.personal, sections: newSections },
     });
-    void savePersonalSidebar(sectionsToBlockProps(newSections));
-    void moveRoamBlockToIndex({
-      blockUid: child.uid,
-      parentUid: section.childrenUid,
-      sourceIndex: oldIndex,
-      destIndex: newIndex,
-    }).then(() => {
-      refreshAndNotify();
+    void reorderPersonalSidebar({
+      sectionUid,
+      movedUid: child.uid,
+      overUid: over.uid,
     });
   };
 
@@ -600,12 +576,10 @@ const PersonalSections = ({
       onReorder={reorderSections}
       className="personal-left-sidebar-sections"
       renderItem={(section, handle) => {
-        const sectionIndex = sections.findIndex((s) => s.uid === section.uid);
         if (isQueryBlockRef(section.text) && section.settings?.uid) {
           return (
             <QuerySectionItem
               section={section}
-              sectionIndex={sectionIndex}
               dragHandle={handle}
               onloadArgs={onloadArgs}
             />
@@ -614,7 +588,6 @@ const PersonalSections = ({
         return (
           <PersonalSectionItem
             section={section}
-            sectionIndex={sectionIndex}
             dragHandle={handle}
             onChildrenReorder={reorderChildren}
             onloadArgs={onloadArgs}

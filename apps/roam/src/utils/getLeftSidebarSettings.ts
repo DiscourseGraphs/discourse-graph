@@ -216,13 +216,34 @@ export const mergeGlobalSectionWithAccessor = (
   };
 };
 
+export const withPersonalSectionUids = (
+  sections: LeftSidebarPersonalSectionConfig[],
+  savedSections: PersonalSection[],
+): PersonalSection[] => {
+  const claimed = new Set(savedSections.map((section) => section.uid));
+  const unclaimedByName = new Map<string, string[]>();
+  for (const section of sections) {
+    if (claimed.has(section.uid)) continue;
+    const matches = unclaimedByName.get(section.text) ?? [];
+    matches.push(section.uid);
+    unclaimedByName.set(section.text, matches);
+  }
+
+  // Older properties store only names. Match each occurrence to one legacy section.
+  return savedSections.map((saved) => {
+    if (saved.uid) return saved;
+    const uid = unclaimedByName.get(saved.name)?.shift();
+    return uid ? { ...saved, uid } : saved;
+  });
+};
+
 export const mergePersonalSectionsWithAccessor = (
   sections: LeftSidebarPersonalSectionConfig[],
   personalValues: PersonalSection[] | undefined,
 ): LeftSidebarPersonalSectionConfig[] => {
-  const legacyByName = new Map(sections.map((s) => [s.text, s]));
-  return (personalValues ?? []).map((snap) => {
-    const legacy = legacyByName.get(snap.name);
+  const legacyByUid = new Map(sections.map((s) => [s.uid, s]));
+  return withPersonalSectionUids(sections, personalValues ?? []).map((snap) => {
+    const legacy = snap.uid ? legacyByUid.get(snap.uid) : undefined;
     const legacyChildrenByTarget = new Map<string, PersonalSectionChild[]>();
     for (const child of legacy?.children ?? []) {
       const matches = legacyChildrenByTarget.get(child.text) ?? [];
@@ -230,7 +251,7 @@ export const mergePersonalSectionsWithAccessor = (
       legacyChildrenByTarget.set(child.text, matches);
     }
     return {
-      uid: legacy?.uid ?? "",
+      uid: snap.uid ?? "",
       text: snap.name,
       settings: {
         uid: legacy?.settings?.uid ?? "",

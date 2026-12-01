@@ -41,7 +41,6 @@ import { render as renderToast } from "roamjs-components/components/Toast";
 import refreshConfigTree from "~/utils/refreshConfigTree";
 import { refreshAndNotify } from "~/components/LeftSidebarView";
 import { SortableList, type SortableHandle } from "~/components/SortableList";
-import { moveRoamBlockToIndex } from "~/utils/moveRoamBlock";
 import { memo, Dispatch, SetStateAction } from "react";
 import getPageTitleByPageUid from "roamjs-components/queries/getPageTitleByPageUid";
 import posthog from "posthog-js";
@@ -53,6 +52,7 @@ import { isSmartBlockUid } from "~/utils/isSmartBlockUid";
 import {
   addPersonalFavorite,
   removePersonalFavorite,
+  reorderPersonalSidebar,
   savePersonalSidebar,
   sectionsToBlockProps,
   type ShowFavoriteEdit,
@@ -299,22 +299,18 @@ const SectionItem = memo(
         const children = section.children;
         if (!children || !section.childrenUid) return;
         const moved = children[oldIndex];
-        if (!moved) return;
+        const over = children[newIndex];
+        if (!moved?.uid || !over?.uid) return;
 
         const newChildren = arrayMove(children, oldIndex, newIndex);
         const updatedSections = sectionsRef.current.map((s) =>
           s.uid === section.uid ? { ...s, children: newChildren } : s,
         );
         setSections(updatedSections);
-        syncAllSectionsToBlockProps(updatedSections);
-
-        void moveRoamBlockToIndex({
-          blockUid: moved.uid,
-          parentUid: section.childrenUid,
-          sourceIndex: oldIndex,
-          destIndex: newIndex,
-        }).then(() => {
-          refreshAndNotify();
+        void reorderPersonalSidebar({
+          sectionUid: section.uid,
+          movedUid: moved.uid,
+          overUid: over.uid,
         });
       },
       [setSections, sectionsRef],
@@ -803,20 +799,12 @@ const LeftSidebarPersonalSectionsContent = ({
   const reorderSections = useCallback(
     (oldIndex: number, newIndex: number) => {
       const moved = sections[oldIndex];
-      if (!moved || !personalSectionUid) return;
+      const over = sections[newIndex];
+      if (!moved?.uid || !over?.uid || !personalSectionUid) return;
 
       const newSections = arrayMove(sections, oldIndex, newIndex);
       setSections(newSections);
-      syncAllSectionsToBlockProps(newSections);
-
-      void moveRoamBlockToIndex({
-        blockUid: moved.uid,
-        parentUid: personalSectionUid,
-        sourceIndex: oldIndex,
-        destIndex: newIndex,
-      }).then(() => {
-        refreshAndNotify();
-      });
+      void reorderPersonalSidebar({ movedUid: moved.uid, overUid: over.uid });
     },
     [sections, personalSectionUid],
   );

@@ -529,19 +529,30 @@ export const registerCommandPaletteCommands = (onloadArgs: OnloadArgs) => {
       leftSidebarNode?.children || [],
     ).sections;
 
-    for (const section of personalSections) {
-      if (!section.childrenUid) continue;
-
-      const sectionName = section.text.startsWith("((")
-        ? getTextByBlockUid(extractRef(section.text)) || section.text
-        : section.text;
+    const destinations = personalSections
+      .filter((section) => section.childrenUid)
+      .map((section) => ({
+        uid: section.uid,
+        name: section.text.startsWith("((")
+          ? getTextByBlockUid(extractRef(section.text)) || section.text
+          : section.text,
+      }));
+    const counts = new Map<string, number>();
+    for (const { name } of destinations) {
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    const occurrences = new Map<string, number>();
+    for (const { uid, name } of destinations) {
+      const occurrence = (occurrences.get(name) ?? 0) + 1;
+      occurrences.set(name, occurrence);
+      const suffix = (counts.get(name) ?? 0) > 1 ? ` (${occurrence})` : "";
 
       window.roamAlphaAPI.ui.blockContextMenu.addCommand({
-        label: `DG: Favorites - Add to "${sectionName}" section`,
+        label: `DG: Favorites - Add to "${name}" section${suffix}`,
         callback: (props: { "block-uid": string }) => {
           void addBlockToPersonalSection({
             blockUid: props["block-uid"],
-            sectionUid: section.uid,
+            sectionUid: uid,
             onloadArgs,
           });
         },

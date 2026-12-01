@@ -256,6 +256,7 @@ const getLegacyPersonalLeftSidebarSetting = (): unknown[] => {
   const settings = getLeftSidebarSettings(discourseConfigRef.tree);
 
   return settings.personal.sections.map((section) => ({
+    uid: section.uid,
     name: section.text,
     Children: (section.children || []).map((child) => ({
       uid: child.text,

@@ -200,6 +200,7 @@ export const GlobalSettingsSchema = z.object({
 });
 
 export const PersonalSectionSchema = z.object({
+  uid: z.string().optional(),
   name: z.string(),
   Children: z
     .array(
