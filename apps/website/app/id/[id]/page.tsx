@@ -2,18 +2,22 @@ import { createClient } from "@supabase/supabase-js";
 import { envContents } from "@repo/database/dbDotEnv";
 import type { Database } from "@repo/database/dbTypes";
 import { ridToSpaceUriAndLocalId } from "@repo/database/lib/rid";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cache } from "react";
+import { CopyPublicLink } from "./CopyPublicLink";
 import { NodeBody } from "./NodeBody";
-import "~/globals.css";
 
 export const dynamic = "force-dynamic";
 
-const PublicNodePage = async ({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}): Promise<React.ReactElement> => {
-  const { id } = await params;
+type PublicNodePageProps = { params: Promise<{ id: string }> };
+type PublicNode = {
+  spaceName: string;
+  title: string;
+  body: { content_type: string; text: string | null }[];
+};
+
+const loadPublicNode = cache(async (id: string): Promise<PublicNode> => {
   // Next can preserve encoded route delimiters such as %2F in dynamic params.
   let rid = id;
   if (/^(?:https|orn)%3a/i.test(id)) {
@@ -58,16 +62,39 @@ const PublicNodePage = async ({
     .order("content_type");
   if (error) throw error;
 
-  const title =
-    contents.find((row) => row.variant === "direct")?.text ?? node.name;
+  return {
+    spaceName: space.name,
+    title: contents.find((row) => row.variant === "direct")?.text ?? node.name,
+    body: contents.filter((row) => row.variant === "full"),
+  };
+});
+
+export const generateMetadata = async ({
+  params,
+}: PublicNodePageProps): Promise<Metadata> => {
+  const { title } = await loadPublicNode((await params).id);
+  return { title, openGraph: { title, type: "article" } };
+};
+
+const PublicNodePage = async ({
+  params,
+}: PublicNodePageProps): Promise<React.ReactElement> => {
+  const { spaceName, title, body } = await loadPublicNode((await params).id);
   return (
-    <main className="mx-auto max-w-3xl px-6 py-10">
-      <header className="mb-6 border-b border-slate-200 pb-5">
-        <p className="text-sm text-slate-600">{space.name}</p>
-        <h1 className="mt-2 text-3xl font-semibold">{title}</h1>
+    <>
+      <header className="mb-6 border-b border-stone-300 pb-5">
+        <h1 className="font-serif text-4xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-5xl">
+          {title}
+        </h1>
+        <div className="mt-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <p className="min-w-0 py-2 text-sm text-stone-600 [overflow-wrap:anywhere]">
+            From {spaceName}
+          </p>
+          <CopyPublicLink />
+        </div>
       </header>
-      <NodeBody contents={contents.filter((row) => row.variant === "full")} />
-    </main>
+      <NodeBody contents={body} />
+    </>
   );
 };
 

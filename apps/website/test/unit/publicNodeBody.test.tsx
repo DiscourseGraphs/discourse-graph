@@ -32,9 +32,41 @@ it("omits leading Obsidian properties and escapes raw HTML", () => {
   expect(html).not.toContain("property");
 });
 
-it("preserves plain text and leaves unknown content types unrendered", () => {
+it("preserves plain text and shows the empty state for unknown content", () => {
   expect(render("text/plain", "**literal**")).toContain("**literal**");
-  expect(render("application/json", "{}")).toBe("");
+  expect(render("application/json", "{}")).toContain(
+    "No note content to display.",
+  );
+  expect(render("text/plain", " \n ")).toContain("No note content to display.");
+  expect(
+    render("text/obsidian+markdown", "---\nstatus: draft\n---\n"),
+  ).toContain("No note content to display.");
+});
+
+it("omits the outline for short notes", () => {
+  const html = render("text/markdown", "# First\n\n## Second");
+  expect(html).not.toContain("On this note");
+  expect(html).not.toContain("note-section-");
+});
+
+it("links displayed headings to distinct targets without counting fenced code", () => {
+  const html = render(
+    "text/roam+markdown",
+    [
+      "## **Results**",
+      "Results\n-------",
+      "### [Notes](https://example.com) &amp; `<tag>`",
+      "```md\n<h2>not a heading</h2>\n```",
+    ].join("\n\n"),
+  );
+  expect(html).toContain("<details ");
+  expect(html).not.toContain("<details open");
+  expect(html).toContain('id="note-section-1" tabindex="-1"><strong>Results');
+  expect(html).toContain('id="note-section-2" tabindex="-1">Results');
+  expect(html).toMatch(
+    /href="#note-section-3"[^>]*>Notes &amp; &lt;tag&gt;<\/a>/,
+  );
+  expect(html).not.toContain("note-section-4");
 });
 
 it("preserves the body and thematic break after empty Obsidian properties", () => {
