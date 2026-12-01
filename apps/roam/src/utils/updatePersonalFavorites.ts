@@ -1,6 +1,7 @@
 import {
   bulkReadSettings,
   isPersonalSettingsStoreReady,
+  readStoredPersonalSidebar,
   setPersonalSettingAsync,
 } from "~/components/settings/utils/accessors";
 import { PERSONAL_KEYS } from "~/components/settings/utils/settingKeys";
@@ -119,14 +120,20 @@ const editPersonalSection = (
 
 export const addPersonalSection = (name: string): Promise<boolean> =>
   editPersonalSidebar(async (legacy) => {
-    if (
-      !legacy.uid ||
-      readSavedSections(legacy).some((entry) => entry.name === name)
-    )
-      return;
-    const existing = legacy.sections.find((section) => section.text === name);
+    const stored = withPersonalSectionUids(
+      legacy.sections,
+      readStoredPersonalSidebar(),
+    );
+    if (!legacy.uid || stored.some((section) => section.name === name)) return;
+    const claimed = new Set(stored.map((section) => section.uid));
+    const existing = legacy.sections.find(
+      (section) => section.text === name && !claimed.has(section.uid),
+    );
     if (existing)
-      return (saved) => [...saved, personalSectionToBlockProps(existing)];
+      return (saved) =>
+        saved.some((section) => section.uid === existing.uid)
+          ? saved
+          : [...saved, personalSectionToBlockProps(existing)];
 
     const children = isQueryBlockRef(name)
       ? [
@@ -301,8 +308,16 @@ export const addPersonalFavorite = ({
     if (!section.childrenUid) return;
     const savedSection = withPersonalSectionUids(
       legacy.sections,
-      readSavedSections(legacy),
+      readStoredPersonalSidebar(),
     ).find((entry) => entry.uid === sectionUid);
+    if (
+      !savedSection &&
+      !isPersonalSettingsStoreReady(bulkReadSettings().featureFlags)
+    ) {
+      // Record existing rows before the first legacy-mode add so a retry can
+      // distinguish the new row from favorites already visible in settings.
+      await saveSections(legacy.sections.map(personalSectionToBlockProps));
+    }
     const saved = withPersonalChildUids(
       section,
       savedSection ?? personalSectionToBlockProps(section),

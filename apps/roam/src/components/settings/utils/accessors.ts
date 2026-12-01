@@ -45,6 +45,7 @@ import {
   STATIC_TOP_LEVEL_ENTRIES,
   FeatureFlagsSchema,
   GlobalSettingsSchema,
+  LeftSidebarPersonalSettingsSchema,
   PersonalSettingsSchema,
   DiscourseNodeSchema,
   getPersonalSettingsKey,
@@ -857,7 +858,7 @@ export const isPersonalSettingsStoreReady = (flags: FeatureFlags): boolean =>
   flags[FEATURE_FLAG_KEYS.useNewSettingsStore] &&
   getSetting<boolean>(PERSONAL_MIGRATION_MARKER, false) === true;
 
-export const bulkReadSettings = (): SettingsSnapshot => {
+const readSettingsProps = () => {
   const pageResult = window.roamAlphaAPI.pull(
     "[{:block/children [:block/string :block/props]}]",
     [":node/title", DG_BLOCK_PROP_SETTINGS_PAGE_TITLE],
@@ -889,6 +890,20 @@ export const bulkReadSettings = (): SettingsSnapshot => {
     }
   }
 
+  return { featureFlagsProps, globalProps, personalProps };
+};
+
+export const readStoredPersonalSidebar = () => {
+  const { personalProps } = readSettingsProps();
+  return LeftSidebarPersonalSettingsSchema.parse(
+    isRecord(personalProps)
+      ? personalProps[PERSONAL_KEYS.leftSidebar]
+      : undefined,
+  );
+};
+
+export const bulkReadSettings = (): SettingsSnapshot => {
+  const { featureFlagsProps, globalProps, personalProps } = readSettingsProps();
   const featureFlags = FeatureFlagsSchema.parse(featureFlagsProps || {});
 
   if (!featureFlags[FEATURE_FLAG_KEYS.useNewSettingsStore]) {

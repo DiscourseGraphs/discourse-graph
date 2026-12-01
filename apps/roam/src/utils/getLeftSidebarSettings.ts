@@ -257,16 +257,31 @@ export const withPersonalChildUids = (
   saved: PersonalSection,
 ): PersonalSection => {
   const claimed = new Set(saved.Children.map((child) => child.rowUid));
-  const rowsByTarget = new Map<string, string[]>();
+  const rowsByTarget = new Map<string, PersonalSectionChild[]>();
   for (const row of section?.children ?? []) {
     if (claimed.has(row.uid)) continue;
     const matches = rowsByTarget.get(row.text) ?? [];
-    matches.push(row.uid);
+    matches.push(row);
     rowsByTarget.set(row.text, matches);
   }
-  const children = saved.Children.map((child) => {
+  // Reserve exact alias matches before pairing older entries by occurrence.
+  const exactMatches = saved.Children.map((child) => {
+    if (child.rowUid) return;
+    const rows = rowsByTarget.get(child.uid);
+    const index =
+      rows?.findIndex((row) => {
+        const alias = row.children.find((node) => node.text === "Alias");
+        return (
+          (alias ? (alias.children[0]?.text ?? "") : row.alias.value) ===
+          child.Alias
+        );
+      }) ?? -1;
+    return index === -1 ? undefined : rows?.splice(index, 1)[0];
+  });
+  const children = saved.Children.map((child, i) => {
     if (child.rowUid) return child;
-    const rowUid = rowsByTarget.get(child.uid)?.shift();
+    const rowUid = (exactMatches[i] ?? rowsByTarget.get(child.uid)?.shift())
+      ?.uid;
     return rowUid ? { ...child, rowUid } : child;
   });
   return children.some((child, i) => child !== saved.Children[i])
