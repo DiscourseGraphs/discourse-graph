@@ -438,14 +438,21 @@ export const RelationEditPanel = ({
       layout: {
         name: "preset",
         padding: 40,
+        fit: false,
       },
-      zoomingEnabled: false,
+      // Zoom and pan stay programmatic so the overflow fit below works; users still can't zoom or pan.
+      zoomingEnabled: true,
       userZoomingEnabled: false,
-      panningEnabled: false,
+      panningEnabled: true,
       userPanningEnabled: false,
+      maxZoom: 1,
       boxSelectionEnabled: false,
     });
     cyRef.current = cy;
+    // Nodes saved on a wider canvas would sit out of reach; zoom out only when they overflow.
+    const bounds = cy.elements().boundingBox({});
+    if (bounds.x2 > cy.width() || bounds.y2 > cy.height())
+      cy.fit(undefined, 40);
     cy.on("click", (e) => {
       if (blockClickRef.current) {
         return;
