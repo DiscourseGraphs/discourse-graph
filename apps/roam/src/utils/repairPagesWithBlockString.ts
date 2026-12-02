@@ -197,6 +197,11 @@ const repairPage = async ({
       page: { title: holdingPageTitle, uid: holdingPageUid },
     });
     await moveBlocks({ blockUids, parentUid: holdingPageUid });
+    const addedBlockUids = getShallowTreeByParentUid(uid).map(
+      (block) => block.uid,
+    );
+    blockUids.push(...addedBlockUids);
+    await moveBlocks({ blockUids: addedBlockUids, parentUid: holdingPageUid });
     await write("deletePage", { page: { uid } });
     // deletePage can resolve without deleting the page.
     if (getPageTitleByPageUid(uid)) throw new Error("Roam kept the page");

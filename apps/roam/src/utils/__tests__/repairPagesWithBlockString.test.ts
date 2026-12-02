@@ -204,6 +204,35 @@ describe("repairPagesWithBlockString", () => {
     });
   });
 
+  it("keeps a block that someone adds to the page while its blocks are moved", async () => {
+    const before = snapshot();
+    const { moveBlock } = writes;
+    writes.moveBlock = (params): void => {
+      moveBlock(params);
+      if (
+        params.block.uid === "second" &&
+        params.location["parent-uid"] === HOLDING_PAGE_UID
+      ) {
+        graph.set("added", { string: "Added", children: [] });
+        getEntity("claim").children.push("added");
+      }
+    };
+
+    await expect(repairAffectedPages()).resolves.toEqual({
+      repaired: 1,
+      failures: [],
+    });
+    expect(snapshot()).toEqual({
+      ...before,
+      claim: {
+        ...before.claim,
+        string: undefined,
+        children: ["first", "second", "added"],
+      },
+      added: { string: "Added", children: [] },
+    });
+  });
+
   it("puts the blocks and links back when Roam keeps the page", async () => {
     const before = snapshot();
     const { deletePage } = writes;
