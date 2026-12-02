@@ -50,7 +50,7 @@ const getSlashCommands = (onloadArgs: OnloadArgs): SlashCommand[] => [
         extensionAPI: onloadArgs.extensionAPI,
         insertTarget: {
           blockUid,
-          windowId: context["window-id"],
+          windowId: context["window-id"] || "main-window",
           selectionStart: triggerStart,
           selectionEnd: triggerStart,
         },

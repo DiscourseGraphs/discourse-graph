@@ -97,5 +97,25 @@ describe("registerSlashCommands", () => {
       expect(result).toBeUndefined();
       expect(createDiscourseNodeFromCommand).not.toHaveBeenCalled();
     });
+
+    it("falls back to the main window when Roam omits the window id", () => {
+      registerSlashCommands({ extensionAPI } as OnloadArgs);
+
+      getCallback(CREATE_LABEL)({
+        "block-uid": "block-1",
+        "window-id": "",
+        indexes: [1, 1],
+      });
+
+      expect(createDiscourseNodeFromCommand).toHaveBeenCalledWith({
+        extensionAPI,
+        insertTarget: {
+          blockUid: "block-1",
+          windowId: "main-window",
+          selectionStart: 0,
+          selectionEnd: 0,
+        },
+      });
+    });
   });
 });
