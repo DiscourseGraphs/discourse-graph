@@ -480,7 +480,7 @@ export const registerCommandPaletteCommands = (onloadArgs: OnloadArgs) => {
       return;
     }
     void renderSimpleAlert({
-      content: `${formatPageCount(pageCount)} can't be renamed in Roam.\n\nThe repair deletes each page and creates it again with the same title, blocks, properties and links. To keep the links, it edits every block and page title that links to the page. Each repaired page gets a new created date and you as its author. It also loses its view type and its left sidebar shortcut.`,
+      content: `${formatPageCount(pageCount)} can't be renamed in Roam.\n\nThe repair deletes each page and creates it again with the same title, blocks, properties and links. To keep the links, it edits every block and page title that links to the page. Each repaired page gets a new created date and you as its author. It also loses its view type and its left sidebar shortcut.\n\nKeep Roam open and don't edit the graph until the repair finishes, and ask others in it to wait. The repair can overwrite or delete an edit made while it runs.`,
       confirmText: "Repair",
       onConfirm: () => void repairPages().catch(reportPageRepairError),
       onCancel: true,
