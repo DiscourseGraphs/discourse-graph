@@ -5,7 +5,7 @@ author: ""
 published: true
 ---
 
-This is what ships with the extension.
+New vaults start with these four node types and four relationships.
 
 ### Nodes
 
@@ -16,9 +16,10 @@ This is what ships with the extension.
 
 ### Relations
 
-- EVD Informs QUE
-- EVD Supports CLM
-- EVD Opposes CLM
+- Evidence → informs → Question
+- Evidence → supports → Claim
+- Evidence → opposes → Claim
+- Evidence → derived from → Source
 
 Motivation for this base grammar is described in this [article](https://oasislab.pubpub.org/pub/54t0y9mk/release/3).
 

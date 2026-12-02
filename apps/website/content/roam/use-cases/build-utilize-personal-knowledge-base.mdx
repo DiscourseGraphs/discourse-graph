@@ -364,11 +364,12 @@ The discourse graph plugin includes its own search tool, which can be triggered 
 #### Advanced node search
 
 <Callout type="warning" emoji="⚠️">
-  Advanced node search is a beta feature. Certain semantic search options can
-  send your data to a third party.
+  Advanced node search is a beta feature. With Roam’s semantic search turned
+  off, it searches a local keyword index. If semantic search is on, it uses
+  Roam’s semantic search. Some Roam search options send data to a third party.
 </Callout>
 
-The discourse graph plugin includes its own semantic search tool, **Advanced node search**, which can be enabled via a toggle on the administrator panel. Open discourse graph settings, press `Ctrl+Shift+A`, and select "Advanced node search."
+Run **DG: Open - Discourse settings** from the command palette, press `Ctrl+Shift+A` to open the admin panel, and turn on **Advanced node search**. Reload the graph.
 
 <Image
   src="/docs/roam/admin-panel.png"
@@ -380,7 +381,7 @@ The discourse graph plugin includes its own semantic search tool, **Advanced nod
 
 _The admin panel, reached from the discourse graph plugin Settings menu_
 
-You can set a hotkey to summon the advanced node search menu in the Command Palette. When triggered, it opens the node search modal, which includes previews of results.
+Run **DG: Open - Node search** from the command palette to search your nodes and preview the results. You can assign a hotkey to this command.
 
 <Image
   src="/docs/roam/advanced-node-search03.png"

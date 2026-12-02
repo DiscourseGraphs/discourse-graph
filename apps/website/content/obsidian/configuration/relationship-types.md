@@ -48,12 +48,9 @@ The relation saves automatically once all three are set.
 
 ## Example relationships
 
-Here are some common relationship types:
+**Evidence → supports → Claim** is available in a new vault. See the [base grammar](/docs/obsidian/fundamentals/base-grammar) for the other defaults.
 
-- Claim → supports → Question
-- Evidence → supports → Claim
-- Evidence → contradicts → Claim
-- Source → informs → Question
+To use **Source → informs → Question**, add a discourse relation with Source and Question as its endpoints and select the existing **informs** type. To use **Evidence → contradicts → Claim**, create the **contradicts** relation type first, then add the discourse relation.
 
 ## Related
 
