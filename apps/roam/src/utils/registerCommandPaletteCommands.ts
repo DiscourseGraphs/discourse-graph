@@ -30,6 +30,7 @@ import {
   getFeatureFlag,
   getPersonalSetting,
   setPersonalSetting,
+  setPersonalSettingAsync,
   setGlobalSetting,
   isSyncEnabled,
   isNodeSharingEnabled,
@@ -486,9 +487,6 @@ export const registerCommandPaletteCommands = (onloadArgs: OnloadArgs) => {
   void addCommand("DG: Export - Current page", exportCurrentPage);
   void addCommand("DG: Export - Discourse graph", exportDiscourseGraph);
   void addCommand("DG: Open - Discourse settings", renderSettingsPopup);
-  if (isSyncEnabled()) {
-    void addCommand("DG: Import shared nodes", discoverSharedNodes);
-  }
   if (isSyncEnabled() || isNodeSharingEnabled()) {
     void addCommand(
       "DG: Refresh all imported nodes",
@@ -496,6 +494,7 @@ export const registerCommandPaletteCommands = (onloadArgs: OnloadArgs) => {
     );
   }
   if (isNodeSharingEnabled()) {
+    void addCommand("DG: Import shared nodes", discoverSharedNodes);
     void addCommand("DG: Share current node", shareCurrentNode);
   }
   if (getFeatureFlag("Advanced node search enabled")) {
@@ -610,7 +609,10 @@ const addBlockToPersonalSection = async ({
         : s,
     );
 
-    setPersonalSetting(["Left sidebar"], sectionsToBlockProps(updatedSections));
+    await setPersonalSettingAsync(
+      ["Left sidebar"],
+      sectionsToBlockProps(updatedSections),
+    );
     refreshAndNotify();
     renderSettings({
       onloadArgs,
