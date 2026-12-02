@@ -17,6 +17,15 @@ For more information about Discourse Graphs, check out our website at [https://d
 4. [Create relationships between nodes](/docs/obsidian/core-features/creating-discourse-relationships)
 5. [Explore your discourse graph](/docs/obsidian/core-features/canvas)
 
+## Try the example vault
+
+The example vault contains the projects, templates, and queries used in the Obsidian tutorials. You can explore them in a separate vault on desktop.
+
+1. Open the [Discourse Graph example vault on GitHub](https://github.com/DiscourseGraphs/obsidian-lab-example), choose **Code → Download ZIP**, and extract the archive.
+2. In Obsidian, open **Manage vaults** from the vault switcher. Choose **Open folder as vault** and select the extracted folder that contains `Start Here.md`.
+3. In that vault, check that **Datacore** and **Discourse Graph** are installed and enabled. Follow the [installation instructions](/docs/obsidian/welcome/installation) if either is missing.
+4. Open the **Start Here** note and follow its welcome link to the **Discourse Graph Sandbox**.
+
 ## What's next?
 
 - Learn about [what makes a discourse graph](/docs/obsidian/fundamentals/what-is-a-discourse-graph)
