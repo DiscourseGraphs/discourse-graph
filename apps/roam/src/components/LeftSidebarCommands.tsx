@@ -18,7 +18,9 @@ export const commands: Record<
 > = {
   /* eslint-disable @typescript-eslint/require-await */
   "{create node}": async (onloadArgs: OnloadArgs) => {
-    createDiscourseNodeFromCommand(onloadArgs.extensionAPI);
+    createDiscourseNodeFromCommand({
+      extensionAPI: onloadArgs.extensionAPI,
+    });
     // typescript-eslint/naming-convention
   },
   /* eslint-enable @typescript-eslint/require-await */
