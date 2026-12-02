@@ -88,6 +88,7 @@ import posthog from "posthog-js";
 import {
   EVERYONE_UID,
   getMyGroups,
+  getPublicEndpointIds,
   type MyGroup,
 } from "@repo/database/lib/groups";
 import { spaceUriAndLocalIdToRid } from "@repo/database/lib/rid";
@@ -282,7 +283,9 @@ const ExportDialog: ExportDialogComponent = ({
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
   const [groupsError, setGroupsError] = useState("");
   const [publishError, setPublishError] = useState("");
-  const [publishToWeb, setPublishToWeb] = useState(false);
+  const [allNodesPublishedToWeb, setAllNodesPublishedToWeb] = useState(false);
+  const [publishToWebOverride, setPublishToWebOverride] = useState<boolean>();
+  const publishToWeb = publishToWebOverride ?? allNodesPublishedToWeb;
   const [confirmWebOpen, setConfirmWebOpen] = useState(false);
 
   const publishableNodes = useMemo(
@@ -858,7 +861,8 @@ const ExportDialog: ExportDialogComponent = ({
     setGroupsLoaded(false);
     setSelectedGroupIds([]);
     setGroupsError("");
-    setPublishToWeb(false);
+    setAllNodesPublishedToWeb(false);
+    setPublishToWebOverride(undefined);
     setConfirmWebOpen(false);
   }, [isOpen]);
   useEffect(() => {
@@ -874,23 +878,36 @@ const ExportDialog: ExportDialogComponent = ({
         const groups = await getMyGroups(client);
         const context = await getSupabaseContext();
         let preselectedGroupIds: string[] = [];
-        if (context && groups.length && publishableNodes.length) {
-          const publishedIdsByGroup = await getAllPublishedIdsByGroup({
-            client,
-            spaceId: context.spaceId,
-            groupIds: groups.map((g) => g.id),
-            sourceLocalIds: publishableNodes.map(({ uid }) => uid),
-          });
-          const isPublishedEverywhere = (id: string): boolean =>
-            publishableNodes.every(({ uid }) =>
-              publishedIdsByGroup[id].has(uid),
-            );
-          preselectedGroupIds = groups
-            .map((g) => g.id)
-            .filter(isPublishedEverywhere);
+        let preselectWeb = false;
+        if (context && publishableNodes.length) {
+          const spaceId = context.spaceId;
+          const groupIds = groups.map(({ id }) => id);
+          const sourceLocalIds = publishableNodes.map(({ uid }) => uid);
+          const [publishedIdsByGroup, publicNodeIds] = await Promise.all([
+            getAllPublishedIdsByGroup({
+              client,
+              spaceId,
+              groupIds,
+              sourceLocalIds,
+            }),
+            webEnabled
+              ? getPublicEndpointIds({
+                  spaceId,
+                  endpoints: sourceLocalIds.map((id) => ({ id })),
+                }).catch((error: unknown) => {
+                  console.error("Could not load web publishing status:", error);
+                  return new Set<string>();
+                })
+              : new Set<string>(),
+          ]);
+          preselectedGroupIds = groupIds.filter((id) =>
+            sourceLocalIds.every((uid) => publishedIdsByGroup[id].has(uid)),
+          );
+          preselectWeb = sourceLocalIds.every((uid) => publicNodeIds.has(uid));
         }
         if (!active) return;
         setSelectedGroupIds(preselectedGroupIds);
+        setAllNodesPublishedToWeb(preselectWeb);
         setMyGroups(groups);
       } catch (e) {
         if (active)
@@ -905,7 +922,7 @@ const ExportDialog: ExportDialogComponent = ({
     return () => {
       active = false;
     };
-  }, [sharingEnabled, isOpen, selectedTabId, publishableNodes]);
+  }, [sharingEnabled, isOpen, selectedTabId, publishableNodes, webEnabled]);
 
   const requestPublish = (): void => {
     if (webEnabled && publishToWeb) setConfirmWebOpen(true);
@@ -1343,7 +1360,9 @@ const ExportDialog: ExportDialogComponent = ({
                   checked={publishToWeb}
                   label="Publish to the web"
                   onChange={(e) =>
-                    setPublishToWeb((e.target as HTMLInputElement).checked)
+                    setPublishToWebOverride(
+                      (e.target as HTMLInputElement).checked,
+                    )
                   }
                 />
                 <div className="mb-2.5 text-xs opacity-75">
