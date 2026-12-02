@@ -11,9 +11,9 @@ Steps to create a discourse graph node:
 
 1. Select the text you want to turn into a formal discourse graph node
 2. Press the trigger hotkey (default is `\`) to open up the Node Menu
-3. Press the appropriate shortcut key (e.g., E for Evidence)
+3. Choose a node type, such as Evidence, using the menu or its displayed shortcut. If the creation dialog opens, review the title and choose **Confirm**.
 
-The system will create a new page with the text as title, appropriate metadata, and template you have defined.
+The extension applies the node type’s title format and template, then replaces the selected text with a reference to the node.
 
 ## Demo
 

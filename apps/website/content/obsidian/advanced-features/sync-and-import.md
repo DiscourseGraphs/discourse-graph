@@ -9,7 +9,7 @@ The Sync and Import feature allows you to synchronize your discourse nodes with 
 
 To share your node types, relation types, and templates instead of your nodes, see [Import and export schema](/docs/obsidian/advanced-features/schema-import-export).
 
-> **Note:** This feature is currently in **beta**. The sync functionality requires an active connection to the Discourse Graph database.
+> **Note:** This feature is in **beta** on desktop. The sync functionality requires an active connection to the Discourse Graph database.
 
 > **Warning:** When using sync and import:
 >
@@ -38,13 +38,13 @@ The sync feature is located in a hidden **admin panel** tab that is not visible 
 
 ### Step 3: Enable sync mode
 
+Enabling sync uploads your discourse nodes, including their titles and full note contents, to the Discourse Graph database. It also uploads relationships, node and relation types, and the contents of template files configured for those node types. Node titles go to OpenAI to generate embeddings for search. Publish individual nodes when you want a group to be able to read them.
+
 1. In the **admin panel** tab, find the **(BETA) Sync mode enable** toggle
 2. Click the toggle to enable sync mode
-3. Click **Save changes**
-4. A confirmation notice will appear: "Admin panel settings saved"
-5. The sync mode will initialize automatically, and you will see a notice: "Sync mode initialized successfully"
+3. Wait for the **Sync mode initialized successfully** notice. The toggle saves automatically.
 
-Once enabled, your discourse nodes will begin syncing automatically to the Discourse Graph database. The plugin monitors file changes in your vault (with a short delay) and syncs them in the background.
+While sync is on, the plugin monitors file changes and syncs updates in the background.
 
 ## Publishing a discourse node
 
@@ -55,8 +55,8 @@ Publishing makes a synced discourse node available to other members of your grou
 Before publishing, make sure:
 
 - **Sync mode is enabled** (see above)
-- **You are a member of a group.** Group membership is managed by your team administrator. The Discourse Graph team will ensure you are added to the appropriate group before you can publish.
-- The discourse node you want to publish has a `nodeTypeId` in its frontmatter
+- **You are a member of the group you want to publish to.** With sync enabled, open **Manage groups** in the admin panel to see your groups.
+- The node was created in your vault and has a `nodeTypeId` in its frontmatter. Imported nodes are view only.
 - The discourse node has been **synced at least once** (it must have a `nodeInstanceId` in its frontmatter — this is assigned automatically after the first sync)
 
 ### Steps to publish
@@ -68,13 +68,9 @@ Before publishing, make sure:
 3. **Search for the publish command** by typing "Publish" and select **"Discourse Graph: Publish current node to lab space"**
    ![Publish command in palette](/docs/obsidian/publish-command.png)
 
-4. The plugin will:
-   - Publish the node to your group
-   - **Automatically publish any relations** connected to this node where the other endpoint has already been published to the same group
-   - Sync any embedded assets (images, attachments) to the shared storage
-   - Update the node's frontmatter with a `publishedToGroups` field
+4. Choose the group you want to share with, or choose **Publish to all groups**. A checkmark identifies groups that already have the node. Publishing syncs embedded assets to shared storage and records the selected groups in the node’s `publishedToGroups` frontmatter.
 
-5. A confirmation notice will appear: **"Published"**
+5. A notice confirms publication.
    ![Node published successfully](/docs/obsidian/publish-success.png)
 
 **Note on publishing relations:** Relations between nodes are published **automatically** — you do not need to publish them separately. When you publish a node, the plugin checks all its relations and publishes any where:
@@ -98,13 +94,13 @@ Importing allows you to bring published discourse nodes from other group members
 
 ![Selecting nodes to import](/docs/obsidian/import-modal.png)
 
-4. Before importing, the modal shows an **import preview** summarizing everything that will be created:
+4. Select the nodes you want and click **Next**. The **Import preview** lists the following changes.
    - Number of nodes and relations to be imported
    - Any new node types that will be added to your vault
    - Any new relation types that will be added
    - Any new discourse relation triplets (source → relation → destination) that will be established
 
-5. The plugin will import each selected node **and their associated relations**, then display a progress bar. Once complete, you will see a confirmation notice.
+5. Click **Confirm Import**. A progress bar tracks the import, and a notice reports the result.
 
 Imported nodes are saved in an `import/{spaceName}/` folder in your vault, preserving the original space organization.
 
@@ -124,7 +120,7 @@ After importing, you can fetch the latest content from the original sources to k
 
 ![Refreshing imported nodes](/docs/obsidian/refresh-imported.png)
 
-Alternatively, you can click the "Refresh" button in the Discourse Context panel.
+To refresh a single imported node, open it and click **Refresh** in the discourse context panel. Refreshing replaces direct edits to the imported note.
 
 ![Refresh button](/docs/obsidian/refresh-button.png)
 

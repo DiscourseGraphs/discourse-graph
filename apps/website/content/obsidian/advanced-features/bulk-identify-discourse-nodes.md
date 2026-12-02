@@ -41,12 +41,10 @@ The modal opens on **Configure Identification Patterns**, listing every node typ
 
 - Patterns match a note's **title only**. Note content is never scanned.
 - The pattern must match the **whole title**, from start to end. `CLM - {content}` matches `CLM - Coral bleaching is accelerating`, but not `Draft: CLM - Coral bleaching is accelerating`.
-- `{content}` stands in for any text.
-- Text outside `{content}` is matched as written, so spacing and punctuation must line up exactly — with the exception of the characters described in the warning below.
+- Use `{content}` for the variable part of the title. In an alternative pattern, any word made of letters A–Z or a–z inside braces, such as `{Draft}`, also matches any text.
+- Text outside placeholders matches literally. For example, `CLM ({content})` matches `CLM (Coral bleaching is accelerating)`, including the parentheses.
 - Notes that already carry one of your **currently configured** node types are skipped, so re-running the scan will not produce duplicates.
 - If a title matches more than one enabled pattern, the first match wins, following the order your node types appear in settings.
-
-> **Warning:** Patterns are not fully escaped before being turned into a matcher. The characters `(`, `)`, `*`, `|`, `^`, and `$` are interpreted as regular-expression syntax rather than as literal text. A pattern containing them can silently fail to match the notes you intended, or match far more notes than you intended — for example, `CLM|{content}` matches every note in the vault. Prefer simple prefixes and separators like `CLM - {content}`, and always review the candidate list before confirming.
 
 ### Step 3: Review candidates
 
@@ -77,7 +75,7 @@ Notes keep their existing titles and stay in their current folders. They are **n
 
 ## Troubleshooting
 
-- **No candidates found** — Check that the pattern matches the full title, including spacing around separators. A pattern of `CLM -{content}` will not match a note titled `CLM - Coral bleaching is accelerating`.
+- **No candidates found** — Check that the pattern matches the full title, including spacing around separators. For example, `CLM - {content}` requires a space after the dash and will miss `CLM -Coral bleaching is accelerating`.
 - **Notes you expected are missing from the list** — They may already be identified as discourse nodes. Notes carrying one of your currently configured node types are excluded from the scan. Notes with a `nodeTypeId` that no longer matches a configured node type are still included, and identifying them replaces that value.
 - **A note was matched as the wrong type** — Two enabled patterns overlapped. Disable the competing node type and scan again, or make the patterns more specific.
 - **"Problem processing [note]'s frontmatter. Preserved original content."** — The plugin could not update the note's existing frontmatter, so it added a new frontmatter block instead and kept the note's content intact. Open the note to check the result.

@@ -7,7 +7,7 @@ published: true
 
 You can export your discourse graph as a whole, or from queries of your graph, to archive your most important notes, or share them with others.
 
-The extension exports to a number of formats, select an export option to see the options available.
+From Roam’s command palette, run **DG: Export - Current page** or **DG: Export - Discourse graph**, then choose a format.
 
 ![](/docs/roam/command-palette-export.png)
 
@@ -17,21 +17,17 @@ Demo:
 
 ## Export Options
 
-We have a range of options for customizing the markdown export. These can be found under `Export options` on the `Export` tab of the export dialog, alongside the export you are about to run.
+To customize Markdown exports, open **Global Settings → Export** in the Discourse Graph settings. If your settings have a **Preferences** section, open **Export options** on the export dialog’s **Export** tab instead.
 
 Here is a brief explanation of each option:
 
 `Max filename length`
 
-- sets the maximum length of the filenames; this is important if you have page names that are quite long and may run afoul of, say, Windows' filename length limit of 250-260 characters.
+- limits the length of exported filenames when your node titles are long.
 
 `Remove special characters`
 
 - removes all "special characters" that may lead to trouble for filenames in different operating systems, such as `?` (not allowed on Windows) or `/` (denotes file/folder boundaries).
-
-`Simplified filename`
-
-- strips away all "template" characters (i.e., everything except the `{content}` in the node format: for example, if you define a Claim node as `[[CLM]] - {content}`, and have a Claim node `[[[[CLM]] - people are lazy]]`, the exported filename will be `people are lazy`
 
 `Frontmatter`
 
@@ -39,6 +35,7 @@ Here is a brief explanation of each option:
 
 - By default, the properties are:
   - `title: {text}`
+  - `url` (the Roam page URL)
   - `author: {author}`
   - `date: {date}`
 
@@ -51,7 +48,7 @@ Here is a brief explanation of each option:
 
 `Link type`
 
-- controls whether inline page references are wikilinks (`[[like this]]`) or alias (`[like this](pageName.md)`)
+- lets you choose **wikilinks**, **alias** (a Markdown link to the exported page), or **roam url** (a link back to Roam) for page references.
 
 ## Example
 

@@ -5,7 +5,7 @@ author: ""
 published: true
 ---
 
-As your discourse graph grows, you'll want to view and filter nodes by type - for example, seeing all your Claims or all your Questions in one place. Discourse Graphs integrates with Obsidian's [Bases](https://obsidian.md/blog/bases/) feature to create filtered table views for any node type.
+As your discourse graph grows, you'll want to view and filter nodes by type - for example, seeing all your Claims or all your Questions in one place. Discourse Graphs integrates with Obsidian's [Bases](https://obsidian.md/help/bases) feature to create filtered table views for any node type.
 
 ## What is a Base view?
 

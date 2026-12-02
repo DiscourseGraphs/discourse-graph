@@ -10,7 +10,7 @@ published: true
 - [Discourse attributes](/docs/roam/guides/exploring-discourse-graph/discourse-attributes)
 - [Node index](/docs/roam/guides/exploring-discourse-graph/node-index)
 
-The extension has node settings tabs for each node you define, which provides a query over all of your nodes of that type. For example, you can go to the Claim tab to see all the Claim nodes in your graph.
+Run **DG: Open - Discourse settings**, select a node type, and open **Index** to see the query for nodes of that type. In the settings layout with a **Grammar** section, select the type under **Grammar → Nodes**. For example, the default Claim index lists all Claim nodes in the graph.
 
 ![](/docs/roam/settings-node-index.png)
 

@@ -11,9 +11,9 @@ Node types are the building blocks of your discourse graph. Each node type repre
 
 ### Adding a node type
 
-1. Under "Node Types," click "Add Node Type"
+1. In **Settings → Discourse Graph → Node types**, click **Add node type**.
 2. Enter a name for your node type (e.g., "Claim", "Evidence", "Question")
-3. Add the format for your node type. eg a claim node will have page title "CLM - {content}"
+3. Enter a unique format containing `{content}`. For example, `CLM - {content}` creates a note named `CLM - Coral bleaching is accelerating` when you enter “Coral bleaching is accelerating” as the content.
 4. **Template (Optional)**: Select a template from the dropdown to automatically apply template content when creating nodes of this type
    - Templates are sourced from Obsidian's core Templates plugin
    - Ensure you have the Templates plugin enabled and configured with a template folder
@@ -21,7 +21,7 @@ Node types are the building blocks of your discourse graph. Each node type repre
 
      ![add node types with template](https://firebasestorage.googleapis.com/v0/b/firescript-577a2.appspot.com/o/imgs%2Fapp%2Fdiscourse-graphs%2FHMg_Tq6qiR.png?alt=media&token=69828bfc-c939-41b0-abd4-2cc8931c5a38)
 
-   - Click "Save Changes"
+Once the name and format are valid, leaving the text field saves the node type. Selecting a template saves that choice immediately.
 
 ## Working with templates
 

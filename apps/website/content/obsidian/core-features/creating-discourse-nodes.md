@@ -90,7 +90,7 @@ If you use [node tags](/docs/obsidian/core-features/node-tags), you can hover a 
 
 On a Discourse Graph canvas, creating a node opens the same modal, and then adds the node as a new canvas shape.
 
-More detailed instruction [here](/docs/obsidian/core-features/canvas#create-a-new-node)
+See [Add a discourse node to canvas](/docs/obsidian/core-features/canvas#add-a-discourse-node-to-canvas).
 
 ## Relate a new node to the note you created it from
 
@@ -108,7 +108,7 @@ For example, with the [base grammar](/docs/obsidian/fundamentals/base-grammar), 
 
 When creating a node, if you've configured a [template for that node type](/docs/obsidian/configuration/node-types-templates#working-with-templates), the template content will be automatically applied to the new node.
 
-The new node will be saved in the designated folder that you created in the [General settings](/docs/obsidian/configuration/general-settings).
+The new note goes into the folder set for its node type, or the [default discourse nodes folder](/docs/obsidian/configuration/general-settings#discourse-nodes-folder-path) if the type has no folder set.
 
 ## Related
 

@@ -16,13 +16,13 @@ Relationship types define how different nodes in your discourse graph can connec
 ## Adding relationship types
 
 1. Open Obsidian Settings
-2. Navigate to the "Discourse Graphs" settings tab
-3. Under "Relation Types," click "Add Relationship Type"
+2. Open **Discourse Graph → Relation types**.
+3. Click **Add relation type**.
 4. Configure the relationship:
    - Enter the primary label (e.g., "supports", "contradicts")
    - Enter the complement label (e.g., "is supported by", "is contradicted by")
      ![add relation type](https://firebasestorage.googleapis.com/v0/b/firescript-577a2.appspot.com/o/imgs%2Fapp%2Fdiscourse-graphs%2Fjk367dcO_K.png?alt=media&token=22d74e9f-882c-434b-8b50-afd7a754fb2b)
-5. Click "Save Changes"
+5. Click outside the field. The plugin saves the relation type once both labels are valid.
 
 ## Configuring valid relationships
 
@@ -34,7 +34,7 @@ While connecting two nodes on the canvas, you can add an existing relationship t
 
 ### From settings
 
-1. Open Obsidian **Settings**, then the **Discourse Graphs** tab
+1. Open Obsidian **Settings**, then the **Discourse Graph** tab
 2. Open the **Discourse relations** tab
    ![Discourse relations settings](/docs/obsidian/discourse-relations-settings.png)
 3. Click **Add relation**
