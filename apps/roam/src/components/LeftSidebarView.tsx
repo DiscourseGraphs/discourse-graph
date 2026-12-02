@@ -221,22 +221,21 @@ const ChildRow = ({
   onloadArgs: OnloadArgs;
 }) => {
   const ref = parseReference(child.text);
+  const alias = child.alias?.value;
+  const onClick = (e: React.MouseEvent): void => {
+    void openTarget(e, child.text, onloadArgs);
+  };
 
-  if (ref.type === "block" && isSmartBlockUid(ref.uid)) {
-    const alias = child.alias?.value;
-    const onNavigate = (e: React.MouseEvent) =>
-      void openTarget(e, child.text, onloadArgs);
+  if (!alias && ref.type === "block" && isSmartBlockUid(ref.uid)) {
     return (
       <div className="pl-8 pr-2.5">
         <div className="section-child-item cursor-pointer rounded-sm leading-normal text-gray-600">
-          {alias && <div onClick={onNavigate}>{alias}</div>}
-          <RoamRenderedBlock uid={ref.uid} onNavigate={onNavigate} />
+          <RoamRenderedBlock uid={ref.uid} onNavigate={onClick} />
         </div>
       </div>
     );
   }
 
-  const alias = child.alias?.value;
   const display =
     ref.type === "command"
       ? ref.display
@@ -244,9 +243,6 @@ const ChildRow = ({
         ? getPageTitleByPageUid(ref.display)
         : getTextByBlockUid(ref.uid);
   const label = alias || truncate(display, truncateAt);
-  const onClick = (e: React.MouseEvent) => {
-    return void openTarget(e, child.text, onloadArgs);
-  };
   return (
     <div className="pl-8 pr-2.5">
       {ref.type === "command" ? (
