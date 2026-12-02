@@ -55,7 +55,8 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/id/:id",
-        headers: [{ key: "Content-Security-Policy", value: "img-src 'none'" }],
+        // Only server-inlined image bytes can load on the public reader.
+        headers: [{ key: "Content-Security-Policy", value: "img-src data:" }],
       },
       {
         source: "/auth/token",
