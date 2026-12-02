@@ -17,6 +17,15 @@ For more information about Discourse Graphs, check out our website at [https://d
 4. [Create relationships between nodes](/docs/obsidian/core-features/creating-discourse-relationships)
 5. [Explore your discourse graph](/docs/obsidian/core-features/canvas)
 
+## Connect a claim to its evidence
+
+You can try this example in a new vault with the default settings.
+
+1. Open an ordinary note. From the command palette, run **Discourse Graph: Create discourse node**. Select **Claim**, enter `The shaded path stays cooler` as the content, and confirm.
+2. From the same ordinary note, run the command again. Select **Evidence**, enter `At noon the shaded path was four degrees cooler`, and confirm.
+3. Open the new Evidence note. If the discourse context panel is closed, run **Discourse Graph: Toggle discourse context**. Click **Add a new relation**, select **supports**, search for the Claim by title, and click the matching note. Click **Confirm**.
+4. Open the Claim note. In its discourse context, the Evidence now appears under **is supported by**.
+
 ## Try the example vault
 
 The example vault contains the projects, templates, and queries used in the Obsidian tutorials. You can explore them in a separate vault on desktop.
