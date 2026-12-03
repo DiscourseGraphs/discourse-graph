@@ -1,0 +1,40 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M8WZBBFWBWRG28TQB3SS40EN",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "apps/website/public/docs/roam/dg-schema02.PNG",
+    "local/eng-2241-rebase-drafts.md",
+    "local/pr-bodies/1540.md",
+    "local/pr-bodies/1553.md",
+    "local/pr-bodies/1557.md",
+    "local/roam-playwright/eng2244-reload/verify.mjs",
+    "packages/database/supabase/.gitignore",
+    "packages/database/supabase/config.toml"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 48,
+    "cache_creation_tokens": 384465,
+    "cache_read_tokens": 6734522,
+    "output_tokens": 8568,
+    "api_call_count": 18,
+    "subagent_tokens": {
+      "input_tokens": 46,
+      "cache_creation_tokens": 71769,
+      "cache_read_tokens": 2139518,
+      "output_tokens": 13440,
+      "api_call_count": 23
+    }
+  }
+}
