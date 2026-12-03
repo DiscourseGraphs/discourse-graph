@@ -1,0 +1,448 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M8YMG2AFW6MDJSFWFYBZXV79",
+  "session_id": "8548ec0d-dffc-462b-8fcc-05071c6697d4",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-03T19:01:05.432756Z",
+  "branch": "eng-2526-add-a-read-only-mcp_reader-database-role-with-a",
+  "checkpoints_count": 1,
+  "save_step_count": 9,
+  "files_touched": [
+    "packages/database/supabase/config.toml"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "8e72cb4b3f62",
+  "checkpoint_transcript_start": 895,
+  "transcript_lines_at_start": 895,
+  "compact_transcript_start": 134,
+  "token_usage": {
+    "input_tokens": 6,
+    "cache_creation_tokens": 1960,
+    "cache_read_tokens": 779837,
+    "output_tokens": 1722,
+    "api_call_count": 3,
+    "subagent_tokens": {
+      "input_tokens": 0,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 0,
+      "output_tokens": 0,
+      "api_call_count": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-start-2026-11-28T00:15:09.165191Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "start"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "351eb025bd04",
+      "timestamp": "2026-11-28T00:15:09.165191Z",
+      "native": {
+        "command": "/start"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/start",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_014NLRXCSpiuabqTYHohvwvY",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "dg-obsidian-cdp-verify"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "a0685506bf6f",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 282,
+        "end": 283,
+        "entry_ids": [
+          "0e20bcc4-69b6-4567-9485-c2999874f493"
+        ],
+        "tool_use_id": "toolu_014NLRXCSpiuabqTYHohvwvY"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_014NLRXCSpiuabqTYHohvwvY"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: dg-obsidian-cdp-verify",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_012EYBwYBzp8ThEdFSwYDZCQ",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "pr-evidence"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "a0685506bf6f",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 286,
+        "end": 287,
+        "entry_ids": [
+          "327df6ba-1de2-4cfb-8d73-4580a797a3e7"
+        ],
+        "tool_use_id": "toolu_012EYBwYBzp8ThEdFSwYDZCQ"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_012EYBwYBzp8ThEdFSwYDZCQ"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: pr-evidence",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01NwZuxa9LR35p6QxWyZjxaL",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "pr-evidence"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "a0685506bf6f",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 400,
+        "end": 401,
+        "entry_ids": [
+          "37182711-04ce-453c-9705-12be1a4e629a"
+        ],
+        "tool_use_id": "toolu_01NwZuxa9LR35p6QxWyZjxaL"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01NwZuxa9LR35p6QxWyZjxaL"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: pr-evidence",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01HP3X5Q7PCs9Anc3cMK9jQw",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "scope-check"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "a0685506bf6f",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 527,
+        "end": 528,
+        "entry_ids": [
+          "8ae22b69-4b0c-4df3-a54a-02e800871799"
+        ],
+        "tool_use_id": "toolu_01HP3X5Q7PCs9Anc3cMK9jQw"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01HP3X5Q7PCs9Anc3cMK9jQw"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: scope-check",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01XKLsyoWzQV7Vm5zmwq3Emb",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "dg-pr-adherence-check"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "a0685506bf6f",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 542,
+        "end": 543,
+        "entry_ids": [
+          "357dc95c-454e-4cc0-a1ac-a8a6f04d83a3"
+        ],
+        "tool_use_id": "toolu_01XKLsyoWzQV7Vm5zmwq3Emb"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01XKLsyoWzQV7Vm5zmwq3Emb"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: dg-pr-adherence-check",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01E53GGBZasasM21y6qkUttX",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "dg-delegated-full-review"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "a0685506bf6f",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 575,
+        "end": 576,
+        "entry_ids": [
+          "1300e85f-e8ef-45f8-aa35-e2205815e92f"
+        ],
+        "tool_use_id": "toolu_01E53GGBZasasM21y6qkUttX"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01E53GGBZasasM21y6qkUttX"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: dg-delegated-full-review",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_012ZekQzGAtDqyBHC1mCWk3u",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "dg-delegated-full-review"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "8e72cb4b3f62",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 696,
+        "end": 697,
+        "entry_ids": [
+          "f2237274-15b7-4157-a233-3034a9ab89d5"
+        ],
+        "tool_use_id": "toolu_012ZekQzGAtDqyBHC1mCWk3u"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_012ZekQzGAtDqyBHC1mCWk3u"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: dg-delegated-full-review",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01LMvjzADHU7JKBEum5VeMog",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "dg-pr-adherence-check"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "8e72cb4b3f62",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 715,
+        "end": 716,
+        "entry_ids": [
+          "7b0b6ca3-36aa-49f4-86fb-cdfeb02d24c1"
+        ],
+        "tool_use_id": "toolu_01LMvjzADHU7JKBEum5VeMog"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01LMvjzADHU7JKBEum5VeMog"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: dg-pr-adherence-check",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01Q7Eim2uWzP4ruhbsma7Pbw",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "scope-check"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "8e72cb4b3f62",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 783,
+        "end": 784,
+        "entry_ids": [
+          "e4ace4c9-2c7a-401a-aeb2-0efe12a89895"
+        ],
+        "tool_use_id": "toolu_01Q7Eim2uWzP4ruhbsma7Pbw"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01Q7Eim2uWzP4ruhbsma7Pbw"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: scope-check",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 9
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-12-03T19:01:05.202634Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 393,
+    "human_modified": 1,
+    "human_removed": 0,
+    "total_committed": 393,
+    "total_lines_changed": 394,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 1332,
+      "user_lines_removed": 1,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        "Default/Cache/No_Vary_Search/journal.baj": 1,
+        "Default/IndexedDB/https_roamresearch.com_0.indexeddb.leveldb/CURRENT": 1,
+        "Default/IndexedDB/https_roamresearch.com_0.indexeddb.leveldb/LOG": 6,
+        "Default/Local Storage/leveldb/CURRENT": 1,
+        "Default/Local Storage/leveldb/LOG": 2,
+        "Default/Service Worker/Database/CURRENT": 1,
+        "Default/Service Worker/Database/LOG": 2,
+        "Default/Session Storage/CURRENT": 1,
+        "Default/Session Storage/LOG": 2,
+        "Default/shared_proto_db/CURRENT": 1,
+        "Default/shared_proto_db/LOG": 2,
+        "Default/shared_proto_db/metadata/CURRENT": 1,
+        "Default/shared_proto_db/metadata/LOG": 2,
+        "openspec/changes/headless-mcp-retrieval/.openspec.yaml": 2,
+        "openspec/changes/headless-mcp-retrieval/README.md": 3,
+        "openspec/changes/headless-mcp-retrieval/design.md": 348,
+        "openspec/changes/headless-mcp-retrieval/proposal.md": 59,
+        "openspec/changes/headless-mcp-retrieval/specs/agent-read-access/spec.md": 89,
+        "openspec/changes/headless-mcp-retrieval/specs/discourse-mcp/spec.md": 77,
+        "openspec/changes/headless-mcp-retrieval/specs/discourse-retrieval/spec.md": 171,
+        "openspec/changes/headless-mcp-retrieval/specs/headless-retrieval-api/spec.md": 56,
+        "openspec/changes/headless-mcp-retrieval/tasks.md": 168,
+        "openspec/config.yaml": 32,
+        "packages/database/supabase/.gitignore": 4,
+        "packages/database/supabase/config.toml": 4,
+        "packages/database/supabase/supabase.lock": 296
+      },
+      "user_removed_per_file": {
+        "packages/database/supabase/config.toml": 1
+      }
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0
+    },
+    {
+      "checkpoint_number": 3,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 266,
+      "agent_lines_removed": 62
+    },
+    {
+      "checkpoint_number": 4,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 1332,
+      "agent_lines_removed": 1
+    },
+    {
+      "checkpoint_number": 5,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 266,
+      "agent_lines_removed": 62
+    },
+    {
+      "checkpoint_number": 6,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0
+    },
+    {
+      "checkpoint_number": 7,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0
+    },
+    {
+      "checkpoint_number": 8,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0
+    },
+    {
+      "checkpoint_number": 9,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0
+    }
+  ]
+}

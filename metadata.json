@@ -3,7 +3,7 @@
   "checkpoint_id": "01M8YMG2AFW6MDJSFWFYBZXV79",
   "strategy": "manual-commit",
   "branch": "eng-2526-add-a-read-only-mcp_reader-database-role-with-a",
-  "checkpoints_count": 22,
+  "checkpoints_count": 23,
   "files_touched": [
     "packages/database/doc/security_model.md",
     "packages/database/features/mcpReader.feature",
@@ -33,14 +33,21 @@
       "compact_transcript": "/2/transcript.jsonl",
       "content_hash": "/2/content_hash.txt",
       "prompt": "/2/prompt.txt"
+    },
+    {
+      "metadata": "/3/metadata.json",
+      "transcript": "/3/full.jsonl",
+      "compact_transcript": "/3/transcript.jsonl",
+      "content_hash": "/3/content_hash.txt",
+      "prompt": "/3/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 384,
-    "cache_creation_tokens": 1497380,
-    "cache_read_tokens": 46374431,
-    "output_tokens": 109727,
-    "api_call_count": 170,
+    "input_tokens": 390,
+    "cache_creation_tokens": 1499340,
+    "cache_read_tokens": 47154268,
+    "output_tokens": 111449,
+    "api_call_count": 173,
     "subagent_tokens": {
       "input_tokens": 18,
       "cache_creation_tokens": 134881,
