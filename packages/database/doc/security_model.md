@@ -130,7 +130,9 @@ All other `SECURITY DEFINER` functions, and the functions that write, are execut
 
 ### The `mcp_reader` role
 
-A plugin can hand a session of its space account over to an MCP (ENG-2526). The session token also works against Supabase directly, so the database is what keeps it read-only: its token names the role `mcp_reader` instead of `authenticated`. No access token hook assigns the role yet.
+A plugin can hand a session of its space account over to an MCP (ENG-2526). The session token also works against Supabase directly, so the database refuses its writes: its token names the role `mcp_reader` instead of `authenticated`. No access token hook assigns the role yet.
+
+The role limits only what goes through the database as the caller. Two paths don't check it yet: the `create-group` edge function, which writes with the service role for any logged-in token, and Supabase Auth, where a session can still set a new password for its account.
 
 The policies have no `TO` clause, so they apply to `mcp_reader`, and its reads follow the space account's current access. The default privileges don't cover it, so it holds only what `supabase/schemas/mcp_reader.sql` grants:
 
@@ -145,6 +147,8 @@ The policies have no `TO` clause, so they apply to `mcp_reader`, and its reads f
 | `schema_of_concept`, `instances_of_schema`, `concept_in_relations`, `concepts_of_relation`, `content_of_concept`, `author_of_concept`, `document_of_content`, `author_of_content`, on the `my_*` views | Computed relationships that retrieval's selects embed |
 
 It holds no `INSERT`, `UPDATE` or `DELETE`, no privilege on the tables other than `ResourceAccess`, and no `EXECUTE` on a function that writes, including `get_secret_token`. Rule 1 applies to it: a view or policy it reads that starts calling a new function fails with a permission error until the function is granted. `features/mcpReader.feature` compares the role's privileges with these lists, so a new grant must be added there too.
+
+It can list `my_file_references` but can't fetch the files: the storage read policy `storage_select_assets_access` names `anon` and `authenticated` only, and `file_access` is not on its list.
 
 A role belongs to the whole database cluster, not to a schema, and the schema files can only declare its creation. The migration also grants it to `authenticator`, so the REST layer can switch to it, and sets its statement timeout.
 

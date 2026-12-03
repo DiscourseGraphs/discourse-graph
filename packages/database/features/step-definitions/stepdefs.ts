@@ -2359,7 +2359,12 @@ Then(
   async (spaceName: string, functionName: string, args: string) => {
     const { client } = await getMcpSessionClient(spaceName);
     const response = await client.rpc(functionName, JSON.parse(args));
+    // Some write functions raise this code themselves, so the message proves EXECUTE is what's missing.
     assert.equal(response.error?.code, INSUFFICIENT_PRIVILEGE);
+    assert.match(
+      response.error?.message ?? "",
+      /^permission denied for function /,
+    );
   },
 );
 
@@ -2413,16 +2418,29 @@ Then(
 );
 
 Then(
-  "mcp_reader has only these privileges on tables, views and sequences:",
+  "mcp_reader has only these privileges on tables and views:",
   (table: DataTable) => {
     const rows = queryCatalog(`
       SELECT c.relname AS relation, string_agg(privilege, ',' ORDER BY privilege) AS privileges
       FROM pg_catalog.pg_class c
       JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
       CROSS JOIN unnest(ARRAY['DELETE', 'INSERT', 'REFERENCES', 'SELECT', 'TRIGGER', 'TRUNCATE', 'UPDATE']) AS privilege
-      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'm', 'p', 'f', 'S')
+      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'm', 'p', 'f')
         AND has_table_privilege('${MCP_READER}', c.oid, privilege)
       GROUP BY c.relname ORDER BY c.relname`);
     assert.deepEqual(rows, table.hashes());
   },
 );
+
+// nextval needs USAGE on a sequence, so a sequence grant would be a write path.
+// CASE keeps Postgres from testing the privilege on a relation that isn't a sequence, which raises.
+Then("mcp_reader has no privilege on sequences", () => {
+  const rows = queryCatalog(`
+    SELECT c.relname AS sequence
+    FROM pg_catalog.pg_class c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND CASE WHEN c.relkind = 'S'
+        THEN has_sequence_privilege('${MCP_READER}', c.oid, 'USAGE, SELECT, UPDATE') END`);
+  assert.deepEqual(rows, []);
+});

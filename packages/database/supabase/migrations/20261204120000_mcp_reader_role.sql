@@ -13,6 +13,8 @@ GRANT mcp_reader TO authenticator;
 
 -- Same limit as authenticated.
 ALTER ROLE mcp_reader SET statement_timeout = '8s';
+-- The REST layer reads role settings only when it loads its configuration.
+NOTIFY pgrst, 'reload config';
 
 GRANT USAGE ON SCHEMA public TO mcp_reader;
 

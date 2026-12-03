@@ -89,7 +89,7 @@ Feature: MCP reader role
       | my_user_accounts()                   |
       | schema_of_concept(my_concepts)       |
     And none of the functions mcp_reader can execute is declared volatile
-    And mcp_reader has only these privileges on tables, views and sequences:
+    And mcp_reader has only these privileges on tables and views:
       | relation           | privileges |
       | ResourceAccess     | SELECT     |
       | my_accounts        | SELECT     |
@@ -98,6 +98,7 @@ Feature: MCP reader role
       | my_documents       | SELECT     |
       | my_file_references | SELECT     |
       | my_spaces          | SELECT     |
+    And mcp_reader has no privilege on sequences
 
   Scenario: The database refuses writes from an MCP session
     Then an MCP session of space s1 is refused insert, update and delete on Concept
