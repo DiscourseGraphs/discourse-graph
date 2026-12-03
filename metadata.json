@@ -1,0 +1,31 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M8YMG2AFW6MDJSFWFYBZXV79",
+  "strategy": "manual-commit",
+  "branch": "eng-2526-add-a-read-only-mcp_reader-database-role-with-a",
+  "checkpoints_count": 5,
+  "files_touched": null,
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 46,
+    "cache_creation_tokens": 20770,
+    "cache_read_tokens": 2843316,
+    "output_tokens": 5133,
+    "api_call_count": 16,
+    "subagent_tokens": {
+      "input_tokens": 10,
+      "cache_creation_tokens": 82701,
+      "cache_read_tokens": 305366,
+      "output_tokens": 2402,
+      "api_call_count": 5
+    }
+  }
+}
