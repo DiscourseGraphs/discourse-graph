@@ -4,11 +4,12 @@ This note explains how the database decides who can read and write what, why som
 
 ## Roles
 
-Supabase sends every API request as one of three Postgres roles:
+Supabase sends every API request as one of four Postgres roles:
 
 - `anon`: a request made with the public API key and no login.
 - `authenticated`: a logged-in request. The plugins log in as their space's "anonymous" account (`agent_type = 'anonymous'`), so they use `authenticated`, not `anon`.
 - `service_role`: the server key. It bypasses row-level security. Edge functions such as `create-space` use it; clients never get it.
+- `mcp_reader`: a session that a plugin handed over to an MCP. It is logged in as the space account, so it reads what that account reads, but it can't write (see [The `mcp_reader` role](#the-mcp_reader-role)).
 
 `anon` reads only what is public: resources granted to the everyone pseudo-user (see [Public access](#public-access)).
 
@@ -127,6 +128,26 @@ All other `SECURITY DEFINER` functions, and the functions that write, are execut
 
 `anon` holds only `SELECT` on the contributor tables.
 
+### The `mcp_reader` role
+
+A plugin can hand a session of its space account over to an MCP (ENG-2526). The session token also works against Supabase directly, so the database is what keeps it read-only: its token names the role `mcp_reader` instead of `authenticated`. No access token hook assigns the role yet.
+
+The policies have no `TO` clause, so they apply to `mcp_reader`, and its reads follow the space account's current access. The default privileges don't cover it, so it holds only what `supabase/schemas/mcp_reader.sql` grants:
+
+- `SELECT` on the views that retrieval reads: `my_spaces`, `my_concepts`, `my_contents`, `my_documents`, `my_accounts` and `my_file_references`.
+- `SELECT` on `ResourceAccess`, because the views call `my_accessible_resources`, which reads it as the caller (rule 2).
+- `EXECUTE` on the functions below.
+
+| Function                                                                                                                                                                                               | Why                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| `my_space_ids`, `my_user_accounts`, `my_identity_accounts`, `my_accessible_resources`                                                                                                                  | The views call them                                   |
+| `everyone_uid`                                                                                                                                                                                         | The `ResourceAccess` select policy calls it           |
+| `schema_of_concept`, `instances_of_schema`, `concept_in_relations`, `concepts_of_relation`, `content_of_concept`, `author_of_concept`, `document_of_content`, `author_of_content`, on the `my_*` views | Computed relationships that retrieval's selects embed |
+
+It holds no `INSERT`, `UPDATE` or `DELETE`, no privilege on the tables other than `ResourceAccess`, and no `EXECUTE` on a function that writes, including `get_secret_token`. Rule 1 applies to it: a view or policy it reads that starts calling a new function fails with a permission error until the function is granted. `features/mcpReader.feature` compares the role's privileges with these lists, so a new grant must be added there too.
+
+A role belongs to the whole database cluster, not to a schema, and the schema files can only declare its creation. The migration also grants it to `authenticator`, so the REST layer can switch to it, and sets its statement timeout.
+
 ### Grants made for public access
 
 `anon` reads public nodes, their files and their authors (ENG-1837). For this it holds the "Public access" entries above, `SELECT` on `Space`, `Concept`, `Content`, `Document`, `FileReference`, `ResourceAccess`, the contributor tables and the views, and the storage read policy `storage_select_assets_access`. The tables' select policies decide which rows it sees, with the same filter as the views. `anon` can't execute the functions that write, except `get_secret_token`. Keep them: rule 1 means that removing one fails those queries with a permission error. `features/publicAccess.feature` checks what a visitor sees.
@@ -163,6 +184,7 @@ Any other finding from either advisor is new, and should be fixed or added here 
 - New `PlatformAccount` column: decide whether clients may read or write it, and add it to the per-column grants if so.
 - New `SECURITY DEFINER` function: set `search_path = ''`, check the caller's access inside it (rule 4), grant it only to the roles that call it, and add a comment saying who that is.
 - New function that `anon` reaches, directly, through a policy or through a view: grant it to `anon` in its schema file and in the migration.
+- New function that retrieval reaches through an MCP session, directly, through a policy or through a view: grant it to `mcp_reader` in `supabase/schemas/mcp_reader.sql` and in the migration, and add it to the list in `features/mcpReader.feature`. It must not write.
 - New trigger function: revoke it from `authenticated`.
 - New or changed view: keep existing names and columns, and mirror the table's access rules. Revoke `INSERT`, `UPDATE` and `DELETE` from `authenticated`, and grant `SELECT` to `anon` if anonymous readers need it.
 - New definer view: filter by the caller, set `security_barrier`, and return only what every caller may already see, including through row counts.
@@ -183,3 +205,4 @@ Any other finding from either advisor is new, and should be fixed or added here 
 - ENG-2448: the unused `access_token` table removed.
 - ENG-2466: default privileges set in `base.sql` instead of taken from the Supabase image, and every existing object's grants made explicit. Client roles lost `TRUNCATE`, `REFERENCES`, `TRIGGER` and `MAINTAIN`, write privileges on the views, and `UPDATE` on sequences. `anon` lost its writes on `Space` and `EXECUTE` on the functions that write. `authenticated` lost `INSERT` on `Space`, since only create-space creates spaces, and `space_insert_policy` was removed.
 - ENG-1837: the everyone pseudo-user, `my_identity_accounts`, and the `anon` grants for public access.
+- ENG-2526: the read-only `mcp_reader` role and its function allowlist.
