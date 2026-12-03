@@ -180,7 +180,7 @@ export const createBlocksFromTemplate = async ({
     canUseLegacySmartBlock &&
     window.roamjs?.extension?.smartblocks
   ) {
-    // Not awaited here: only QB image placement waits. Errors, sync or async, never block creation.
+    // SmartBlock errors must not block node creation.
     const templateReady = Promise.resolve()
       .then(() =>
         window.roamjs?.extension?.smartblocks?.triggerSmartblock({
