@@ -1,0 +1,21 @@
+first see if this is possible since we re-use the same component as the roam native dock search. the ticket wanted us to remove the settings that's specific to Roam docked search
+
+---
+
+I'll grab the selector
+
+---
+
+oh wait can you just grab slot 1?
+
+---
+
+yes close it, take slot 1
+
+---
+
+Yes, implement it
+
+---
+
+how about the "group by page", isn't that not used by us too?
