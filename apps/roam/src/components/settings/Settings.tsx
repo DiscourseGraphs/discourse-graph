@@ -175,7 +175,6 @@ export const SettingsDialog = ({
       }}
       enforceFocus={false}
       isCloseButtonShown={false}
-      // Capped so on wide screens each toggle stays near its label; 1024px matches 80vw on a 1280px laptop.
       style={{ width: "80vw", maxWidth: 1024, height: "80vh" }}
       className="relative bg-white"
     >

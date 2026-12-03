@@ -177,7 +177,6 @@ export const RelationEditPanel = ({
         } else {
           setSelectedRelation({
             display: "block",
-            // The menu is positioned in canvas pixels, which differ from model coordinates once the canvas is fitted.
             top: e.renderedPosition.y,
             left: e.renderedPosition.x,
             relation: edge.data("relation"),
@@ -441,7 +440,6 @@ export const RelationEditPanel = ({
         padding: 40,
         fit: false,
       },
-      // Zoom and pan stay programmatic so the overflow fit below works; users still can't zoom or pan.
       zoomingEnabled: true,
       userZoomingEnabled: false,
       panningEnabled: true,
@@ -450,7 +448,6 @@ export const RelationEditPanel = ({
       boxSelectionEnabled: false,
     });
     cyRef.current = cy;
-    // Nodes saved on a wider canvas would sit out of reach; zoom out only when they overflow.
     const bounds = cy.elements().boundingBox({});
     if (bounds.x2 > cy.width() || bounds.y2 > cy.height())
       cy.fit(undefined, 40);
