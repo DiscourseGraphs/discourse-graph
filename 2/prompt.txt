@@ -244,3 +244,7 @@ open the video in finder
 ---
 
 remove comments if it's just re-explaining the code
+
+---
+
+Commit and push
