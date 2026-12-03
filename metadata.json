@@ -3,7 +3,7 @@
   "checkpoint_id": "01M8YFC2HSTD2ZMH2SRCN1ABWJ",
   "strategy": "manual-commit",
   "branch": "eng-2529-docked-search-should-hide-unused-roam-filters",
-  "checkpoints_count": 10,
+  "checkpoints_count": 16,
   "files_touched": [
     "apps/roam/src/styles/discourseGraphStyles.css"
   ],
@@ -21,20 +21,27 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": ""
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 198,
-    "cache_creation_tokens": 317828,
-    "cache_read_tokens": 21130475,
-    "output_tokens": 85386,
-    "api_call_count": 84,
+    "input_tokens": 248,
+    "cache_creation_tokens": 333265,
+    "cache_read_tokens": 26038252,
+    "output_tokens": 94129,
+    "api_call_count": 102,
     "subagent_tokens": {
-      "input_tokens": 54,
-      "cache_creation_tokens": 206202,
-      "cache_read_tokens": 1989445,
-      "output_tokens": 20640,
-      "api_call_count": 24
+      "input_tokens": 70,
+      "cache_creation_tokens": 264284,
+      "cache_read_tokens": 2507207,
+      "output_tokens": 25875,
+      "api_call_count": 31
     }
   }
 }
