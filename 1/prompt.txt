@@ -200,3 +200,18 @@ Comment 2 — comment_id=4761299299, inline thread; truncated — full text: `gh
 <summary>Agent "Review ENG-2511 head 19d2b95a" failed: Agent terminated early due to an API error: API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND) (error type server_error)</summary>
 <note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
 </task-notification>
+
+---
+
+remove explanation comments. add it as inline Github comments if needed
+
+---
+
+<task-notification>
+<task-id>aec2ce764940494d0</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-trang-doan-Desktop-code-discourse-graph/c1910dd3-6f1a-4a88-a762-a38d6f3a91f1/tasks/aec2ce764940494d0.output</output-file>
+<status>killed</status>
+<summary>Agent "Review ENG-2511 head 19d2b95a" was stopped by Claude</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+</task-notification>
