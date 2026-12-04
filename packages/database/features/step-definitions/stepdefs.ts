@@ -1,5 +1,7 @@
 /* eslint @typescript-eslint/no-explicit-any : 0 */
 import assert from "assert";
+import { spawnSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { Given, When, Then, world, type DataTable } from "@cucumber/cucumber";
 import {
   createClient,
@@ -2249,3 +2251,196 @@ Then(
     }
   },
 );
+
+const MCP_READER = "mcp_reader";
+
+// The secret a local stack signs session tokens with, unless SUPABASE_JWT_SECRET names another.
+const LOCAL_JWT_SECRET =
+  "super-secret-jwt-token-with-at-least-32-characters-long";
+
+// No access token hook assigns mcp_reader yet, so this re-signs a plugin session's claims with that role.
+const getMcpSessionClient = async (
+  spaceName: string,
+): Promise<{ spaceId: number; client: SupabaseClient }> => {
+  const { spaceId, client: pluginClient } = await getSpaceClient(spaceName);
+  const session = await pluginClient.auth.getSession();
+  const pluginToken = session.data.session?.access_token;
+  assert.ok(pluginToken, "plugin session has no access token");
+  const claims = JSON.parse(
+    Buffer.from(pluginToken.split(".")[1]!, "base64url").toString(),
+  ) as Record<string, unknown>;
+  const encode = (value: unknown): string =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  const unsigned = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ ...claims, role: MCP_READER })}`;
+  const signature = createHmac(
+    "sha256",
+    process.env.SUPABASE_JWT_SECRET ?? LOCAL_JWT_SECRET,
+  )
+    .update(unsigned)
+    .digest("base64url");
+  const client = createClient(
+    process.env.SUPABASE_URL!,
+    process.env.SUPABASE_PUBLISHABLE_KEY!,
+    {
+      global: { headers: { Authorization: `Bearer ${unsigned}.${signature}` } },
+    },
+  );
+  return { spaceId, client };
+};
+
+const sortedRows = (rows: unknown[] | null): string[] =>
+  (rows || []).map((row) => JSON.stringify(row)).sort();
+
+// The row counts keep the comparison from passing on two empty reads.
+Then(
+  "an MCP session of space {word} should read the same rows as its plugin session:",
+  async (spaceName: string, table: DataTable) => {
+    const { client: pluginClient } = await getSpaceClient(spaceName);
+    const { client: mcpClient } = await getMcpSessionClient(spaceName);
+    for (const { view, rows } of table.hashes()) {
+      const expected = await untyped(pluginClient).from(view!).select("*");
+      assert.equal(expected.error, null, view);
+      const actual = await mcpClient.from(view!).select("*");
+      assert.equal(actual.error, null, view);
+      assert.equal(actual.data?.length, Number(rows), view);
+      assert.deepEqual(
+        sortedRows(actual.data),
+        sortedRows(expected.data),
+        view,
+      );
+    }
+  },
+);
+
+Then(
+  "an MCP session of space {word} should embed the same rows as its plugin session:",
+  async (spaceName: string, table: DataTable) => {
+    const { client: pluginClient } = await getSpaceClient(spaceName);
+    const { client: mcpClient } = await getMcpSessionClient(spaceName);
+    for (const { view, relationship } of table.hashes()) {
+      const columns = `id, ${relationship}(id)`;
+      const expected = await untyped(pluginClient).from(view!).select(columns);
+      assert.equal(expected.error, null, relationship);
+      const actual = await mcpClient.from(view!).select(columns);
+      assert.equal(actual.error, null, relationship);
+      assert.notEqual(actual.data?.length, 0, relationship);
+      assert.deepEqual(
+        sortedRows(actual.data),
+        sortedRows(expected.data),
+        relationship,
+      );
+    }
+  },
+);
+
+// The update and delete filters match existing rows, so a granted write would change them.
+Then(
+  "an MCP session of space {word} is refused insert, update and delete on {word}",
+  async (spaceName: string, tableName: string) => {
+    const { spaceId, client } = await getMcpSessionClient(spaceName);
+    const responses = [
+      await client.from(tableName).insert({ space_id: spaceId }),
+      await client
+        .from(tableName)
+        .update({ space_id: spaceId })
+        .eq("space_id", spaceId),
+      await client.from(tableName).delete().eq("space_id", spaceId),
+    ];
+    // A row-level security refusal has the same code, so the message tells a missing privilege apart.
+    for (const response of responses) {
+      assert.equal(response.error?.code, INSUFFICIENT_PRIVILEGE);
+      assert.match(response.error?.message ?? "", /^permission denied for /);
+    }
+  },
+);
+
+Then(
+  "an MCP session of space {word} gets a permission error calling {word} with {string}",
+  async (spaceName: string, functionName: string, args: string) => {
+    const { client } = await getMcpSessionClient(spaceName);
+    const response = await client.rpc(functionName, JSON.parse(args));
+    // Some write functions raise this code themselves, so the message proves EXECUTE is what's missing.
+    assert.equal(response.error?.code, INSUFFICIENT_PRIVILEGE);
+    assert.match(
+      response.error?.message ?? "",
+      /^permission denied for function /,
+    );
+  },
+);
+
+// Privileges are catalog facts that the API doesn't expose, so these steps ask Postgres through the CLI.
+const queryCatalog = (sql: string): Record<string, string>[] => {
+  const result = spawnSync(
+    "supabase",
+    ["db", "query", sql, "--local", "-o", "json", "--agent", "no"],
+    { encoding: "utf8" },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout) as Record<string, string>[];
+};
+
+// Functions that an extension owns are left out: none is in public today.
+const MCP_READER_FUNCTIONS = `
+  FROM pg_catalog.pg_proc p
+  JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public'
+    AND has_function_privilege('${MCP_READER}', p.oid, 'EXECUTE')
+    AND NOT EXISTS (
+      SELECT 1 FROM pg_catalog.pg_depend d
+      WHERE d.objid = p.oid AND d.deptype = 'e')`;
+
+Then("mcp_reader can execute only these functions:", (table: DataTable) => {
+  // Argument types without their names or schemas, so the feature table reads like a signature.
+  const rows = queryCatalog(`
+    SELECT p.proname || '(' || coalesce((
+      SELECT string_agg(t.typname, ', ' ORDER BY a.position)
+      FROM unnest(p.proargtypes) WITH ORDINALITY AS a (type_oid, position)
+      JOIN pg_catalog.pg_type t ON t.oid = a.type_oid), '') || ')' AS function
+    ${MCP_READER_FUNCTIONS}`);
+  assert.deepEqual(
+    rows.map((row) => row.function).sort(),
+    table
+      .hashes()
+      .map((row) => row.function)
+      .sort(),
+  );
+});
+
+// Every function that writes is volatile, so this catches a write function added to the allowlist.
+Then(
+  "none of the functions mcp_reader can execute is declared volatile",
+  () => {
+    const rows = queryCatalog(
+      `SELECT p.proname AS function ${MCP_READER_FUNCTIONS} AND p.provolatile = 'v'`,
+    );
+    assert.deepEqual(rows, []);
+  },
+);
+
+Then(
+  "mcp_reader has only these privileges on tables and views:",
+  (table: DataTable) => {
+    const rows = queryCatalog(`
+      SELECT c.relname AS relation, string_agg(privilege, ',' ORDER BY privilege) AS privileges
+      FROM pg_catalog.pg_class c
+      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+      CROSS JOIN unnest(ARRAY['DELETE', 'INSERT', 'REFERENCES', 'SELECT', 'TRIGGER', 'TRUNCATE', 'UPDATE']) AS privilege
+      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'm', 'p', 'f')
+        AND has_table_privilege('${MCP_READER}', c.oid, privilege)
+      GROUP BY c.relname ORDER BY c.relname`);
+    assert.deepEqual(rows, table.hashes());
+  },
+);
+
+// nextval needs USAGE on a sequence, so a sequence grant would be a write path.
+// CASE keeps Postgres from testing the privilege on a relation that isn't a sequence, which raises.
+Then("mcp_reader has no privilege on sequences", () => {
+  const rows = queryCatalog(`
+    SELECT c.relname AS sequence
+    FROM pg_catalog.pg_class c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND CASE WHEN c.relkind = 'S'
+        THEN has_sequence_privilege('${MCP_READER}', c.oid, 'USAGE, SELECT, UPDATE') END`);
+  assert.deepEqual(rows, []);
+});
