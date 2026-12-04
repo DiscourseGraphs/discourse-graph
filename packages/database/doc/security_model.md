@@ -134,7 +134,7 @@ A plugin can hand a session of its space account over to an MCP (ENG-2526). The 
 
 The role limits only what goes through the database as the caller. Two paths don't check it yet: the `create-group` edge function, which writes with the service role for any logged-in token, and Supabase Auth, where a session can still set a new password for its account.
 
-The policies have no `TO` clause, so they apply to `mcp_reader`, and its reads follow the space account's current access. The default privileges don't cover it, so it holds only what `supabase/schemas/mcp_reader.sql` grants:
+The policies on the tables and views it reads have no `TO` clause, so they apply to `mcp_reader`, and its reads follow the space account's current access. The default privileges don't cover it, so it holds only what `supabase/schemas/mcp_reader.sql` grants:
 
 - `SELECT` on the views that retrieval reads: `my_spaces`, `my_concepts`, `my_contents`, `my_documents`, `my_accounts` and `my_file_references`.
 - `SELECT` on `ResourceAccess`, because the views call `my_accessible_resources`, which reads it as the caller (rule 2).
