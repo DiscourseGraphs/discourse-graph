@@ -62,6 +62,7 @@ export const replaceShapeWithDiscourseNode = async ({
     extensionAPI,
     nodeType,
     uid,
+    local: true,
   });
   // The caller's shape is a snapshot taken before the dialog, so read the record again
   // here, after the last await, to place the node from one consistent revision.
