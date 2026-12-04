@@ -7,6 +7,19 @@ published: true
 
 This page covers ways to extend and personalize Discourse Graph beyond the default setup.
 
+## Add a custom node type
+
+If you compare models across papers, you can give each model its own page with the same title format and a place to record its assumptions.
+
+1. From Roam’s command palette, run **DG: Open - Discourse settings** and select **Grammar → Nodes**.
+2. Enter `Model` and click **Add node**. The default title format for this type is `[[MOD]] - {content}`.
+3. Select **Model** in the list. To give new model pages a starting block, open **Template** and enter `Assumptions`. In the layout with a **Creation** section, choose **Edit template** there.
+4. Close settings, focus an empty block, and run **DG: Create/Insert discourse node**. Choose **Model** under **Node Type**, enter `Logistic growth` under **Content**, and click **Confirm**.
+
+Follow the link in the block to open `[[MOD]] - Logistic growth`. The new page contains the **Assumptions** block from your template.
+
+Deleting a node type also deletes the relation definitions that use it. Roam lists those definitions before you confirm.
+
 ## Stored relations
 
 If you want to use the current relation workflow, start with the
