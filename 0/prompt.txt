@@ -1,0 +1,4 @@
+<!-- attach -->
+> "The policies have no TO clause." That's true for 58 of the 62 policies, and the design says so. The other four are on storage.objects and do have a TO clause. The doc mentions the storage read policy further down, but the opening sentence still says "all". It should say "The policies on the tables and views it reads have no TO clause".
+
+what does "TO clause" do. explain in simple terms for me first
