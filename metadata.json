@@ -1,0 +1,31 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M8ZMZCNPDS8PB3Z6TF104KDV",
+  "strategy": "manual-commit",
+  "branch": "eng-2451-settings-descriptions-are-text-only-add-a-visual",
+  "checkpoints_count": 11,
+  "files_touched": null,
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 174,
+    "cache_creation_tokens": 302357,
+    "cache_read_tokens": 13218466,
+    "output_tokens": 49767,
+    "api_call_count": 73,
+    "subagent_tokens": {
+      "input_tokens": 8,
+      "cache_creation_tokens": 34202,
+      "cache_read_tokens": 48580,
+      "output_tokens": 6200,
+      "api_call_count": 4
+    }
+  }
+}
