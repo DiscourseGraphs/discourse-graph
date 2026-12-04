@@ -1,0 +1,33 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M9153BCAR03YXMC02NWP0782",
+  "strategy": "manual-commit",
+  "branch": "eng-2507-cannot-export-page-as-pdf",
+  "checkpoints_count": 4,
+  "files_touched": [
+    "apps/website/public/docs/roam/dg-schema02.PNG"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 44,
+    "cache_creation_tokens": 15031,
+    "cache_read_tokens": 4551260,
+    "output_tokens": 9458,
+    "api_call_count": 17,
+    "subagent_tokens": {
+      "input_tokens": 20,
+      "cache_creation_tokens": 82290,
+      "cache_read_tokens": 652903,
+      "output_tokens": 5943,
+      "api_call_count": 10
+    }
+  }
+}
