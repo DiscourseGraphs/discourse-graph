@@ -12,7 +12,7 @@ For more information about Discourse Graphs, check out our website at [https://d
 ## Quick start guide
 
 1. [Install the plugin](/docs/obsidian/welcome/installation)
-2. [Configure node and relationship types](/docs/obsidian/configuration/node-types-templates)
+2. Start with the [default node and relationship types](/docs/obsidian/fundamentals/base-grammar). You can [configure your own types](/docs/obsidian/configuration/node-types-templates) later.
 3. [Create your first discourse node](/docs/obsidian/core-features/creating-discourse-nodes)
 4. [Create relationships between nodes](/docs/obsidian/core-features/creating-discourse-relationships)
 5. [Explore your discourse graph](/docs/obsidian/core-features/canvas)

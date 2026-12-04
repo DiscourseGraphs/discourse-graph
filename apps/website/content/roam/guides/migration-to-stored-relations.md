@@ -7,22 +7,19 @@ published: true
 
 Stored relations make relations load faster and more reliably. Discourse Graph installs as of v0.18.0 use them by default. Older installs need a one-time migration that copies existing pattern-based relations into the new format.
 
-This guide covers the migration flow from **Personal Settings** for older installs. If you're new to stored relations, start with the [stored relations overview](/docs/roam/fundamentals/grammar/stored-relations).
+This guide covers the one-time migration for older installs. If you're new to stored relations, start with the [stored relations overview](/docs/roam/fundamentals/grammar/stored-relations).
 
 ## Turn on stored relations for an existing install
 
-1. Open **Personal Settings**
-2. Go to the **Home** panel
-3. Find **Enable stored relations**
-4. Turn the toggle **On**
+1. Run **DG: Open - Discourse settings** from Roam’s command palette.
+2. Open **Personal Settings → Home**. If your settings have a **Preferences** section, open **Preferences → General** instead.
+3. Turn on **Enable stored relations**.
 
 When you turn this on for an older install, you'll be shown a migration step for your graph.
 
 ## Migrate your existing relations
 
-After enabling the toggle, click:
-
-`Migrate all relations`
+Choose **Activate and Migrate**. If your graph already has stored relations, choose **Migrate again and Reactivate** to pick up any newer pattern-based relations. Choose **Reactivate without Migration** to resume using the stored relations already in the graph.
 
 What to expect:
 

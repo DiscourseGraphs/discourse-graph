@@ -11,11 +11,10 @@ Creating relationships in Discourse Graph means creating **stored relations**. S
 
 ## Quick start
 
-1. Open the [**Discourse context overlay**](/docs/roam/guides/exploring-discourse-graph/discourse-context-overlay) for a node.
-2. Click **Add relation**.
-3. Choose the relation type.
-4. Choose the source and destination nodes.
-5. Save the relation.
+1. Open a node page and expand its discourse context under the title, or open the [discourse context overlay](/docs/roam/guides/exploring-discourse-graph/discourse-context-overlay) on a page reference.
+2. Click **Add relation**. The dialog shows the node you started from.
+3. Choose a relation, then search for and select the other node. The available pages depend on the relation and the node types it connects.
+4. Click **Create**.
 
 The relation is stored immediately and becomes available throughout your graph.
 

@@ -17,14 +17,12 @@ Click the telescope icon on the left sidebar to toggle the discourse context vie
 ### Method 2: Using the command palette
 
 1. Open the Command Palette (`Cmd/Ctrl + P`)
-2. Search for "discourse context"
+2. Run **Discourse Graph: Toggle discourse context**.
    ![command palette](https://firebasestorage.googleapis.com/v0/b/firescript-577a2.appspot.com/o/imgs%2Fapp%2Fdiscourse-graphs%2F5ybScaQISO.png?alt=media&token=2b36f0e7-4247-47b7-a53d-c784dfd4609b)
 
 ### Method 3: Using hotkeys
 
-You can configure a custom hotkey in the Obsidian settings to quickly toggle the discourse context view.
-
-3. Configure a custom hotkey in settings
+Open **Settings → Hotkeys**, search for **Toggle discourse context**, and assign the shortcut you want.
 
 ### Method 4: Using the discourse context overlay
 

@@ -185,16 +185,7 @@ If you enable the **Key Image** setting in the Discourse Graph Settings menu
 for a particular node type, any nodes you add to your graph will bring along
 the first image from that page.
 
-<Image
-  src="/docs/roam/canvas-tut12.png"
-  alt="The Query builder reference field for specifying an image"
-  width={480}
-  height={313}
-  className="docs-bordered-image"
-/>
-
-If you wish to draw your key images from a consistent location in your node template, you can create a query targeting all such images and enter its block reference (right-click the bullet next to the query and select "Copy block ref") in the
-"Query builder reference" field in that node type's canvas settings.
+To draw key images from a consistent location in your node template, create a query that finds those images. Under **Key image location**, select **Query builder reference** and enter the query’s alias or block reference.
 
 <Image
   src="/docs/roam/canvas-tut11.png"
@@ -204,7 +195,7 @@ If you wish to draw your key images from a consistent location in your node temp
   className="docs-bordered-image"
 />
 _The key image settings for the Question node type, found in discourse graph
-plugin settings > nodes > Question > Canvas tab_
+settings for that node type under **Canvas**_
 
 For example, the image below shows a query that draws the first image found under the heading "Figures & additional characterization." The block reference for this query has been set for the Evidence node type.
 
@@ -275,11 +266,6 @@ To convert an image, hover over it and click the convert icon that appears in it
 
 You can also right-click an image or text shape and select **Convert To**, pick the node type, then modify the title as needed. Use this path to convert text shapes or to turn an image into a block.
 
-<Callout type="info" emoji="💡">
-  Remember to enable the **Key Image** feature in Settings if you want to
-  convert images to discourse nodes.
-</Callout>
-
 <Image
   src="/docs/roam/canvas-tut16.gif"
   alt="Converting an image to a discourse node"
@@ -341,7 +327,7 @@ Stickers, arrows, GIFs, YouTube videos — anything that enhances understanding 
 
 ## Co-working on your canvas
 
-The discourse canvas supports simultaneous read/write operations from multiple users of your graph. Enable the **Cloud Canvas** setting to synchronize your view of the canvas to use it as a shared real-time whiteboard.
+To collaborate in real time on a canvas in a hosted Roam graph, open the canvas menu, turn on **(Beta) Use cloud canvas**, and confirm **Move to cloud sync**. This migrates the current canvas to shared storage. Once migrated, its cloud sync switch stays on.
 
 <Image
   src="/docs/roam/canvas-tut-cloud-canvas.png"

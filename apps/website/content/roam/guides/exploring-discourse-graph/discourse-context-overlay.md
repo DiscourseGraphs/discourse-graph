@@ -10,14 +10,12 @@ published: true
 - [Discourse attributes](/docs/roam/guides/exploring-discourse-graph/discourse-attributes)
 - [Node index](/docs/roam/guides/exploring-discourse-graph/node-index)
 
-The discourse context overlay adds an icon next to each discourse node wherever it is referenced. This icon provides access to two key features:
+The discourse context overlay adds an icon beside discourse node references in your notes. This icon provides access to two key features:
 
 1. a popover to view the [Discourse context](/docs/roam/guides/exploring-discourse-graph/discourse-context) of the node inline, and
 2. a "Discourse score" component that displays a customizable score for the node that is some function of its relations to other nodes in the discourse graph.
 
-The overlay is an optional feature that is turned off by default. To turn it on, go to the grammar tab in the config page and check the box for overlay.
-
-![](/docs/roam/settings-discourse-context-overlay.png)
+To show or hide the icons on page references, run **DG: Toggle - Discourse context overlay** from Roam’s command palette. This changes your personal setting.
 
 ## Popover
 

@@ -33,15 +33,7 @@ Stored relations give you a more direct and predictable way to work with relatio
 
 ## Creating stored relations
 
-Typical flow:
-
-1. Open the Discourse context overlay for a node.
-2. Click **Add relation**.
-3. Select the relation type.
-4. Select the source and destination nodes.
-5. Save the relation.
-
-The relation is stored immediately.
+Start from either node in the relationship. When you choose a relation, Discourse Graph offers matching nodes to connect to it. See [Creating discourse relationships](/docs/roam/guides/creating-discourse-relationships#quick-start) for the steps.
 
 ## Viewing stored relations
 

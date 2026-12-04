@@ -11,14 +11,6 @@ export const ROAM_DOC_SECTIONS = {
     "sharing-discourse-graph",
   ],
   fundamentals: ["what-is-a-discourse-graph", "grammar", "relations-patterns"],
-
-  "use-cases": [
-    "literature-reviewing",
-    "enhanced-zettelkasten",
-    "reading-clubs",
-    "lab-notebooks",
-    "research-roadmapping",
-  ],
 } as const;
 
 export const OBSIDIAN_DOC_SECTIONS = {
@@ -38,12 +30,6 @@ export const OBSIDIAN_DOC_SECTIONS = {
     "querying-discourse-graph",
   ],
   "advanced-features": ["command-palette", "sync-and-import"],
-  "use-cases": [
-    "literature-reviewing",
-    "research-roadmapping",
-    "reading-clubs",
-    "lab-notebooks",
-  ],
 } as const;
 
 type Redirect = {
@@ -69,6 +55,27 @@ const buildPlatformRedirects = (
       permanent: true,
     })),
   );
+
+const useCaseDestinations = {
+  "literature-reviewing": "use-cases/synthesize-insights-from-literature",
+  "lab-notebooks": "use-cases/track-your-projects-and-experiments",
+  "research-roadmapping": "use-cases/track-your-projects-and-experiments",
+  "reading-clubs":
+    "welcome/getting-started#use-cases-popular-discourse-graph-workflows",
+};
+
+const buildUseCaseRedirects = (
+  platform: string,
+  destinations: Record<string, string>,
+): Redirect[] =>
+  Object.entries(destinations).flatMap(([slug, path]) => {
+    const root = `/docs/${platform}`;
+    const destination = `${root}/${path}`;
+    return [
+      createRedirect(`${root}/${slug}`, destination),
+      createRedirect(`${root}/use-cases/${slug}`, destination),
+    ];
+  });
 
 const ROAM_CUSTOM_REDIRECTS: Redirect[] = [
   createRedirect(
@@ -140,6 +147,11 @@ const ROAM_CUSTOM_REDIRECTS: Redirect[] = [
 
 export const DOCS_REDIRECTS: Redirect[] = [
   ...ROAM_CUSTOM_REDIRECTS,
+  ...buildUseCaseRedirects("roam", {
+    ...useCaseDestinations,
+    "enhanced-zettelkasten": "use-cases/build-utilize-personal-knowledge-base",
+  }),
+  ...buildUseCaseRedirects("obsidian", useCaseDestinations),
   ...buildPlatformRedirects("roam", ROAM_DOC_SECTIONS),
   ...buildPlatformRedirects("obsidian", OBSIDIAN_DOC_SECTIONS),
 ];
