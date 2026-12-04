@@ -284,6 +284,7 @@ export const ContextContent = ({
         onClickCapture={blockLinkNavigation}
         onMouseDownCapture={blockLinkNavigation}
         onAuxClickCapture={blockLinkNavigation}
+        onContextMenuCapture={blockLinkNavigation}
       >
         {body}
       </div>

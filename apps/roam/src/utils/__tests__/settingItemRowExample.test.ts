@@ -124,6 +124,14 @@ describe("setting examples", () => {
       );
     });
     expect(dialogKeyDown).not.toHaveBeenCalled();
+    expect(document.querySelector(".bp3-popover-open")).toBeNull();
+
+    act(() => {
+      badge.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    expect(dialogKeyDown).toHaveBeenCalledTimes(1);
 
     const writes = graphCalls.filter((c) =>
       /create|update|delete|move|upsert/i.test(c),

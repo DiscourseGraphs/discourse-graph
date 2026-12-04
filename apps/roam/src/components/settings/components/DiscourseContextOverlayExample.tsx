@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { DiscourseContextPopover } from "~/components/DiscourseContextOverlay";
 import type { DiscourseContextResults } from "~/components/DiscourseContext";
 
@@ -41,36 +41,43 @@ const EXAMPLE_SCORE = EXAMPLE_RESULTS.reduce(
   0,
 );
 
-const DiscourseContextOverlayExample = (): React.ReactElement => (
-  <div
-    className="flex flex-col gap-1 rounded border border-solid border-gray-300 p-3"
-    // The popover sits inside the Settings dialog, which closes on any Escape that reaches it.
-    onKeyDown={(e) => {
-      if (e.key === "Escape") e.stopPropagation();
-    }}
-  >
-    <div className="flex items-center gap-1">
-      <span>
-        <span className="rm-page-ref__brackets">[[</span>
-        <span className="rm-page-ref rm-page-ref--link">
-          {EXAMPLE_NODE_TITLE}
+const DiscourseContextOverlayExample = (): React.ReactElement => {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <div
+      className="flex flex-col gap-1 rounded border border-solid border-gray-300 p-3"
+      // Settings closes on any Escape that reaches it, so close the open popover instead.
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !isOpen) return;
+        e.stopPropagation();
+        setIsOpen(false);
+      }}
+    >
+      <div className="flex items-center gap-1">
+        <span>
+          <span className="rm-page-ref__brackets">[[</span>
+          <span className="rm-page-ref rm-page-ref--link">
+            {EXAMPLE_NODE_TITLE}
+          </span>
+          <span className="rm-page-ref__brackets">]]</span>
         </span>
-        <span className="rm-page-ref__brackets">]]</span>
-      </span>
-      <DiscourseContextPopover
-        id="dg-overlay-example-badge"
-        uid={EXAMPLE_NODE_UID}
-        loading={false}
-        score={EXAMPLE_SCORE}
-        refs={EXAMPLE_REFS}
-        results={EXAMPLE_RESULTS}
-        preview
-      />
+        <DiscourseContextPopover
+          id="dg-overlay-example-badge"
+          uid={EXAMPLE_NODE_UID}
+          loading={false}
+          score={EXAMPLE_SCORE}
+          refs={EXAMPLE_REFS}
+          results={EXAMPLE_RESULTS}
+          preview
+          isOpen={isOpen}
+          onInteraction={setIsOpen}
+        />
+      </div>
+      <div className="text-sm text-gray-500">
+        Click the badge to see this node&apos;s discourse context.
+      </div>
     </div>
-    <div className="text-sm text-gray-500">
-      Click the badge to see this node&apos;s discourse context.
-    </div>
-  </div>
-);
+  );
+};
 
 export default DiscourseContextOverlayExample;

@@ -124,6 +124,7 @@ const SettingItemRow = ({
               <>
                 {resolvedDescription ? " · " : null}
                 <a
+                  className="cursor-pointer"
                   role="button"
                   tabIndex={0}
                   aria-expanded={isExampleOpen}

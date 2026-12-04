@@ -252,6 +252,8 @@ export const DiscourseContextPopover = ({
   results,
   refresh,
   preview,
+  isOpen,
+  onInteraction,
 }: DiscourseContextOverlayBaseProps & {
   uid: string;
   loading: boolean;
@@ -260,9 +262,13 @@ export const DiscourseContextPopover = ({
   results: DiscourseData["results"];
   refresh?: (ignoreCache?: boolean) => void;
   preview?: boolean;
+  isOpen?: boolean;
+  onInteraction?: (nextOpenState: boolean) => void;
 }) => (
   <Popover
     autoFocus={false}
+    isOpen={isOpen}
+    onInteraction={onInteraction}
     content={
       <div className="roamjs-discourse-context-popover relative max-w-3xl p-4">
         <ContextContent
