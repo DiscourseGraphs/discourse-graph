@@ -206,7 +206,10 @@ const BaseTextPanel = ({
   flushPendingValueRef.current = flushPendingValue;
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
-    if (!onEnter || e.key !== "Enter" || e.nativeEvent.isComposing) return;
+    if (!onEnter || e.key !== "Enter") return;
+    // Ignore the Enter that confirms an IME composition. Safari reports it with
+    // isComposing already false and keyCode 229 (WebKit bug 165004).
+    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
     // An invalid value can't be saved, so Enter leaves it and its error visible.
     if (errorRef.current) return;
     e.preventDefault();
