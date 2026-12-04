@@ -71,6 +71,9 @@ type BaseTextPanelProps = {
   /** Called on Enter in a single-line field, after any pending edit is saved,
    *  so a dialog can close without dropping the debounced write. */
   onEnter?: () => void;
+  /** Saves a pending edit when the panel unmounts instead of dropping it,
+   *  for panels in dialogs that can close right after typing. */
+  saveOnUnmount?: boolean;
 } & RoamBlockSyncProps &
   RowPresentationProps;
 
@@ -133,6 +136,7 @@ const BaseTextPanel = ({
   disabled,
   onChange,
   onEnter,
+  saveOnUnmount,
   parentUid,
   uid,
   order,
@@ -157,8 +161,16 @@ const BaseTextPanel = ({
   });
   const syncToBlock = hasBlockSync ? rawSyncToBlock : undefined;
 
+  // The cleanup reads these refs, so it saves with the latest panel props.
+  const saveOnUnmountRef = useRef(saveOnUnmount);
+  saveOnUnmountRef.current = saveOnUnmount;
+  const flushPendingValueRef = useRef<() => void>(() => undefined);
+
   useEffect(() => {
-    return () => window.clearTimeout(debounceRef.current);
+    return () => {
+      if (saveOnUnmountRef.current) flushPendingValueRef.current();
+      else window.clearTimeout(debounceRef.current);
+    };
   }, []);
 
   const handleChange = (
@@ -191,6 +203,7 @@ const BaseTextPanel = ({
     refreshConfigTree();
     setter(settingKeys, pendingValue);
   };
+  flushPendingValueRef.current = flushPendingValue;
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
     if (!onEnter || e.key !== "Enter" || e.nativeEvent.isComposing) return;

@@ -633,6 +633,7 @@ const SectionItem = memo(
                               uid={child.alias?.uid}
                               parentUid={child.uid}
                               onEnter={closeChildSettings}
+                              saveOnUnmount
                               setter={(_keys, value) => {
                                 const updatedSections = sectionsRef.current.map(
                                   (s) =>
