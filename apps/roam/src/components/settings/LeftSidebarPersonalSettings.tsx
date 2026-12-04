@@ -124,6 +124,17 @@ const SectionItem = memo(
       };
     }, []);
 
+    const closeChildSettings = useCallback(
+      (event?: React.SyntheticEvent<HTMLElement>): void => {
+        // Blueprint's Escape handler doesn't stop propagation, so the keydown
+        // bubbles through the portal and closes the Settings dialog as well.
+        if (event?.type === "keydown") event.stopPropagation();
+        setChildSettingsUid(null);
+        refreshAndNotify();
+      },
+      [],
+    );
+
     const toggleChildrenList = useCallback((sectionUid: string) => {
       setExpandedChildLists((prev) => {
         const next = new Set(prev);
@@ -608,10 +619,7 @@ const SectionItem = memo(
                         </div>
                         <Dialog
                           isOpen={isSettingsOpen}
-                          onClose={() => {
-                            setChildSettingsUid(null);
-                            refreshAndNotify();
-                          }}
+                          onClose={closeChildSettings}
                           title={`Settings for "${childDisplayTitle}"`}
                           style={{ width: "400px" }}
                         >
@@ -624,6 +632,7 @@ const SectionItem = memo(
                               order={0}
                               uid={child.alias?.uid}
                               parentUid={child.uid}
+                              onEnter={closeChildSettings}
                               setter={(_keys, value) => {
                                 const updatedSections = sectionsRef.current.map(
                                   (s) =>
