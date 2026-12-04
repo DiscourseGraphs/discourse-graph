@@ -273,7 +273,9 @@ export const ContextContent = ({
   ) : (
     <div className="flex flex-col items-start">
       {tentativeCount === 0 && <span>No discourse relations found.</span>}
-      <CreateRelationButton sourceNodeUid={uid} onCreated={delayedRefresh} />
+      {preview ? null : (
+        <CreateRelationButton sourceNodeUid={uid} onCreated={delayedRefresh} />
+      )}
     </div>
   );
   if (preview) {
@@ -281,6 +283,7 @@ export const ContextContent = ({
       <div
         onClickCapture={blockLinkNavigation}
         onMouseDownCapture={blockLinkNavigation}
+        onAuxClickCapture={blockLinkNavigation}
       >
         {body}
       </div>

@@ -83,7 +83,14 @@ describe("setting examples", () => {
   });
 
   it("opens the real discourse context popover on mock results, read-only", () => {
-    render(React.createElement(DiscourseContextOverlayExample));
+    const dialogKeyDown = vi.fn();
+    render(
+      React.createElement(
+        "div",
+        { onKeyDown: dialogKeyDown },
+        React.createElement(DiscourseContextOverlayExample),
+      ),
+    );
     const badge = document.querySelector<HTMLElement>(
       ".roamjs-discourse-context-overlay",
     )!;
@@ -110,6 +117,13 @@ describe("setting examples", () => {
       link.dispatchEvent(click);
     });
     expect(click.defaultPrevented).toBe(true);
+
+    act(() => {
+      link.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    expect(dialogKeyDown).not.toHaveBeenCalled();
 
     const writes = graphCalls.filter((c) =>
       /create|update|delete|move|upsert/i.test(c),

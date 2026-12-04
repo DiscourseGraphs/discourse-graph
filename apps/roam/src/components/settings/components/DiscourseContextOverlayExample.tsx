@@ -42,7 +42,13 @@ const EXAMPLE_SCORE = EXAMPLE_RESULTS.reduce(
 );
 
 const DiscourseContextOverlayExample = (): React.ReactElement => (
-  <div className="flex flex-col gap-1 rounded border border-solid border-gray-300 p-3">
+  <div
+    className="flex flex-col gap-1 rounded border border-solid border-gray-300 p-3"
+    // The popover sits inside the Settings dialog, which closes on any Escape that reaches it.
+    onKeyDown={(e) => {
+      if (e.key === "Escape") e.stopPropagation();
+    }}
+  >
     <div className="flex items-center gap-1">
       <span>
         <span className="rm-page-ref__brackets">[[</span>
