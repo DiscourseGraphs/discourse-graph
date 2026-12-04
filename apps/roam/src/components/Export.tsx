@@ -25,7 +25,6 @@ import renderOverlay, {
 } from "roamjs-components/util/renderOverlay";
 import getExportTypes, { updateExportProgress } from "~/utils/getExportTypes";
 import nanoid from "nanoid";
-import apiPost from "roamjs-components/util/apiPost";
 import getCurrentPageUid from "roamjs-components/dom/getCurrentPageUid";
 import getPageTitleByPageUid from "roamjs-components/queries/getPageTitleByPageUid";
 import getExtensionAPI from "roamjs-components/util/extensionApiContext";
@@ -38,8 +37,7 @@ import findDiscourseNode from "../utils/findDiscourseNode";
 import { DEFAULT_CANVAS_PAGE_FORMAT } from "~/index";
 import { Column } from "~/utils/types";
 import { render as renderToast } from "roamjs-components/components/Toast";
-import { getNodeEnv } from "roamjs-components/util/env";
-import apiGet from "roamjs-components/util/apiGet";
+import { nextApiRoot } from "@repo/utils/execContext";
 import apiPut from "roamjs-components/util/apiPut";
 import { ExportGithub } from "./ExportGithub";
 import isLiveBlock from "roamjs-components/queries/isLiveBlock";
@@ -172,6 +170,11 @@ const EXPORT_DESTINATIONS = [
   { id: "github", label: "Send to GitHub", active: true },
 ];
 const SEND_TO_DESTINATIONS = ["page", "graph"];
+// Vercel rejects bodies over 4.5 MB without CORS headers, so the browser
+// cannot see that status; check the size before sending instead.
+const MAX_PDF_REQUEST_BYTES = 4_400_000;
+const PDF_TOO_LARGE_MESSAGE =
+  "This export is too large for PDF. Select fewer pages, or choose another format.";
 const INITIAL_PANEL_TO_TAB_ID: Record<
   NonNullable<ExportDialogProps["initialPanel"]>,
   string
@@ -814,31 +817,36 @@ const ExportDialog: ExportDialogComponent = ({
     files: { title: string; content: string }[],
     filename: string,
   ) => {
-    const preparedFiles = files.map((f) => ({
-      title: JSON.stringify(f.title),
-      content: JSON.stringify(f.content),
-    }));
-    const domain =
-      getNodeEnv() === "development"
-        ? "http://localhost:3003"
-        : "https://api.samepage.network";
-
+    const reportFailure = (reason: string, userMessage: string): void => {
+      setError(userMessage);
+      posthog.capture("Export Dialog: Export Failed", {
+        exportType: "PDF",
+        destination: activeExportDestination,
+        error: reason,
+      });
+    };
+    const body = JSON.stringify({ files });
+    if (new Blob([body]).size > MAX_PDF_REQUEST_BYTES) {
+      reportFailure("request too large", PDF_TOO_LARGE_MESSAGE);
+      return;
+    }
     try {
-      const response = await apiPost({
-        domain,
-        path: "pdf",
-        data: { files: preparedFiles, filename },
+      const response = await fetch(`${nextApiRoot()}/pdf`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
       });
-      const responseData = JSON.parse(response.data);
-      const path = JSON.parse(responseData.body);
-      const download = await apiGet<ArrayBuffer>({
-        domain: "https://samepage.network",
-        path,
-        buffer: true,
-      });
-
-      if (download) {
-        const blob = new Blob([download], { type: "application/zip" });
+      if (response.status === 413) {
+        reportFailure("response too large", PDF_TOO_LARGE_MESSAGE);
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(
+          `PDF export failed: ${response.status} ${await response.text()}`,
+        );
+      }
+      const blob = await response.blob();
+      if (blob.size) {
         saveAs(blob, `${filename}.zip`);
         posthog.capture("Export Dialog: Export Completed", {
           exportType: "PDF",
@@ -848,12 +856,10 @@ const ExportDialog: ExportDialogComponent = ({
       }
       closeDialog();
     } catch (e) {
-      setError("Failed to export files.");
-      posthog.capture("Export Dialog: Export Failed", {
-        exportType: "PDF",
-        destination: activeExportDestination,
-        error: (e as Error).message ?? "unknown error",
-      });
+      reportFailure(
+        (e as Error).message ?? "unknown error",
+        "Failed to export files.",
+      );
     }
   };
   useEffect(() => {

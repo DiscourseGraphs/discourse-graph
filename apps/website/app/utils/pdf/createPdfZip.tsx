@@ -1,0 +1,215 @@
+import React from "react";
+import {
+  Document,
+  Page,
+  Text,
+  StyleSheet,
+  renderToBuffer,
+  View,
+  Link,
+  Image,
+} from "@react-pdf/renderer";
+import JSZip from "jszip";
+import Markdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+// react-pdf resolves the built-in Times variants from fontWeight and fontStyle.
+const FONT_FAMILY = "Times-Roman";
+const MARGIN_BOTTOM = 12;
+const FONT_SIZE = 14;
+
+const styles = StyleSheet.create({
+  body: {
+    fontFamily: FONT_FAMILY,
+    padding: 35,
+  },
+  p: {
+    marginBottom: MARGIN_BOTTOM,
+    fontSize: FONT_SIZE,
+  },
+  listItem: {
+    marginBottom: MARGIN_BOTTOM,
+    fontSize: FONT_SIZE,
+  },
+  link: {
+    color: "blue",
+    textDecoration: "underline",
+  },
+  title: {
+    fontSize: 32,
+    fontFamily: FONT_FAMILY,
+    lineHeight: 1.3,
+  },
+  h1: {
+    fontSize: 28,
+    fontWeight: "bold",
+    fontFamily: FONT_FAMILY,
+    marginBottom: MARGIN_BOTTOM,
+  },
+  h2: {
+    fontSize: 25,
+    fontWeight: "bold",
+    fontFamily: FONT_FAMILY,
+    marginBottom: MARGIN_BOTTOM,
+  },
+  h3: {
+    color: "#5C7080",
+    fontSize: 17,
+    fontWeight: "bold",
+    fontFamily: FONT_FAMILY,
+    marginBottom: MARGIN_BOTTOM,
+  },
+  hr: {
+    marginBottom: MARGIN_BOTTOM,
+    borderBottomWidth: 1,
+    borderBottomColor: "black",
+  },
+  strong: {
+    fontFamily: FONT_FAMILY,
+    fontWeight: "bold",
+  },
+  italic: {
+    fontFamily: FONT_FAMILY,
+    fontStyle: "italic",
+  },
+  strike: {
+    textDecoration: "line-through",
+  },
+  code: {
+    fontFamily: "Courier",
+    marginBottom: MARGIN_BOTTOM,
+    fontSize: FONT_SIZE,
+    backgroundColor: "#f0f0f0",
+    padding: "10px",
+    margin: "10px 0",
+    border: "1px solid #ddd",
+  },
+  blockquote: {
+    fontSize: FONT_SIZE,
+    fontStyle: "italic",
+    backgroundColor: "#F5F8FA",
+    borderLeft: "5px solid #30404D",
+    padding: 20,
+    marginBottom: MARGIN_BOTTOM,
+  },
+  img: {
+    marginBottom: MARGIN_BOTTOM,
+    maxHeight: 250,
+    width: "100%",
+    objectFit: "contain",
+  },
+});
+
+// react-pdf reads any source that is not a URL as a path on the server, so
+// only web URLs may reach it.
+export const isWebUrl = (src: unknown): src is string =>
+  typeof src === "string" && /^https?:\/\//i.test(src);
+
+export const PdfImage = ({
+  src,
+}: {
+  src?: string | Blob;
+}): React.ReactElement | null =>
+  isWebUrl(src) ? <Image style={styles.img} src={src} /> : null;
+
+/**
+ * Inline content must share one Text to flow on a line, but react-pdf cannot
+ * put an Image inside Text, so images split the paragraph into text runs.
+ */
+export const renderParagraphChildren = (
+  children: React.ReactNode,
+): React.ReactNode[] => {
+  const blocks: React.ReactNode[] = [];
+  let run: React.ReactNode[] = [];
+  const flushRun = () => {
+    if (run.length) blocks.push(<Text key={blocks.length}>{run}</Text>);
+    run = [];
+  };
+  React.Children.forEach(children, (child) => {
+    if (React.isValidElement(child) && child.type === PdfImage) {
+      // A refused image renders nothing, so it must not split the text.
+      if (!isWebUrl((child.props as { src?: unknown }).src)) return;
+      flushRun();
+      blocks.push(<View key={blocks.length}>{child}</View>);
+    } else {
+      run.push(child);
+    }
+  });
+  flushRun();
+  return blocks;
+};
+
+const NO_BREAK_SPACE = "\u00a0";
+
+/** react-pdf drops leading spaces, so indentation becomes non-breaking spaces. */
+export const keepIndentation = (code: string): string =>
+  code.replace(/^[ \t]+/gm, (indent) =>
+    indent.replace(/\t/g, "    ").replace(/ /g, NO_BREAK_SPACE),
+  );
+
+const components: Components = {
+  del: ({ children }) => <Text style={styles.strike}>{children}</Text>,
+  em: ({ children }) => <Text style={styles.italic}>{children}</Text>,
+  strong: ({ children }) => <Text style={styles.strong}>{children}</Text>,
+  a: ({ children, href }) => (
+    <Link style={styles.link} src={href ?? ""}>
+      {children}
+    </Link>
+  ),
+  hr: () => <View style={styles.hr} />,
+  input: ({ checked }) => <Text>{checked ? "[x]" : "[ ]"}</Text>,
+  ul: ({ children }) => <Text>{children}</Text>,
+  li: ({ children }) => <Text style={styles.listItem}>{children}</Text>,
+  ol: ({ children }) => <Text style={styles.listItem}>{children}</Text>,
+  h1: ({ children }) => <Text style={styles.h1}>{children}</Text>,
+  h2: ({ children }) => <Text style={styles.h2}>{children}</Text>,
+  h3: ({ children }) => <Text style={styles.h3}>{children}</Text>,
+  br: ({ children }) => <Text>{children}</Text>,
+  code: ({ children }) => (
+    <Text style={styles.code}>
+      {typeof children === "string" ? keepIndentation(children) : children}
+    </Text>
+  ),
+  blockquote: ({ children }) => (
+    <View style={styles.blockquote}>{children}</View>
+  ),
+  img: PdfImage,
+  p: ({ children }) => (
+    <View style={styles.p}>{renderParagraphChildren(children)}</View>
+  ),
+};
+
+export type PdfFile = {
+  title: string;
+  content: string;
+};
+
+const PdfDocument = ({ title, content }: PdfFile) => (
+  <Document>
+    <Page style={styles.body}>
+      <View>
+        <Text style={styles.title}>{title}</Text>
+      </View>
+      <View>
+        <Markdown
+          components={components}
+          remarkPlugins={[[remarkGfm, { singleTilde: false }]]}
+        >
+          {content}
+        </Markdown>
+      </View>
+    </Page>
+  </Document>
+);
+
+/** Renders each file as a PDF named by its title and bundles them in a zip. */
+export const createPdfZip = async (files: PdfFile[]): Promise<Buffer> => {
+  const zip = new JSZip();
+  for (const { title, content } of files) {
+    const pdf = await renderToBuffer(
+      <PdfDocument title={title.replace(/\.pdf$/, "")} content={content} />,
+    );
+    zip.file(title, pdf);
+  }
+  return zip.generateAsync({ type: "nodebuffer" });
+};
