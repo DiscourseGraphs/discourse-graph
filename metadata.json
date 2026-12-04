@@ -51,5 +51,17 @@
       "output_tokens": 12176,
       "api_call_count": 13
     }
+  },
+  "combined_attribution": {
+    "calculated_at": "2026-12-04T04:28:44.988257Z",
+    "agent_lines": 274,
+    "agent_removed": 167,
+    "human_added": 0,
+    "human_modified": 0,
+    "human_removed": 0,
+    "total_committed": 274,
+    "total_lines_changed": 441,
+    "agent_percentage": 100,
+    "metric_version": 2
   }
 }
