@@ -74,7 +74,7 @@ export type SpecImportApplyResult = {
   };
 };
 
-/** Matches only against the vault: two types in one file never merge, since a vault may hold both "Event" and "event". */
+/** Matches only against the vault, so same-file case variants stay separate; apply still merges a repeated id or exact name. */
 export const buildSchemaImportMatchPlan = ({
   schemaFile,
   localNodeTypes,
@@ -416,21 +416,23 @@ export const applySchemaImportSelection = async ({
       continue;
     }
 
-    // A type created this run matches only by id or exact name, so case variants in one file stay separate.
-    const createdNodeTypeMatch = plugin.settings.nodeTypes.find(
-      (nodeType) =>
-        createdNodeTypeIds.has(nodeType.id) &&
-        (nodeType.id === importedNodeType.id ||
-          nodeType.name === importedNodeType.name),
+    const vaultNodeTypes = plugin.settings.nodeTypes.filter(
+      (nodeType) => !createdNodeTypeIds.has(nodeType.id),
     );
-    // Re-matched against live settings, as the plan is a preview-time snapshot.
+    const plannedNodeTypeId =
+      matchPlan.nodeTypeIdMapping.get(nodeTypeId) ?? nodeTypeId;
+    // The vault type the preview showed wins; a type created this run matches only by id or exact name, so case variants stay separate.
     const localMatch =
-      createdNodeTypeMatch ??
+      vaultNodeTypes.find((nodeType) => nodeType.id === plannedNodeTypeId) ??
+      plugin.settings.nodeTypes.find(
+        (nodeType) =>
+          createdNodeTypeIds.has(nodeType.id) &&
+          (nodeType.id === importedNodeType.id ||
+            nodeType.name === importedNodeType.name),
+      ) ??
       findLocalNodeTypeMatch({
-        localNodeTypes: plugin.settings.nodeTypes.filter(
-          (nodeType) => !createdNodeTypeIds.has(nodeType.id),
-        ),
-        id: matchPlan.nodeTypeIdMapping.get(nodeTypeId) ?? nodeTypeId,
+        localNodeTypes: vaultNodeTypes,
+        id: plannedNodeTypeId,
         name: importedNodeType.name,
       });
 
@@ -497,20 +499,24 @@ export const applySchemaImportSelection = async ({
       continue;
     }
 
-    const createdRelationTypeMatch = plugin.settings.relationTypes.find(
-      (relationType) =>
-        createdRelationTypeIds.has(relationType.id) &&
-        (relationType.id === importedRelationType.id ||
-          relationType.label === importedRelationType.label),
+    const vaultRelationTypes = plugin.settings.relationTypes.filter(
+      (relationType) => !createdRelationTypeIds.has(relationType.id),
     );
+    const plannedRelationTypeId =
+      matchPlan.relationTypeIdMapping.get(relationTypeId) ?? relationTypeId;
     const localMatch =
-      createdRelationTypeMatch ??
+      vaultRelationTypes.find(
+        (relationType) => relationType.id === plannedRelationTypeId,
+      ) ??
+      plugin.settings.relationTypes.find(
+        (relationType) =>
+          createdRelationTypeIds.has(relationType.id) &&
+          (relationType.id === importedRelationType.id ||
+            relationType.label === importedRelationType.label),
+      ) ??
       findLocalRelationTypeMatch({
-        localRelationTypes: plugin.settings.relationTypes.filter(
-          (relationType) => !createdRelationTypeIds.has(relationType.id),
-        ),
-        id:
-          matchPlan.relationTypeIdMapping.get(relationTypeId) ?? relationTypeId,
+        localRelationTypes: vaultRelationTypes,
+        id: plannedRelationTypeId,
         label: importedRelationType.label,
       });
 

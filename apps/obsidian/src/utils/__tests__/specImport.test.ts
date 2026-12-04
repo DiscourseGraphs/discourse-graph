@@ -252,4 +252,31 @@ describe("applySchemaImportSelection", () => {
     expect(settings.nodeTypes.map((type) => type.id)).toEqual(["a"]);
     expect(settings.relationTypes.map((type) => type.id)).toEqual(["r1"]);
   });
+
+  it("merges into the vault type the plan matched by id, even after a same-named type was created", async () => {
+    const { settings } = await runImport({
+      schemaFile: schemaFileOf({
+        nodeTypes: [nodeType("a", "Event"), nodeType("c", "Event")],
+        relationTypes: [
+          relationType("r1", "Causes"),
+          relationType("rv", "Causes"),
+        ],
+      }),
+      local: {
+        nodeTypes: [nodeType("c", "Claim")],
+        relationTypes: [relationType("rv", "Supports")],
+      },
+      selection: { nodeTypeIds: ["a", "c"], relationTypeIds: ["r1", "rv"] },
+    });
+    expect(settings.nodeTypes.map((type) => [type.id, type.name])).toEqual([
+      ["c", "Claim"],
+      ["a", "Event"],
+    ]);
+    expect(settings.relationTypes.map((type) => [type.id, type.label])).toEqual(
+      [
+        ["rv", "Supports"],
+        ["r1", "Causes"],
+      ],
+    );
+  });
 });
