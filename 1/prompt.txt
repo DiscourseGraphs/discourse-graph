@@ -346,3 +346,17 @@ It can list `my_file_references` but can't fetch the files: the storage read pol
 
 A role belongs to the whole database cluster, not to a schema, and the schema files can only declare its creation. The migration also grants it to `authenticator`, so the REST layer can switch to it, and sets its statement timeout.
 </pasted_content id="0ca9">
+
+---
+
+Views only, no tables: the design says "SELECT on the tables and views retrieval reads". The doc grants the my_* views and ResourceAccess but none of the base tables, even though anon has Concept, Content and Document. Retrieval only reads the views, so this is narrower and still fits.
+
+keep it wide. dont restrict the tables
+
+---
+
+ok fix the opening "no TO clause" sentence on the PR,
+
+---
+
+wait no. i was simple pointing out the difference between the design and the docs. i think the design is more correct to the intention of retrieval right? correct me if im wrong
