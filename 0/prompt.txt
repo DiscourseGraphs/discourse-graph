@@ -334,3 +334,7 @@ keep it then, add a github inline comment to explain it
 ---
 
 for apps/roam/src/components/settings/DiscourseContextSettings.tsx, should still have the docs and description besides the example
+
+---
+
+Yes, restore it
