@@ -16,6 +16,14 @@ type Props = {
   uid: string;
   results?: DiscourseContextResults;
   overlayRefresh?: (ignoreCache?: boolean) => void;
+  preview?: boolean;
+};
+
+const blockLinkNavigation = (event: React.MouseEvent): void => {
+  if ((event.target as HTMLElement).closest("a")) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
 };
 
 const removeTargetFromResult = (
@@ -31,11 +39,13 @@ const ContextTab = ({
   r,
   groupByTarget,
   onRefresh,
+  preview,
 }: {
   parentUid: string;
   r: DiscourseContextResults[number];
   groupByTarget: boolean;
   onRefresh: (ignoreCache?: boolean) => void;
+  preview: boolean;
 }) => {
   const [subTabId, setSubTabId] = useState(0);
 
@@ -80,6 +90,7 @@ const ContextTab = ({
       columns={columns}
       onRefresh={onRefresh}
       simplified
+      hideMenu={preview}
     />
   );
   return subTabs.length ? (
@@ -103,7 +114,12 @@ const ContextTab = ({
   );
 };
 
-export const ContextContent = ({ uid, results, overlayRefresh }: Props) => {
+export const ContextContent = ({
+  uid,
+  results,
+  overlayRefresh,
+  preview = false,
+}: Props) => {
   const [rawQueryResults, setRawQueryResults] = useState<
     Record<string, DiscourseContextResults[number]>
   >({});
@@ -212,6 +228,7 @@ export const ContextContent = ({ uid, results, overlayRefresh }: Props) => {
                 r={r}
                 groupByTarget={groupByTarget}
                 onRefresh={onRefresh}
+                preview={preview}
               />
             }
           />
@@ -230,11 +247,13 @@ export const ContextContent = ({ uid, results, overlayRefresh }: Props) => {
               setGroupByTarget((e.target as HTMLInputElement).checked)
             }
           />
-          <CreateRelationButton
-            sourceNodeUid={uid}
-            onCreated={delayedRefresh}
-            fill
-          />
+          {preview ? null : (
+            <CreateRelationButton
+              sourceNodeUid={uid}
+              onCreated={delayedRefresh}
+              fill
+            />
+          )}
         </div>
       </Tabs>
     </>
@@ -257,6 +276,16 @@ export const ContextContent = ({ uid, results, overlayRefresh }: Props) => {
       <CreateRelationButton sourceNodeUid={uid} onCreated={delayedRefresh} />
     </div>
   );
+  if (preview) {
+    return (
+      <div
+        onClickCapture={blockLinkNavigation}
+        onMouseDownCapture={blockLinkNavigation}
+      >
+        {body}
+      </div>
+    );
+  }
   return (
     <>
       {body}

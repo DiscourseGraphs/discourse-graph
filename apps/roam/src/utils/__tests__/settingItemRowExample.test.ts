@@ -4,22 +4,46 @@ import { createRoot, type Root } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SettingItemRow from "~/components/settings/components/SettingItemRow";
-import { ROAM_DOCS_ASSETS } from "~/components/settings/utils/docs";
-import { PERSONAL_KEYS } from "~/components/settings/utils/settingKeys";
+import DiscourseContextOverlayExample from "~/components/settings/components/DiscourseContextOverlayExample";
 
 vi.mock("~/utils/getDiscourseNodes", () => ({ default: vi.fn(() => []) }));
 vi.mock("~/utils/getDiscourseRelations", () => ({ default: vi.fn(() => []) }));
+vi.mock("roamjs-components/util/extensionApiContext", () => ({
+  default: vi.fn(() => ({ settings: { get: vi.fn(), set: vi.fn() } })),
+}));
+vi.mock("~/utils/storedRelations", () => ({
+  getStoredRelationsEnabled: vi.fn(() => true),
+}));
 
-describe("SettingItemRow example", () => {
+const { graphCalls } = vi.hoisted(() => {
+  const graphCalls: string[] = [];
+  const recordingApi = (path: string): unknown =>
+    new Proxy(() => undefined, {
+      get: (_, key) => recordingApi(`${path}.${String(key)}`),
+      apply: () => {
+        graphCalls.push(path);
+        return path.endsWith(".q") ? [] : undefined;
+      },
+    });
+  Object.assign(globalThis, { roamAlphaAPI: recordingApi("roamAlphaAPI") });
+  return { graphCalls };
+});
+
+describe("setting examples", () => {
   let container: HTMLDivElement;
   let root: Root;
 
-  const render = (props: React.ComponentProps<typeof SettingItemRow>): void => {
-    act(() => root.render(React.createElement(SettingItemRow, props)));
+  const render = (element: React.ReactElement): void => {
+    act(() => root.render(element));
   };
+  const button = (text: string): HTMLElement | undefined =>
+    [
+      ...document.querySelectorAll<HTMLElement>("a[role='button'], button"),
+    ].find((el) => el.textContent?.trim() === text);
 
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    graphCalls.length = 0;
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -27,88 +51,69 @@ describe("SettingItemRow example", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    document.body.innerHTML = "";
     vi.unstubAllGlobals();
   });
 
-  const overlayRow = {
-    label: "Overlay",
-    settingKeys: [PERSONAL_KEYS.discourseContextOverlay],
-    control: React.createElement("input"),
-  };
-  const trigger = (): HTMLElement | undefined =>
-    [...container.querySelectorAll<HTMLElement>("a[role='button']")].find(
-      (el) => el.textContent === "Show example",
+  it("toggles a row's example open and closed", () => {
+    render(
+      React.createElement(SettingItemRow, {
+        label: "Overlay",
+        description: "Shows a badge.",
+        control: React.createElement("input"),
+        example: React.createElement("div", { id: "the-example" }, "Example"),
+      }),
     );
-  const hoverTrigger = (): void => {
-    act(() => {
-      trigger()!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
-      vi.advanceTimersByTime(500);
-    });
-  };
+    const toggle = button("Show example")!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    act(() => toggle.click());
+    expect(button("Hide example")?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById("the-example")).not.toBeNull();
+  });
 
-  it("offers the Overlay example behind a hover, loading the docs-site image only once opened", () => {
-    vi.useFakeTimers();
-    render(overlayRow);
-    expect(trigger()).toBeDefined();
-    expect(document.querySelector("img")).toBeNull();
-    hoverTrigger();
-    const img = document.querySelector("img");
-    expect(img?.getAttribute("src")).toBe(
-      ROAM_DOCS_ASSETS.discourseContextOverlay,
+  it("renders no example toggle for a row without one", () => {
+    render(
+      React.createElement(SettingItemRow, {
+        label: "Plain",
+        description: "No example here.",
+        control: React.createElement("input"),
+      }),
     );
-    expect(img?.getAttribute("alt")).toBeTruthy();
-    vi.useRealTimers();
+    expect(button("Show example")).toBeUndefined();
   });
 
-  it("falls back to the alt text when the image cannot load", () => {
-    vi.useFakeTimers();
-    render(overlayRow);
-    hoverTrigger();
-    const img = document.querySelector("img")!;
-    const alt = img.getAttribute("alt")!;
+  it("opens the real discourse context popover on mock results, read-only", () => {
+    render(React.createElement(DiscourseContextOverlayExample));
+    const badge = document.querySelector<HTMLElement>(
+      ".roamjs-discourse-context-overlay",
+    )!;
+    expect(badge.textContent).toBe("35");
+    act(() => badge.click());
+
+    const tabs = [...document.querySelectorAll("[role='tab']")].map(
+      (t) => t.textContent,
+    );
+    expect(tabs).toEqual(["(2) Supported By", "(1) Informs"]);
+    expect(document.body.textContent).toContain(
+      "Sleep-deprived mice forget maze routes",
+    );
+    expect(button("Add relation")).toBeUndefined();
+    expect(
+      document.querySelector(".roamjs-query-results-delete-relation"),
+    ).toBeNull();
+
+    const link = document.querySelector<HTMLAnchorElement>(
+      ".roamjs-discourse-context-popover a.rm-page-ref",
+    )!;
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
     act(() => {
-      img.dispatchEvent(new Event("error"));
+      link.dispatchEvent(click);
     });
-    expect(document.querySelector("img")).toBeNull();
-    expect(document.body.textContent).toContain(alt);
-    vi.useRealTimers();
-  });
+    expect(click.defaultPrevented).toBe(true);
 
-  it("leaves keyboard focus on the trigger when the preview opens", () => {
-    vi.useFakeTimers();
-    const frames: FrameRequestCallback[] = [];
-    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
-      frames.push(cb);
-      return frames.length;
-    });
-    render(overlayRow);
-    act(() => {
-      trigger()!.focus();
-      vi.advanceTimersByTime(500);
-    });
-    act(() => frames.splice(0).forEach((cb) => cb(0)));
-    expect(document.querySelector("img")).not.toBeNull();
-    expect(document.activeElement).toBe(trigger());
-    vi.useRealTimers();
-  });
-
-  it("renders no preview for a setting without an example", () => {
-    render({
-      label: "Plain",
-      description: "No example here.",
-      settingKeys: ["not-in-catalog"],
-      control: React.createElement("input"),
-    });
-    expect(trigger()).toBeUndefined();
-  });
-
-  it("skips the example on the inline variant", () => {
-    render({
-      label: "Overlay",
-      settingKeys: [PERSONAL_KEYS.discourseContextOverlay],
-      control: React.createElement("input"),
-      inline: true,
-    });
-    expect(trigger()).toBeUndefined();
+    const writes = graphCalls.filter((c) =>
+      /create|update|delete|move|upsert/i.test(c),
+    );
+    expect(writes).toEqual([]);
   });
 });

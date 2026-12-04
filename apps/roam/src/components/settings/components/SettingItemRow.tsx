@@ -1,20 +1,15 @@
 import React, { useId, useState } from "react";
 import {
+  Collapse,
   Icon,
   type IconName,
   Label,
-  Popover,
-  PopoverInteractionKind,
   Position,
   Tooltip,
 } from "@blueprintjs/core";
 import Description from "~/components/settings/SettingsDescription";
 import { settingAnchor } from "~/components/settings/utils/settingAnchor";
-import {
-  describedSetting,
-  settingExample,
-  type SettingExample,
-} from "~/components/settings/utils/settingsCatalog";
+import { describedSetting } from "~/components/settings/utils/settingsCatalog";
 import { withDocsLink } from "~/components/settings/utils/docs";
 
 /** Per-node settings are `global`: they live on the node type's page, so the whole graph sees them. */
@@ -47,40 +42,6 @@ const SettingScopeIndicator = ({ scope }: { scope: SettingScope }) => {
   );
 };
 
-const SettingExamplePreview = ({
-  src,
-  alt,
-}: SettingExample): React.ReactElement => {
-  const [failed, setFailed] = useState(false);
-  return (
-    <Popover
-      interactionKind={PopoverInteractionKind.HOVER}
-      position={Position.RIGHT}
-      hoverOpenDelay={150}
-      autoFocus={false}
-      enforceFocus={false}
-      content={
-        <div className="dg-setting-row__example p-1">
-          {failed ? (
-            <div className="max-w-xs p-2 text-sm">{alt}</div>
-          ) : (
-            <img
-              src={src}
-              alt={alt}
-              onError={() => setFailed(true)}
-              className="block max-w-2xl"
-            />
-          )}
-        </div>
-      }
-    >
-      <a role="button" tabIndex={0}>
-        Show example
-      </a>
-    </Popover>
-  );
-};
-
 type SettingItemRowProps = {
   label: React.ReactNode;
   description?: React.ReactNode;
@@ -93,6 +54,7 @@ type SettingItemRowProps = {
   error?: string;
   /** Pre-overhaul label, description and control stack, kept for the Export dialog's options. */
   inline?: boolean;
+  example?: React.ReactNode;
 };
 
 const SettingItemRow = ({
@@ -104,8 +66,10 @@ const SettingItemRow = ({
   settingKeys,
   error,
   inline = false,
+  example,
 }: SettingItemRowProps): React.ReactElement => {
   const controlId = useId();
+  const [isExampleOpen, setIsExampleOpen] = useState(false);
   const isAssociated = typeof control === "function";
   // Falls back to the catalog so the row and search read one description.
   const authored =
@@ -133,7 +97,6 @@ const SettingItemRow = ({
   }
   // Description is a sibling of the label: nested, its doc links would toggle the control (ENG-2080).
   const LabelTag = isAssociated ? "label" : "div";
-  const example = settingExample(settingKeys);
 
   return (
     <div
@@ -160,13 +123,30 @@ const SettingItemRow = ({
             {example ? (
               <>
                 {resolvedDescription ? " · " : null}
-                <SettingExamplePreview {...example} />
+                <a
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={isExampleOpen}
+                  onClick={() => setIsExampleOpen((open) => !open)}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" && e.key !== " ") return;
+                    e.preventDefault();
+                    setIsExampleOpen((open) => !open);
+                  }}
+                >
+                  {isExampleOpen ? "Hide example" : "Show example"}
+                </a>
               </>
             ) : null}
           </div>
         ) : null}
         {error ? (
           <div className="text-sm font-medium text-red-700">{error}</div>
+        ) : null}
+        {example ? (
+          <Collapse isOpen={isExampleOpen}>
+            <div className="pt-2">{example}</div>
+          </Collapse>
         ) : null}
       </div>
       <div
