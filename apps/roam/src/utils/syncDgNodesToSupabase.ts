@@ -1,4 +1,5 @@
 import posthog from "posthog-js";
+import { z } from "zod";
 import {
   getAllDiscourseNodesSince,
   nodeTypeSince,
@@ -68,20 +69,27 @@ const SYNC_INTERVAL = "130s";
 const BASE_SYNC_INTERVAL = 5 * 60 * 1000; // 5 minutes
 const SYNC_TIMEOUT = "60s"; // must be less than half the SYNC_INTERVAL.
 const CONCEPT_BATCH_SIZE = 50;
-const END_SYNC_TASK_RESULT_VERSION = 1;
 const DEFAULT_SYNC_TIME = new Date("1970-01-01").getTime();
 
 type SyncPhaseDurations = Record<string, number>;
 
-type SyncTaskInfo = {
-  lastUpdateTime?: Date;
-  nextUpdateTime?: Date;
-  shouldProceed: boolean;
-  failure?: {
-    cause: unknown;
-    context?: Properties;
-  };
-};
+const serverTimestamp = z.string().datetime({ offset: true });
+const syncDecision = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("claimed"),
+    claimId: z.string().uuid(),
+    checkpoint: serverTimestamp.nullable(),
+  }),
+  z.object({
+    status: z.literal("deferred"),
+    retryAfterMs: z.number().int().nonnegative().safe(),
+    retryAt: serverTimestamp.optional(),
+  }),
+]);
+
+type SyncTaskInfo =
+  | z.infer<typeof syncDecision>
+  | { status: "failed"; cause: unknown; context?: Properties };
 
 type EndSyncTaskRpcResult = {
   version?: number;
@@ -168,26 +176,14 @@ const getJsonObject = (
   return data;
 };
 
-const getEndSyncTaskResultVersion = (data: Json | undefined): number => {
-  const result = getJsonObject(data);
-  if (result === null || typeof result.version !== "number") {
-    return 0;
-  }
-
-  return result.version;
-};
-
 const isEndSyncTaskRpcResult = (
   data: Json | undefined,
 ): data is EndSyncTaskRpcResult => {
   const result = getJsonObject(data);
   if (result === null) return false;
 
-  const versionIsSupported =
-    result.version === undefined || typeof result.version === "number";
-
   return (
-    versionIsSupported &&
+    result.version === 1 &&
     typeof result.ok === "boolean" &&
     typeof result.stale === "boolean"
   );
@@ -382,7 +378,7 @@ export const endSyncTask = async ({
   syncFunction,
   status,
   showToast = false,
-  taskStartedAt,
+  claimId,
   context,
   supabaseClient,
   telemetryContext,
@@ -391,7 +387,7 @@ export const endSyncTask = async ({
   syncFunction: string;
   status: Enums<"task_status">;
   showToast: boolean;
-  taskStartedAt: Date;
+  claimId: string;
   context?: SupabaseContext;
   supabaseClient?: DGSupabaseClient;
   telemetryContext?: Properties;
@@ -429,16 +425,16 @@ export const endSyncTask = async ({
         context: getEndTelemetryContext(),
       });
     }
-    const { data, error } = await resolvedClient.rpc("end_sync_task", {
+    const { data, error } = await resolvedClient.rpc("end_sync_task_v2", {
       s_target: resolvedContext.spaceId,
       s_function: syncFunction,
       s_worker: worker,
       s_status: status,
-      s_started_at: taskStartedAt.toISOString(),
+      s_claim_id: claimId,
     });
     if (error) {
-      console.error("endSyncTask: Error calling end_sync_task:", error);
-      const reason = `Supabase end_sync_task RPC failed: ${error.message ?? "Unknown error"}`;
+      console.error("endSyncTask: Error calling end_sync_task_v2:", error);
+      const reason = `Supabase end_sync_task_v2 RPC failed: ${error.message ?? "Unknown error"}`;
       const capturedError = new Error(reason, { cause: error });
       return notifyEndSyncFailure({
         error: capturedError,
@@ -453,28 +449,7 @@ export const endSyncTask = async ({
     }
 
     if (!isEndSyncTaskRpcResult(data)) {
-      const resultVersion = getEndSyncTaskResultVersion(data);
-      if (resultVersion > END_SYNC_TASK_RESULT_VERSION) {
-        const rpcResult: EndSyncTaskRpcResult = {
-          version: resultVersion,
-          ok: true,
-          stale: false,
-          reason: "unsupported_future_result_version",
-        };
-        posthog.capture("Sync end task future result", {
-          ...telemetryContext,
-          endSyncPayload: data,
-          endSyncResult: rpcResult,
-        });
-
-        return {
-          ok: true,
-          stale: false,
-          rpcResult,
-        };
-      }
-
-      const reason = "Supabase end_sync_task returned unexpected payload";
+      const reason = "Supabase end_sync_task_v2 returned unexpected payload";
       const capturedError = new Error(reason);
       return notifyEndSyncFailure({
         error: capturedError,
@@ -504,7 +479,7 @@ export const endSyncTask = async ({
 
     if (rpcResult?.ok === false) {
       const reason =
-        rpcResult.reason || "Supabase end_sync_task returned failure";
+        rpcResult.reason || "Supabase end_sync_task_v2 returned failure";
       const capturedError = new Error(reason);
       return notifyEndSyncFailure({
         error: capturedError,
@@ -532,7 +507,7 @@ export const endSyncTask = async ({
 
     return { ok: true, stale: false, rpcResult };
   } catch (error) {
-    console.error("endSyncTask: Error calling end_sync_task:", error);
+    console.error("endSyncTask: Error calling end_sync_task_v2:", error);
     const reason =
       error instanceof Error
         ? `Unexpected error ending sync task: ${error.message}`
@@ -561,8 +536,7 @@ export const proposeSyncTask = async ({
   context: SupabaseContext;
 }): Promise<SyncTaskInfo> => {
   try {
-    const now = new Date();
-    const { data, error } = await supabaseClient.rpc("propose_sync_task", {
+    const { data, error } = await supabaseClient.rpc("propose_sync_task_v2", {
       s_target: context.spaceId,
       s_function: syncFunction,
       s_worker: worker,
@@ -571,55 +545,21 @@ export const proposeSyncTask = async ({
     });
 
     if (error) {
-      console.error(
-        `proposeSyncTask: propose_sync_task failed - ${error.message}`,
-      );
-      return {
-        shouldProceed: false,
-        failure: {
-          cause: error,
-          context: getSupabaseErrorTelemetry({
-            error,
-            prefix: "proposeSyncError",
-          }),
-        },
-      };
+      throw error;
     }
-
-    if (typeof data === "string") {
-      const timestamp = new Date(data);
-
-      if (timestamp > now) {
-        return {
-          nextUpdateTime: timestamp,
-          shouldProceed: false,
-        };
-      } else {
-        return {
-          lastUpdateTime: timestamp,
-          shouldProceed: true,
-        };
-      }
-    }
-
-    return { shouldProceed: true };
+    return syncDecision.parse(data);
   } catch (error) {
     console.error(
       `proposeSyncTask: Unexpected error while contacting sync-task API:`,
       error,
     );
     return {
-      shouldProceed: false,
-      failure: {
-        cause: error,
-        context:
-          typeof error === "object" && error !== null
-            ? getSupabaseErrorTelemetry({
-                error,
-                prefix: "proposeSyncError",
-              })
-            : undefined,
-      },
+      status: "failed",
+      cause: error,
+      context:
+        typeof error === "object" && error !== null
+          ? getSupabaseErrorTelemetry({ error, prefix: "proposeSyncError" })
+          : undefined,
     };
   }
 };
@@ -1265,9 +1205,8 @@ export const createOrUpdateDiscourseEmbedding = async (
   const attemptId = createRuntimeId();
   const phases: SyncPhaseDurations = {};
   let success = true;
-  let claimed = false;
   const isInitialSync = initialSync; // record state at start
-  let claimedAt: Date | null = null;
+  let claimId: string | undefined;
   let context: SupabaseContext | null = null;
   let supabaseClient: DGSupabaseClient | null = null;
   let userUid = "";
@@ -1299,7 +1238,7 @@ export const createOrUpdateDiscourseEmbedding = async (
       syncFunction,
       context,
       startTime,
-      claimed,
+      claimed: claimId !== undefined,
       phases,
       status,
       reason,
@@ -1335,50 +1274,51 @@ export const createOrUpdateDiscourseEmbedding = async (
     }
     const activeSupabaseClient = supabaseClient;
     const activeContext = context;
-    const { shouldProceed, lastUpdateTime, nextUpdateTime, failure } =
-      await measureSyncPhase({
-        phase: "proposeSyncTask",
-        phases,
-        operation: () =>
-          proposeSyncTask({
-            worker,
-            syncFunction,
-            supabaseClient: activeSupabaseClient,
-            context: activeContext,
-          }),
-      });
-    if (!shouldProceed) {
-      if (nextUpdateTime === undefined) {
-        failureReason = "Can't obtain sync task";
-        failureContext = failure?.context;
-        throw failure?.cause instanceof Error
-          ? failure.cause
-          : new Error(failureReason, { cause: failure?.cause });
-      }
-      console.debug("postponed to ", nextUpdateTime);
-      posthog.capture(
-        "Sync postponed",
-        buildTelemetry({
-          status: "postponed",
-          nextUpdateTime,
-          lastUpdateTime,
+    const decision = await measureSyncPhase({
+      phase: "proposeSyncTask",
+      phases,
+      operation: () =>
+        proposeSyncTask({
+          worker,
+          syncFunction,
+          supabaseClient: activeSupabaseClient,
+          context: activeContext,
         }),
-      );
+    });
+    if (decision.status === "failed") {
+      failureReason = "Can't obtain sync task";
+      failureContext = decision.context;
+      throw decision.cause instanceof Error
+        ? decision.cause
+        : new Error(failureReason, { cause: decision.cause });
+    }
+    if (decision.status === "deferred") {
+      posthog.capture("Sync postponed", {
+        ...buildTelemetry({
+          status: "postponed",
+          nextUpdateTime: decision.retryAt
+            ? new Date(decision.retryAt)
+            : undefined,
+        }),
+        retryAfterMs: decision.retryAfterMs,
+      });
       if (doSync) {
         activeTimeout = setTimeout(
           createOrUpdateDiscourseEmbedding, // eslint-disable-line @typescript-eslint/no-misused-promises
-          Math.max(0, nextUpdateTime.valueOf() - Date.now()) +
-            100 +
-            Math.floor(Math.random() * 200), // avoid stampede
+          Math.min(
+            2_147_483_647,
+            decision.retryAfterMs + 100 + Math.floor(Math.random() * 200),
+          ),
           false,
           sendAll,
         );
       }
       return;
     }
-    claimed = true;
-    const activeClaimedAt = new Date();
-    claimedAt = activeClaimedAt;
+    claimId = decision.claimId;
+    const lastUpdateTime = decision.checkpoint
+      ? new Date(decision.checkpoint)
+      : undefined;
     // Must run before the upserts: a deleted schema still in the database
     // holds its name, so upsert_concepts refuses a recreated schema with that
     // name and the sync fails before reaching a later cleanup.
@@ -1581,7 +1521,7 @@ export const createOrUpdateDiscourseEmbedding = async (
           syncFunction,
           status: "complete",
           showToast,
-          taskStartedAt: activeClaimedAt,
+          claimId: decision.claimId,
           context: activeContext,
           supabaseClient: activeSupabaseClient,
           telemetryContext: buildTelemetry({
@@ -1638,8 +1578,8 @@ export const createOrUpdateDiscourseEmbedding = async (
         ? getSupabaseErrorTelemetry({ error, prefix: "syncError" })
         : {});
     let failedEndResult: EndSyncTaskResult | undefined;
-    const failedClaimedAt = claimedAt;
-    if (failedClaimedAt !== null) {
+    const failedClaimId = claimId;
+    if (failedClaimId !== undefined) {
       failedEndResult = await measureSyncPhase({
         phase: "endSyncTaskFailed",
         phases,
@@ -1649,7 +1589,7 @@ export const createOrUpdateDiscourseEmbedding = async (
             syncFunction,
             status: "failed",
             showToast,
-            taskStartedAt: failedClaimedAt,
+            claimId: failedClaimId,
             context: context || undefined,
             supabaseClient: supabaseClient || undefined,
             telemetryContext: buildTelemetry({ status: "failed", reason }),
