@@ -1,0 +1,17 @@
+/diderot
+
+---
+
+/diderot what do we know about roam sessions?
+
+---
+
+/diderot ask what did Johnny and Michael talk about in their last meeting?
+
+---
+
+/diderot ask why would the page not be indexed? The index is reported to be complete, but indexing was interrupted.
+
+---
+
+/diderot ask how many pilots are we running, and who is using which features?
