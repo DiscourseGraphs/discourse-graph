@@ -53,14 +53,14 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
-      {
-        source: "/id/:id",
+      ...["/id/:id", "/space/:id"].map((source) => ({
+        source,
         // Only server-inlined image bytes can load on the public reader.
         headers: [
           { key: "Content-Security-Policy", value: "img-src data:" },
           { key: "X-Robots-Tag", value: "noindex" },
         ],
-      },
+      })),
       {
         source: "/auth/token",
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
