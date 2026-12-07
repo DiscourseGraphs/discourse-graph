@@ -44,6 +44,27 @@ export const KnownRelationEntities: Record<string, string[]> = {
   request_target: ["mira:request_target"],
 };
 
+// Slots of a node that name another node, such as an Evidence node's source.
+// Each is a term of the JSON-LD context.
+const NODE_SLOTS = ["sourceDocument"] as const;
+export type NodeSlot = (typeof NODE_SLOTS)[number];
+
+// The concepts a node's slots name, by slot.
+export const nodeSlots = (
+  concept: Concept,
+): Partial<Record<NodeSlot, number>> => {
+  if (concept.is_relation || concept.is_schema) return {};
+  const referenceContent = isJsonObject(concept.reference_content ?? null)
+    ? (concept.reference_content as Record<string, Json>)
+    : {};
+  const slots: Partial<Record<NodeSlot, number>> = {};
+  for (const slot of NODE_SLOTS) {
+    const value = referenceContent[slot];
+    if (typeof value === "number") slots[slot] = value;
+  }
+  return slots;
+};
+
 export const KnownSchemaEntities: Record<string, string[]> = {
   ...KnownClassEntities,
   ...KnownRelationEntities,
@@ -155,6 +176,10 @@ export const asJsonLD = ({
       const roleIri = ref(value);
       if (roleIri) extraData[role] = roleIri;
     }
+  }
+  for (const [slot, conceptId] of Object.entries(nodeSlots(concept))) {
+    const slotIri = ref(conceptId);
+    if (slotIri) extraData[slot] = slotIri;
   }
   if (schema !== undefined) {
     types.push(...(KnownSchemaEntities[schema.name] ?? []));

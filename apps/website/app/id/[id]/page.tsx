@@ -242,6 +242,11 @@ const DisplayPage = async ({
         <h1 className="mt-1 text-2xl font-semibold text-slate-900">
           {node.title}
         </h1>
+        {node.sourceDocument && (
+          <p className="mt-2 text-sm text-slate-600">
+            Source: <NodeLink node={node.sourceDocument} />
+          </p>
+        )}
         <p className="mt-2 text-xs text-slate-500">
           {node.authorName && <>By {node.authorName} · </>}
           Created {formatDate(node.created)} · Modified{" "}

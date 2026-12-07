@@ -16,7 +16,8 @@ import {
 } from "~/utils/conversion/nodeLookup";
 import type { FoundNode } from "~/utils/conversion/nodeLookup";
 import { escapeHtml, jsonForScript } from "~/utils/conversion/htmlEscape";
-import { asJsonLD, wrapJsonLd } from "~/utils/conversion/jsonld";
+import { asJsonLD, nodeSlots, wrapJsonLd } from "~/utils/conversion/jsonld";
+import { fetchConceptsByIds } from "~/utils/conversion/conceptQueries";
 import { spaceIri, valueFromParam } from "~/utils/conversion/nodeAddress";
 
 type SegmentData = { params: Promise<{ id: string }> };
@@ -52,10 +53,19 @@ const nodeJsonLd = async ({
       : Promise.resolve(undefined),
   ]);
   const schema = schemaResponse?.data ?? undefined;
+  // The nodes that the node's slots name, so that their IRIs are known.
+  const slotTargets = await fetchConceptsByIds(
+    supabase,
+    Object.values(nodeSlots(concept)),
+  );
   const addresses = await loadConceptAddresses({
     supabase,
     origin,
-    concepts: schema ? [concept, schema] : [concept],
+    concepts: [
+      concept,
+      ...(schema ? [schema] : []),
+      ...Object.values(slotTargets),
+    ],
   });
   if ("failure" in addresses) return undefined;
   return wrapJsonLd({

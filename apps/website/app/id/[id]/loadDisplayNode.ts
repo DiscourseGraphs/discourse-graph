@@ -13,7 +13,12 @@ import {
   createPublicClient,
   visitorClient,
 } from "~/utils/supabase/public";
-import { asJsonLD, schemaLabel, wrapJsonLd } from "~/utils/conversion/jsonld";
+import {
+  asJsonLD,
+  nodeSlots,
+  schemaLabel,
+  wrapJsonLd,
+} from "~/utils/conversion/jsonld";
 import {
   fetchNodeTitles,
   findNode,
@@ -84,6 +89,8 @@ export type DisplayNode = {
   dataUrl: string;
   bodyUrl: string;
   relationGroups: RelationGroup[];
+  // For an Evidence node or the like: the source it cites, when visible.
+  sourceDocument?: LinkedNode;
   // For a relation shown on its own: what it links.
   endpoints?: { label: string; source?: LinkedNode; destination?: LinkedNode };
   // For a relation type: the label read in the other direction.
@@ -279,6 +286,7 @@ const listableSpaces = async (
     ...node.relationGroups.flatMap((group) => group.nodes),
     node.endpoints?.source,
     node.endpoints?.destination,
+    node.sourceDocument,
     ...(node.instances ?? []),
     ...(node.relationInstances ?? []).flatMap((r) => [r.source, r.destination]),
   ];
@@ -318,6 +326,7 @@ const withListableSpaceLinks = (
       source: keep(node.endpoints.source),
       destination: keep(node.endpoints.destination),
     },
+    sourceDocument: keep(node.sourceDocument),
     instances: node.instances?.map(keep),
     relationInstances: node.relationInstances?.map((relation) => ({
       ...relation,
@@ -396,6 +405,7 @@ export const loadDisplayNode = cache(
       throw new Error(addresses.failure.error?.message);
 
     const schema = concept.schema_id ? concepts[concept.schema_id] : undefined;
+    const sourceDocumentId = nodeSlots(concept).sourceDocument;
     const title = contents.find((c) => c.variant === "direct");
     const schemaRid = concept.schema_id
       ? addresses.ridOf(concept.schema_id)
@@ -446,6 +456,15 @@ export const loadDisplayNode = cache(
         addresses,
       }),
       endpoints: relationEnds,
+      sourceDocument: sourceDocumentId
+        ? linkedNode({
+            conceptId: sourceDocumentId,
+            homeSpaceId: concept.space_id,
+            concepts,
+            titles,
+            addresses,
+          })
+        : undefined,
       complement: kind === "relationType" ? complement : undefined,
       instances:
         kind === "nodeType"

@@ -13,7 +13,8 @@ import {
   defaultOptionsHandler,
 } from "~/utils/supabase/apiUtils";
 import { visitorClient } from "~/utils/supabase/public";
-import { asJsonLD, wrapJsonLd } from "~/utils/conversion/jsonld";
+import { asJsonLD, nodeSlots, wrapJsonLd } from "~/utils/conversion/jsonld";
+import { fetchConceptsByIds } from "~/utils/conversion/conceptQueries";
 import { MIMETYPES, type DocType } from "~/utils/conversion/convert";
 import {
   findNode,
@@ -121,10 +122,20 @@ export const GET = readableFromAnyOrigin(
         );
     }
 
+    // The nodes that the node's slots name, so that their IRIs are known.
+    const slotTargets = await fetchConceptsByIds(
+      supabase,
+      Object.values(nodeSlots(concept)),
+    );
     const addresses = await loadConceptAddresses({
       supabase,
       origin,
-      concepts: [concept, ...relations, ...Object.values(schemas)],
+      concepts: [
+        concept,
+        ...relations,
+        ...Object.values(schemas),
+        ...Object.values(slotTargets),
+      ],
     });
     if ("failure" in addresses)
       return createApiResponse(request, addresses.failure);
