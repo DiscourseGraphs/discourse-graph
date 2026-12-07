@@ -1,0 +1,41 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M98JNVWZE6QB4RXQDES4XY0A",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 11,
+  "files_touched": [
+    "apps/website/public/docs/roam/dg-schema02.PNG",
+    "packages/database/doc/security_model.md",
+    "packages/database/features/mcpReader.feature",
+    "packages/database/features/step-definitions/stepdefs.ts",
+    "packages/database/supabase/.gitignore",
+    "packages/database/supabase/config.toml",
+    "packages/database/supabase/migrations/20261204120000_mcp_reader_role.sql",
+    "packages/database/supabase/schemas/mcp_reader.sql",
+    "packages/database/supabase/supabase.lock"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 84,
+    "cache_creation_tokens": 174885,
+    "cache_read_tokens": 4995685,
+    "output_tokens": 23315,
+    "api_call_count": 31,
+    "subagent_tokens": {
+      "input_tokens": 4,
+      "cache_creation_tokens": 9382,
+      "cache_read_tokens": 4599,
+      "output_tokens": 1072,
+      "api_call_count": 2
+    }
+  }
+}
