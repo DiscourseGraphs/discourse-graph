@@ -1,0 +1,287 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M98JNRWA5YR32J1F36Z37Y1J",
+  "session_id": "4d876e61-8023-402a-84ca-1e389e0a4451",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-07T15:41:38.046717Z",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "save_step_count": 2,
+  "files_touched": [
+    "apps/website/public/docs/roam/dg-schema02.PNG",
+    "packages/database/supabase/.gitignore",
+    "packages/database/supabase/config.toml",
+    "packages/database/supabase/supabase.lock"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "25c9927db590",
+  "checkpoint_transcript_start": 1370,
+  "transcript_lines_at_start": 1370,
+  "compact_transcript_start": 170,
+  "token_usage": {
+    "input_tokens": 2,
+    "cache_creation_tokens": 884,
+    "cache_read_tokens": 143957,
+    "output_tokens": 299,
+    "api_call_count": 1,
+    "subagent_tokens": {
+      "input_tokens": 0,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 0,
+      "output_tokens": 0,
+      "api_call_count": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01WV1t1KacLQq6FjwYuaV1US",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "scope-check"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "25c9927db590",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 889,
+        "end": 890,
+        "entry_ids": [
+          "85624a9b-aeb8-43a1-92a1-20b2fc679ca3"
+        ],
+        "tool_use_id": "toolu_01WV1t1KacLQq6FjwYuaV1US"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01WV1t1KacLQq6FjwYuaV1US"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: scope-check",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_012a3jWJxySypZ8avoXBTc2m",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "dg-pr-adherence-check"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "25c9927db590",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 896,
+        "end": 897,
+        "entry_ids": [
+          "118acbfe-4bd4-4e76-9314-efd121e48199"
+        ],
+        "tool_use_id": "toolu_012a3jWJxySypZ8avoXBTc2m"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_012a3jWJxySypZ8avoXBTc2m"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: dg-pr-adherence-check",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01KUchvNRgKzHNyNFGDYsepQ",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "dg-delegated-full-review"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "25c9927db590",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 927,
+        "end": 928,
+        "entry_ids": [
+          "d072f305-b266-4084-8805-c1a6b175943d"
+        ],
+        "tool_use_id": "toolu_01KUchvNRgKzHNyNFGDYsepQ"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01KUchvNRgKzHNyNFGDYsepQ"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: dg-delegated-full-review",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01WRDJ7tSnciJjpHF2gnDib4",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "scope-check"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "25c9927db590",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 1052,
+        "end": 1053,
+        "entry_ids": [
+          "c61223df-15a6-4fbd-b32b-a0f020f175d9"
+        ],
+        "tool_use_id": "toolu_01WRDJ7tSnciJjpHF2gnDib4"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01WRDJ7tSnciJjpHF2gnDib4"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: scope-check",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01HA6UjST9Jd4XAU5UdAnow3",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "dg-pr-adherence-check"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "25c9927db590",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 1061,
+        "end": 1062,
+        "entry_ids": [
+          "18863e75-3ec6-4c12-9f47-2bc3a614190b"
+        ],
+        "tool_use_id": "toolu_01HA6UjST9Jd4XAU5UdAnow3"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01HA6UjST9Jd4XAU5UdAnow3"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: dg-pr-adherence-check",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_018Vzx21Pw37MyTjjjAYfJRa",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "dg-delegated-full-review"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "25c9927db590",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 1080,
+        "end": 1081,
+        "entry_ids": [
+          "65691fdf-bc41-429e-a6c1-3e07545a82ff"
+        ],
+        "tool_use_id": "toolu_018Vzx21Pw37MyTjjjAYfJRa"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_018Vzx21Pw37MyTjjjAYfJRa"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: dg-delegated-full-review",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 2
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-12-07T15:41:37.872936Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 1726,
+    "human_modified": 304,
+    "human_removed": 0,
+    "total_committed": 1726,
+    "total_lines_changed": 12028,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 1332,
+      "user_lines_removed": 1,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        "Default/Cache/No_Vary_Search/journal.baj": 1,
+        "Default/IndexedDB/https_roamresearch.com_0.indexeddb.leveldb/CURRENT": 1,
+        "Default/IndexedDB/https_roamresearch.com_0.indexeddb.leveldb/LOG": 6,
+        "Default/Local Storage/leveldb/CURRENT": 1,
+        "Default/Local Storage/leveldb/LOG": 2,
+        "Default/Service Worker/Database/CURRENT": 1,
+        "Default/Service Worker/Database/LOG": 2,
+        "Default/Session Storage/CURRENT": 1,
+        "Default/Session Storage/LOG": 2,
+        "Default/shared_proto_db/CURRENT": 1,
+        "Default/shared_proto_db/LOG": 2,
+        "Default/shared_proto_db/metadata/CURRENT": 1,
+        "Default/shared_proto_db/metadata/LOG": 2,
+        "openspec/changes/headless-mcp-retrieval/.openspec.yaml": 2,
+        "openspec/changes/headless-mcp-retrieval/README.md": 3,
+        "openspec/changes/headless-mcp-retrieval/design.md": 348,
+        "openspec/changes/headless-mcp-retrieval/proposal.md": 59,
+        "openspec/changes/headless-mcp-retrieval/specs/agent-read-access/spec.md": 89,
+        "openspec/changes/headless-mcp-retrieval/specs/discourse-mcp/spec.md": 77,
+        "openspec/changes/headless-mcp-retrieval/specs/discourse-retrieval/spec.md": 171,
+        "openspec/changes/headless-mcp-retrieval/specs/headless-retrieval-api/spec.md": 56,
+        "openspec/changes/headless-mcp-retrieval/tasks.md": 168,
+        "openspec/config.yaml": 32,
+        "packages/database/supabase/.gitignore": 4,
+        "packages/database/supabase/config.toml": 4,
+        "packages/database/supabase/supabase.lock": 296
+      },
+      "user_removed_per_file": {
+        "packages/database/supabase/config.toml": 1
+      }
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 1332,
+      "agent_lines_removed": 1
+    }
+  ]
+}
