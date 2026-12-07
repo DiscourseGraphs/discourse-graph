@@ -34,7 +34,6 @@ export const selectedNode: ImportableNode = {
   spaceId: 2,
   spaceName: "Research",
   groupId: "group",
-  selected: true,
 };
 
 type Row = Record<string, unknown>;
