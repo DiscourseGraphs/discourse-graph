@@ -15,7 +15,11 @@ import {
 import { visitorClient } from "~/utils/supabase/public";
 import { asJsonLD, wrapJsonLd } from "~/utils/conversion/jsonld";
 import { MIMETYPES, type DocType } from "~/utils/conversion/convert";
-import { findNode, loadConceptAddresses } from "~/utils/conversion/nodeLookup";
+import {
+  findNode,
+  loadConceptAddresses,
+  withLinkedPageRefs,
+} from "~/utils/conversion/nodeLookup";
 import {
   nodeContentUrl,
   nodeDataUrl,
@@ -59,7 +63,11 @@ export const GET = readableFromAnyOrigin(
     const supabase = await visitorClient();
     const found = await findNode({ supabase, rid });
     if ("failure" in found) return createApiResponse(request, found.failure);
-    const { space, concept, contents } = found;
+    const { space, concept, contents } = await withLinkedPageRefs({
+      supabase,
+      origin,
+      found,
+    });
     const platform = space.platform;
     const fullContents = contents.find((c) => c.variant === "full");
     const title = contents.find((c) => c.variant === "direct");

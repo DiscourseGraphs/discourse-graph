@@ -17,6 +17,7 @@ import { asJsonLD, schemaLabel, wrapJsonLd } from "~/utils/conversion/jsonld";
 import {
   fetchNodeTitles,
   findNode,
+  withLinkedPageRefs,
   loadConceptAddresses,
   type ConceptAddresses,
 } from "~/utils/conversion/nodeLookup";
@@ -340,8 +341,12 @@ export const loadDisplayNode = cache(
     ]);
     if ("failure" in found) return undefined;
     const isPublic = signedIn ? await isPubliclyVisible(rid) : true;
-    const { space, concept, contents } = found;
     const origin = await requestOrigin();
+    const { space, concept, contents } = await withLinkedPageRefs({
+      supabase,
+      origin,
+      found,
+    });
 
     // A type's instances, taken over all types, list the space, so they show
     // only to visitors who may list it.

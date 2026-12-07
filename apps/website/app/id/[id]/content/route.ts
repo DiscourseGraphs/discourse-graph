@@ -9,7 +9,11 @@ import {
 } from "~/utils/supabase/apiUtils";
 import { visitorClient } from "~/utils/supabase/public";
 import { convert, MIMETYPES, type DocType } from "~/utils/conversion/convert";
-import { findNode, loadConceptAddresses } from "~/utils/conversion/nodeLookup";
+import {
+  findNode,
+  loadConceptAddresses,
+  withLinkedPageRefs,
+} from "~/utils/conversion/nodeLookup";
 import type { FoundNode } from "~/utils/conversion/nodeLookup";
 import { escapeHtml, jsonForScript } from "~/utils/conversion/htmlEscape";
 import { asJsonLD, wrapJsonLd } from "~/utils/conversion/jsonld";
@@ -86,8 +90,14 @@ export const GET = readableFromAnyOrigin(
     const targetFormat: DocType =
       format in MIMETYPES ? (format as DocType) : "html";
     const supabase = await visitorClient();
-    const found = await findNode({ supabase, rid });
-    if ("failure" in found) return createApiResponse(request, found.failure);
+    const unlinked = await findNode({ supabase, rid });
+    if ("failure" in unlinked)
+      return createApiResponse(request, unlinked.failure);
+    const found = await withLinkedPageRefs({
+      supabase,
+      origin: request.nextUrl.origin,
+      found: unlinked,
+    });
     const { space, contents } = found;
     const fullContents = contents.find((c) => c.variant === "full");
     if (!fullContents)

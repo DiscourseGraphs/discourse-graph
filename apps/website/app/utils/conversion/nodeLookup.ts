@@ -9,6 +9,13 @@ import {
   nodePath,
   ridOfConcept,
 } from "~/utils/conversion/nodeAddress";
+import {
+  linkPageRefs,
+  linkWikilinks,
+  notePathOf,
+  pageRefTitles,
+  wikilinkTargets,
+} from "~/utils/conversion/pageRefs";
 
 type Space = Tables<"Space">;
 type Concept = ColumnRow<"Concept">;
@@ -220,4 +227,153 @@ export const fetchNodeTitles = async ({
     }
   }
   return titles;
+};
+
+// Titles can be long, and `.in()` filters go in the GET URL.
+const REF_TITLE_BATCH_SIZE = 20;
+
+// The node pages that the titles name in the space, among nodes the reader
+// can see, keyed by title.
+const nodePagesByTitle = async ({
+  supabase,
+  origin,
+  space,
+  titles,
+}: {
+  supabase: DGSupabaseClient;
+  origin: string;
+  space: Space;
+  titles: string[];
+}): Promise<Map<string, string>> => {
+  const localIdsByTitle = new Map<string, string>();
+  for (let start = 0; start < titles.length; start += REF_TITLE_BATCH_SIZE) {
+    const response = await supabase
+      .from("Content")
+      .select("source_local_id, text")
+      .eq("space_id", space.id)
+      .eq("variant", "direct")
+      .in("text", titles.slice(start, start + REF_TITLE_BATCH_SIZE));
+    if (response.error) throw new Error(response.error.message);
+    for (const { source_local_id, text } of response.data)
+      if (source_local_id) localIdsByTitle.set(text, source_local_id);
+  }
+  const localIds = [...new Set(localIdsByTitle.values())];
+  const isSchemaByLocalId = new Map<string, boolean>();
+  for (let start = 0; start < localIds.length; start += TITLE_BATCH_SIZE) {
+    const response = await supabase
+      .from("Concept")
+      .select("source_local_id, is_schema")
+      .eq("space_id", space.id)
+      .in("source_local_id", localIds.slice(start, start + TITLE_BATCH_SIZE));
+    if (response.error) throw new Error(response.error.message);
+    for (const { source_local_id, is_schema } of response.data)
+      if (source_local_id) isSchemaByLocalId.set(source_local_id, is_schema);
+  }
+  const pages = new Map<string, string>();
+  for (const [title, localId] of localIdsByTitle) {
+    const isSchema = isSchemaByLocalId.get(localId);
+    if (isSchema === undefined) continue;
+    const rid = ridOfConcept({ spaceUrl: space.url, localId, isSchema });
+    pages.set(title, `${origin}${nodePath(rid)}`);
+  }
+  return pages;
+};
+
+// PostgREST filter values in double quotes escape `\` and `"`.
+const quoted = (value: string): string =>
+  `"${value.replace(/[\\"]/g, "\\$&")}"`;
+
+// The node pages that Obsidian wikilink targets name in the space, among nodes
+// the reader can see, keyed by target. `Concept.name` is the note's vault path.
+const notePagesByTarget = async ({
+  supabase,
+  origin,
+  space,
+  targets,
+}: {
+  supabase: DGSupabaseClient;
+  origin: string;
+  space: Space;
+  targets: string[];
+}): Promise<Map<string, string>> => {
+  const localIdByPath = new Map<string, string>();
+  for (let start = 0; start < targets.length; start += REF_TITLE_BATCH_SIZE) {
+    const conditions = targets
+      .slice(start, start + REF_TITLE_BATCH_SIZE)
+      .flatMap((target) => [
+        `name.eq.${quoted(`${target}.md`)}`,
+        `name.like.${quoted(`*/${target}.md`)}`,
+      ]);
+    const response = await supabase
+      .from("Concept")
+      .select("source_local_id, name")
+      .eq("space_id", space.id)
+      .eq("is_schema", false)
+      .eq("is_relation", false)
+      .or(conditions.join(","));
+    if (response.error) throw new Error(response.error.message);
+    for (const { source_local_id, name } of response.data)
+      if (source_local_id) localIdByPath.set(name, source_local_id);
+  }
+  const paths = [...localIdByPath.keys()];
+  const pages = new Map<string, string>();
+  for (const target of targets) {
+    const path = notePathOf(target, paths);
+    const localId = path && localIdByPath.get(path);
+    if (!localId) continue;
+    const rid = ridOfConcept({ spaceUrl: space.url, localId, isSchema: false });
+    pages.set(target, `${origin}${nodePath(rid)}`);
+  }
+  return pages;
+};
+
+// Rewrites the body's references to visible nodes as links to their pages.
+const linkReferences = async ({
+  supabase,
+  origin,
+  space,
+  text,
+}: {
+  supabase: DGSupabaseClient;
+  origin: string;
+  space: Space;
+  text: string;
+}): Promise<string> => {
+  if (space.platform === "Obsidian") {
+    const targets = wikilinkTargets(text);
+    if (!targets.length) return text;
+    const pages = await notePagesByTarget({ supabase, origin, space, targets });
+    return pages.size
+      ? linkWikilinks(text, (target) => pages.get(target))
+      : text;
+  }
+  const titles = pageRefTitles(text);
+  if (!titles.length) return text;
+  const pages = await nodePagesByTitle({ supabase, origin, space, titles });
+  return pages.size ? linkPageRefs(text, (title) => pages.get(title)) : text;
+};
+
+// The node with its body's references to visible nodes turned into links.
+export const withLinkedPageRefs = async ({
+  supabase,
+  origin,
+  found,
+}: {
+  supabase: DGSupabaseClient;
+  origin: string;
+  found: FoundNode;
+}): Promise<FoundNode> => {
+  const full = found.contents.find((c) => c.variant === "full");
+  if (!full) return found;
+  const text = await linkReferences({
+    supabase,
+    origin,
+    space: found.space,
+    text: full.text,
+  });
+  if (text === full.text) return found;
+  return {
+    ...found,
+    contents: found.contents.map((c) => (c === full ? { ...c, text } : c)),
+  };
 };
