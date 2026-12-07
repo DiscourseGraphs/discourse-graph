@@ -1,0 +1,38 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M98JP942TMSXWW5YZQY85GKA",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "apps/roam/src/components/DiscourseContext.tsx",
+    "apps/roam/src/components/DiscourseContextOverlay.tsx",
+    "apps/roam/src/components/settings/DiscourseContextSettings.tsx",
+    "apps/roam/src/components/settings/components/BlockPropSettingPanels.tsx",
+    "apps/roam/src/components/settings/components/DiscourseContextOverlayExample.tsx",
+    "apps/roam/src/components/settings/components/SettingItemRow.tsx",
+    "apps/roam/src/components/settings/navigation/SettingsSearchField.tsx",
+    "apps/roam/src/components/settings/utils/docs.tsx",
+    "apps/roam/src/components/settings/utils/settingsCatalog.ts",
+    "apps/roam/src/utils/__tests__/settingItemRowExample.test.ts",
+    "apps/website/public/docs/roam/dg-schema02.PNG",
+    "packages/database/supabase/.gitignore",
+    "packages/database/supabase/config.toml"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0
+  }
+}
