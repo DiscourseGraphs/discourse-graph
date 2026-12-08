@@ -175,6 +175,9 @@ const INITIAL_PANEL_TO_TAB_ID: Record<
 
 type WebShareStatus = "loading" | "private" | "public" | "error";
 
+// The dialog unmounts on close, but file retries should survive reopening it.
+const failedShareRefsByNode = new Map<string, string[]>();
+
 const exportDestinationById = Object.fromEntries(
   EXPORT_DESTINATIONS.map((ed) => [ed.id, ed]),
 );
@@ -273,7 +276,10 @@ const ExportDialog: ExportDialogComponent = ({
   const [groupsError, setGroupsError] = useState("");
   const [publishError, setPublishError] = useState("");
   const [shareError, setShareError] = useState("");
-  const [shareFailedRefs, setShareFailedRefs] = useState<string[]>([]);
+  const [shareFailures, setShareFailures] = useState<{
+    nodeKey: string;
+    refs: string[];
+  }>();
   const [webShare, setWebShare] = useState<{
     uid: string;
     status: WebShareStatus;
@@ -301,6 +307,13 @@ const ExportDialog: ExportDialogComponent = ({
       ? singleNode
       : undefined;
   const shareNodeUid = shareNode?.uid;
+  const shareNodeKey =
+    shareNodeUid &&
+    `${canonicalRoamUrl(window.roamAlphaAPI.graph.name)}/${shareNodeUid}`;
+  const shareFailedRefs =
+    shareFailures && shareFailures.nodeKey === shareNodeKey
+      ? shareFailures.refs
+      : [];
   const webShareStatus =
     webShare && webShare.uid === shareNodeUid ? webShare.status : "loading";
   const shareUrl =
@@ -930,8 +943,11 @@ const ExportDialog: ExportDialogComponent = ({
   useEffect(() => {
     setWebShare(undefined);
     setShareError("");
-    setShareFailedRefs([]);
-  }, [isOpen, shareNodeUid]);
+    const refs = shareNodeKey && failedShareRefsByNode.get(shareNodeKey);
+    setShareFailures(
+      shareNodeKey && refs ? { nodeKey: shareNodeKey, refs } : undefined,
+    );
+  }, [isOpen, shareNodeKey]);
   useEffect(() => {
     if (
       !isOpen ||
@@ -964,6 +980,13 @@ const ExportDialog: ExportDialogComponent = ({
       active = false;
     };
   }, [isOpen, selectedTabId, shareNodeUid, webShareStatus]);
+
+  const rememberShareFailures = (refs: string[]): void => {
+    if (!shareNodeKey) return;
+    if (refs.length) failedShareRefsByNode.set(shareNodeKey, refs);
+    else failedShareRefsByNode.delete(shareNodeKey);
+    setShareFailures({ nodeKey: shareNodeKey, refs });
+  };
 
   const handlePublish = async (target: "web" | "group"): Promise<void> => {
     const webNode = target === "web" ? shareNode : undefined;
@@ -1050,7 +1073,7 @@ const ExportDialog: ExportDialogComponent = ({
           return;
         }
         setWebShare({ uid: webNode.uid, status: "public" });
-        setShareFailedRefs(assets.failed.map(({ sourceRef }) => sourceRef));
+        rememberShareFailures(assets.failed.map(({ sourceRef }) => sourceRef));
         if (!assets.tooLarge.length && !assets.failed.length) return;
       }
       renderToast({
@@ -1110,7 +1133,7 @@ const ExportDialog: ExportDialogComponent = ({
           failedRefs: shareFailedRefs,
         }),
       );
-      setShareFailedRefs(assets.failed.map(({ sourceRef }) => sourceRef));
+      rememberShareFailures(assets.failed.map(({ sourceRef }) => sourceRef));
       if (assets.failed.length)
         setShareError("Some files could not be copied.");
       else if (assets.tooLarge.length)

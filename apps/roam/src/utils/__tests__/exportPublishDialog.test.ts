@@ -338,7 +338,7 @@ it.each(["export", null] as const)(
   },
 );
 
-it("retries failed files without publishing the node again", async () => {
+it("retries failed files after reopening Share without publishing the node again", async () => {
   mocks.retryPublishedNodeAssets.mockResolvedValue([]);
   mocks.publish.mockResolvedValue({
     publishedNodeUids: ["one"],
@@ -350,6 +350,12 @@ it("retries failed files without publishing the node again", async () => {
 
   await showDialog({ uids: ["one"] });
   await click("button", "Create link");
+  expect(publicLink()?.value).toMatch(/\/id\//);
+
+  act(() => root.unmount());
+  root = createRoot(container);
+  mocks.getPublicEndpointIds.mockResolvedValue(new Set(["one"]));
+  await showDialog({ uids: ["one"] });
   expect(publicLink()?.value).toMatch(/\/id\//);
   await click("button", "Retry files");
   expect(mocks.retryPublishedNodeAssets).toHaveBeenCalledWith(
