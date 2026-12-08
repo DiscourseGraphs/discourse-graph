@@ -3,14 +3,18 @@ import React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react-dom/test-utils";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import ExportDialog from "~/components/Export";
+import ExportDialog, { type ExportDialogProps } from "~/components/Export";
 import { EVERYONE_UID } from "@repo/database/lib/groups";
+import type { NodeAssetResult } from "~/utils/publishNodeAssets";
 
 const mocks = vi.hoisted(() => ({
   getMyGroups: vi.fn(),
   getPublicEndpointIds: vi.fn(),
+  getSupabaseContext: vi.fn(),
   getAllPublishedIdsByGroup: vi.fn(),
   publish: vi.fn(),
+  publishNodeAssets: vi.fn(),
+  nodeUidsWithTypeToCrossApp: vi.fn(),
   getFeatureFlag: vi.fn(),
   isNodeSharingEnabled: vi.fn(),
   findDiscourseNode: vi.fn(),
@@ -30,7 +34,7 @@ vi.mock("~/utils/publishNodesToGroups", () => ({
 }));
 vi.mock("~/utils/supabaseContext", () => ({
   getLoggedInClient: () => Promise.resolve({}),
-  getSupabaseContext: () => Promise.resolve({ spaceId: 42 }),
+  getSupabaseContext: mocks.getSupabaseContext,
 }));
 vi.mock("~/components/settings/utils/accessors", () => ({
   bulkReadSettings: () => ({ globalSettings: {} }),
@@ -77,7 +81,14 @@ vi.mock("~/components/StoredRelationsWarning", () => ({ default: () => null }));
 vi.mock("~/utils/internalError", () => ({ default: vi.fn() }));
 vi.mock("~/utils/refreshConfigTree", () => ({ default: vi.fn() }));
 vi.mock("~/utils/publishNodeAssets", () => ({
-  summarizeAssetResults: () => ({ tooLarge: [], failed: [] }),
+  publishNodeAssets: mocks.publishNodeAssets,
+  summarizeAssetResults: (results: NodeAssetResult[]) => ({
+    tooLarge: [],
+    failed: results.filter((result) => result.status === "failed"),
+  }),
+}));
+vi.mock("~/utils/roamToCrossAppConverters", () => ({
+  nodeUidsWithTypeToCrossApp: mocks.nodeUidsWithTypeToCrossApp,
 }));
 vi.mock("~/utils/getDiscourseNodes", () => ({}));
 vi.mock("~/utils/getDiscourseRelations", () => ({}));
@@ -114,6 +125,7 @@ beforeEach(() => {
     value: { writeText: mocks.writeText },
   });
   mocks.getFeatureFlag.mockReturnValue(true);
+  mocks.getSupabaseContext.mockResolvedValue({ spaceId: 42 });
   mocks.isNodeSharingEnabled.mockReturnValue(true);
   mocks.findDiscourseNode.mockReturnValue({ backedBy: "user", type: "claim" });
   mocks.getMyGroups.mockResolvedValue([]);
@@ -132,7 +144,15 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, "clipboard");
 });
 
-const showDialog = async (isOpen: boolean, uids: string[]): Promise<void> => {
+const showDialog = async ({
+  isOpen = true,
+  uids,
+  initialPanel = "share",
+}: {
+  isOpen?: boolean;
+  uids: string[];
+  initialPanel?: ExportDialogProps["initialPanel"];
+}): Promise<void> => {
   await act(async () => {
     await Promise.resolve();
     root.render(
@@ -140,7 +160,7 @@ const showDialog = async (isOpen: boolean, uids: string[]): Promise<void> => {
         isOpen,
         onClose: close,
         results: uids.map((uid) => ({ uid, text: uid })),
-        initialPanel: "share",
+        initialPanel,
       }),
     );
   });
@@ -169,7 +189,7 @@ const publicLink = (): HTMLInputElement | null =>
 
 it("publishes one node only when Create link is clicked and copies the resulting URL", async () => {
   const uid = "published";
-  await showDialog(true, [uid]);
+  await showDialog({ uids: [uid] });
   expect(shareTabs()[0]).toBe("Share");
   expect(
     document.querySelector('[role=tab][aria-selected="true"]')?.textContent,
@@ -201,10 +221,10 @@ it("publishes one node only when Create link is clicked and copies the resulting
     expect.objectContaining({ content: "Link copied", intent: "success" }),
   );
 
-  await showDialog(false, [uid]);
+  await showDialog({ isOpen: false, uids: [uid] });
 
   mocks.getPublicEndpointIds.mockResolvedValue(new Set([uid]));
-  await showDialog(true, [uid]);
+  await showDialog({ uids: [uid] });
   expect(publicLink()?.value).toBe(url);
   await click("button", "Copy link");
   expect(mocks.publish).toHaveBeenCalledOnce();
@@ -213,7 +233,7 @@ it("publishes one node only when Create link is clicked and copies the resulting
 it("keeps the Publish tab available when the web flag is off", async () => {
   mocks.getFeatureFlag.mockReturnValue(false);
 
-  await showDialog(true, ["published"]);
+  await showDialog({ uids: ["published"] });
 
   expect(shareTabs()).toEqual(["Send To", "Export", "Publish"]);
   expect(
@@ -232,7 +252,7 @@ it("keeps existing groups available when the public status lookup fails", async 
     private: new Set(["published"]),
   });
 
-  await showDialog(true, ["published"]);
+  await showDialog({ uids: ["published"] });
 
   expect(document.body.textContent).toContain(
     "Could not check for a public link.",
@@ -264,7 +284,7 @@ it.each([["one"], ["one", "two"]])(
       failedGroupIds: [],
       assetResults: [],
     });
-    await showDialog(true, uids);
+    await showDialog({ uids });
     if (uids.length > 1) {
       expect(shareTabs()).not.toContain("Share");
       expect(mocks.getPublicEndpointIds).not.toHaveBeenCalled();
@@ -291,7 +311,7 @@ it("does not show a link when the public grant fails", async () => {
     failedGroupIds: [EVERYONE_UID],
     assetResults: [],
   });
-  await showDialog(true, ["one"]);
+  await showDialog({ uids: ["one"] });
   await click("button", "Create link");
   expect(publicLink()).toBeNull();
   expect(document.querySelector("[role=alert]")?.textContent).toContain(
@@ -302,7 +322,42 @@ it("does not show a link when the public grant fails", async () => {
 
 it("does not offer web sharing for an imported node", async () => {
   mocks.readImportedSourceIdentity.mockReturnValue({ sourceNodeRid: "source" });
-  await showDialog(true, ["imported"]);
+  await showDialog({ uids: ["imported"] });
   expect(shareTabs()).not.toContain("Share");
   expect(mocks.getPublicEndpointIds).not.toHaveBeenCalled();
+});
+
+it("waits for the Share tab before checking for a public link during local export", async () => {
+  await showDialog({ uids: ["one"], initialPanel: "export" });
+  expect(mocks.getSupabaseContext).not.toHaveBeenCalled();
+  expect(mocks.getPublicEndpointIds).not.toHaveBeenCalled();
+
+  await click("[role=tab]", "Share");
+  expect(mocks.getPublicEndpointIds).toHaveBeenCalledOnce();
+  await click("[role=tab]", "Export");
+  await click("[role=tab]", "Share");
+  expect(mocks.getPublicEndpointIds).toHaveBeenCalledOnce();
+});
+
+it("retries failed files without publishing the node again", async () => {
+  const nodes = [{ localId: "one" }];
+  mocks.nodeUidsWithTypeToCrossApp.mockResolvedValue(nodes);
+  mocks.publishNodeAssets.mockResolvedValue([]);
+  mocks.publish.mockResolvedValue({
+    publishedNodeUids: ["one"],
+    failedUpsertUids: [],
+    okGroupIds: [EVERYONE_UID],
+    failedGroupIds: [],
+    assetResults: [{ status: "failed" }],
+  });
+
+  await showDialog({ uids: ["one"] });
+  await click("button", "Create link");
+  expect(publicLink()?.value).toMatch(/\/id\//);
+  await click("button", "Retry files");
+  expect(mocks.publishNodeAssets).toHaveBeenCalledWith(
+    expect.objectContaining({ spaceId: 42, nodes }),
+  );
+  expect(mocks.publish).toHaveBeenCalledOnce();
+  expect(document.body.textContent).not.toContain("Retry files");
 });

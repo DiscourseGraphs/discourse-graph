@@ -99,7 +99,11 @@ import {
   publishNodeUidsWithTypeToGroups,
   type NodeUidWithType,
 } from "~/utils/publishNodesToGroups";
-import { summarizeAssetResults } from "~/utils/publishNodeAssets";
+import {
+  publishNodeAssets,
+  summarizeAssetResults,
+} from "~/utils/publishNodeAssets";
+import { nodeUidsWithTypeToCrossApp } from "~/utils/roamToCrossAppConverters";
 import { getLoggedInClient, getSupabaseContext } from "~/utils/supabaseContext";
 import {
   bulkReadSettings,
@@ -270,11 +274,11 @@ const ExportDialog: ExportDialogComponent = ({
   const [groupsError, setGroupsError] = useState("");
   const [publishError, setPublishError] = useState("");
   const [shareError, setShareError] = useState("");
+  const [shareAssetsFailed, setShareAssetsFailed] = useState(false);
   const [webShare, setWebShare] = useState<{
     uid: string;
     status: WebShareStatus;
   }>();
-  const [shareLookupAttempt, setShareLookupAttempt] = useState(0);
 
   const publishableNodes = useMemo(
     () =>
@@ -928,7 +932,16 @@ const ExportDialog: ExportDialogComponent = ({
   useEffect(() => {
     setWebShare(undefined);
     setShareError("");
-    if (!isOpen || !shareNodeUid) return;
+    setShareAssetsFailed(false);
+  }, [isOpen, shareNodeUid]);
+  useEffect(() => {
+    if (
+      !isOpen ||
+      selectedTabId !== "share" ||
+      !shareNodeUid ||
+      webShareStatus !== "loading"
+    )
+      return;
     let active = true;
     void (async () => {
       try {
@@ -952,7 +965,7 @@ const ExportDialog: ExportDialogComponent = ({
     return () => {
       active = false;
     };
-  }, [isOpen, shareNodeUid, shareLookupAttempt]);
+  }, [isOpen, selectedTabId, shareNodeUid, webShareStatus]);
 
   const handlePublish = async (target: "web" | "group"): Promise<void> => {
     const webNode = target === "web" ? shareNode : undefined;
@@ -1039,6 +1052,7 @@ const ExportDialog: ExportDialogComponent = ({
           return;
         }
         setWebShare({ uid: webNode.uid, status: "public" });
+        setShareAssetsFailed(assets.failed.length > 0);
         if (!assets.tooLarge.length && !assets.failed.length) return;
       }
       renderToast({
@@ -1079,6 +1093,37 @@ const ExportDialog: ExportDialogComponent = ({
       });
     } catch {
       setShareError("Could not copy the link. You can copy it from the field.");
+    }
+  };
+
+  const retryShareAssets = async (): Promise<void> => {
+    if (!shareNode || !shareUrl || !shareAssetsFailed) return;
+    setShareError("");
+    setLoading(true);
+    try {
+      const client = await getLoggedInClient();
+      const context = await getSupabaseContext();
+      if (!client || !context) throw new Error("Could not connect to sync.");
+      const nodes = await nodeUidsWithTypeToCrossApp([shareNode]);
+      const assets = summarizeAssetResults(
+        await publishNodeAssets({ client, spaceId: context.spaceId, nodes }),
+      );
+      setShareAssetsFailed(assets.failed.length > 0);
+      if (assets.failed.length)
+        setShareError("Some files could not be copied.");
+      else if (assets.tooLarge.length)
+        setShareError("Some files are too large to copy.");
+      else
+        renderToast({
+          content: "Files copied",
+          intent: "success",
+          id: "query-builder-share-files-copied",
+        });
+    } catch (error) {
+      internalError({ error, type: "Share Link File Retry Failed" });
+      setShareError("Could not copy the files. Try again.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -1409,7 +1454,7 @@ const ExportDialog: ExportDialogComponent = ({
             <Button
               text="Retry"
               intent={Intent.PRIMARY}
-              onClick={() => setShareLookupAttempt((attempt) => attempt + 1)}
+              onClick={() => setWebShare(undefined)}
             />
           )}
           {webShareStatus === "private" && (
@@ -1418,6 +1463,13 @@ const ExportDialog: ExportDialogComponent = ({
               intent={Intent.PRIMARY}
               loading={loading}
               onClick={() => void handlePublish("web")}
+            />
+          )}
+          {shareUrl && shareAssetsFailed && (
+            <Button
+              text="Retry files"
+              loading={loading}
+              onClick={() => void retryShareAssets()}
             />
           )}
           {shareUrl && (
