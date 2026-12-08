@@ -1,6 +1,7 @@
 import { Button } from "@blueprintjs/core";
 import posthog from "posthog-js";
 import React from "react";
+import { getFeatureFlag } from "~/components/settings/utils/accessors";
 import { handleTitleAdditions } from "~/utils/handleTitleAdditions";
 import { openShareNodeDialog } from "~/utils/openShareNodeDialog";
 
@@ -14,21 +15,24 @@ const PublishNodeTitleButton = ({
   uid: string;
   title: string;
   nodeType: string;
-}): JSX.Element => (
-  <Button
-    text="Publish"
-    icon="upload"
-    minimal
-    outlined
-    onClick={() => {
-      posthog.capture("Share Node: Page Title Button Triggered", {
-        pageUid: uid,
-        nodeType,
-      });
-      openShareNodeDialog({ uid, title, nodeType });
-    }}
-  />
-);
+}): JSX.Element => {
+  const webEnabled = getFeatureFlag("Enable web publishing");
+  return (
+    <Button
+      text={webEnabled ? "Share" : "Publish"}
+      icon={webEnabled ? "link" : "upload"}
+      minimal
+      outlined
+      onClick={() => {
+        posthog.capture("Share Node: Page Title Button Triggered", {
+          pageUid: uid,
+          nodeType,
+        });
+        openShareNodeDialog({ uid, title, nodeType });
+      }}
+    />
+  );
+};
 
 export const renderPublishNodeTitleButton = ({
   h1,

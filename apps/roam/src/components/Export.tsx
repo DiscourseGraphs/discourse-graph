@@ -1,5 +1,4 @@
 import {
-  Alert,
   Button,
   Checkbox,
   Classes,
@@ -94,6 +93,7 @@ import {
 import { spaceUriAndLocalIdToRid } from "@repo/database/lib/rid";
 import { displayUrlForRid } from "@repo/utils/execContext";
 import canonicalRoamUrl from "~/utils/canonicalRoamUrl";
+import { readImportedSourceIdentity } from "~/utils/importedSourceIdentity";
 import {
   getAllPublishedIdsByGroup,
   publishNodeUidsWithTypeToGroups,
@@ -110,18 +110,6 @@ import StoredRelationsWarning from "~/components/StoredRelationsWarning";
 import refreshConfigTree from "~/utils/refreshConfigTree";
 import ExportOptions from "./ExportOptions";
 import Description from "~/components/settings/SettingsDescription";
-
-const publishTargetsLabel = ({
-  publishedToWeb,
-  okGroupCount,
-}: {
-  publishedToWeb: boolean;
-  okGroupCount: number;
-}): string => {
-  const groups = `${okGroupCount} group${okGroupCount === 1 ? "" : "s"}`;
-  if (!publishedToWeb) return groups;
-  return okGroupCount === 0 ? "the web" : `the web and ${groups}`;
-};
 
 const ExportProgress = ({ id }: { id: string }) => {
   const [progress, setProgress] = useState(0);
@@ -159,7 +147,7 @@ export type ExportDialogProps = {
   title?: string;
   columns?: Column[];
   isExportDiscourseGraph?: boolean;
-  initialPanel?: "sendTo" | "export" | "publish";
+  initialPanel?: "share" | "sendTo" | "export" | "publish";
 };
 
 type ExportDialogComponent = (
@@ -176,10 +164,13 @@ const INITIAL_PANEL_TO_TAB_ID: Record<
   NonNullable<ExportDialogProps["initialPanel"]>,
   string
 > = {
+  share: "share",
   sendTo: "sendto",
   export: "export",
   publish: "publish",
 };
+
+type WebShareStatus = "loading" | "private" | "public" | "error";
 
 const exportDestinationById = Object.fromEntries(
   EXPORT_DESTINATIONS.map((ed) => [ed.id, ed]),
@@ -250,11 +241,6 @@ const ExportDialog: ExportDialogComponent = ({
   const [livePages, setLivePages] = useState<Result[]>([]);
   const webEnabled = getFeatureFlag("Enable web publishing");
   const sharingEnabled = useMemo(() => isNodeSharingEnabled(), []);
-  const [selectedTabId, setSelectedTabId] = useState("sendto");
-  useEffect(() => {
-    if (initialPanel === "publish" && !sharingEnabled) return;
-    if (initialPanel) setSelectedTabId(INITIAL_PANEL_TO_TAB_ID[initialPanel]);
-  }, [initialPanel, sharingEnabled]);
   const [includeDiscourseContext, setIncludeDiscourseContext] = useState(false);
   const [exportOptionsOpen, setExportOptionsOpen] = useState(false);
   const exportOptionsOpened = useRef(false);
@@ -283,10 +269,12 @@ const ExportDialog: ExportDialogComponent = ({
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
   const [groupsError, setGroupsError] = useState("");
   const [publishError, setPublishError] = useState("");
-  const [allNodesPublishedToWeb, setAllNodesPublishedToWeb] = useState(false);
-  const [publishToWebOverride, setPublishToWebOverride] = useState<boolean>();
-  const publishToWeb = publishToWebOverride ?? allNodesPublishedToWeb;
-  const [confirmWebOpen, setConfirmWebOpen] = useState(false);
+  const [shareError, setShareError] = useState("");
+  const [webShare, setWebShare] = useState<{
+    uid: string;
+    status: WebShareStatus;
+  }>();
+  const [shareLookupAttempt, setShareLookupAttempt] = useState(0);
 
   const publishableNodes = useMemo(
     () =>
@@ -303,6 +291,36 @@ const ExportDialog: ExportDialogComponent = ({
     [results, sharingEnabled],
   );
   const nonDiscourseCount = results.length - publishableNodes.length;
+  const singleNode =
+    webEnabled && results.length === 1 ? publishableNodes[0] : undefined;
+  const shareNode =
+    singleNode && !readImportedSourceIdentity(singleNode.uid)
+      ? singleNode
+      : undefined;
+  const shareNodeUid = shareNode?.uid;
+  const webShareStatus =
+    webShare && webShare.uid === shareNodeUid ? webShare.status : "loading";
+  const shareUrl =
+    shareNodeUid && webShareStatus === "public"
+      ? displayUrlForRid(
+          spaceUriAndLocalIdToRid(
+            canonicalRoamUrl(window.roamAlphaAPI.graph.name),
+            shareNodeUid,
+            "note",
+          ),
+        )
+      : undefined;
+  const defaultTabId = shareNodeUid ? "share" : "sendto";
+  const requestedPanel =
+    initialPanel === "share" && !shareNodeUid ? "publish" : initialPanel;
+  const initialTabId =
+    requestedPanel && (requestedPanel !== "publish" || sharingEnabled)
+      ? INITIAL_PANEL_TO_TAB_ID[requestedPanel]
+      : defaultTabId;
+  const [selectedTabId, setSelectedTabId] = useState(initialTabId);
+  useEffect(() => {
+    if (isOpen) setSelectedTabId(initialTabId);
+  }, [isOpen, initialTabId]);
 
   const writeFileToRepo = async ({
     filename,
@@ -861,9 +879,6 @@ const ExportDialog: ExportDialogComponent = ({
     setGroupsLoaded(false);
     setSelectedGroupIds([]);
     setGroupsError("");
-    setAllNodesPublishedToWeb(false);
-    setPublishToWebOverride(undefined);
-    setConfirmWebOpen(false);
   }, [isOpen]);
   useEffect(() => {
     if (!sharingEnabled || !isOpen || selectedTabId !== "publish") return;
@@ -875,39 +890,26 @@ const ExportDialog: ExportDialogComponent = ({
       try {
         const client = await getLoggedInClient();
         if (!client) throw new Error("Could not connect to sync.");
-        const groups = await getMyGroups(client);
+        const groups = (await getMyGroups(client)).filter(
+          ({ id }) => id !== EVERYONE_UID,
+        );
         const context = await getSupabaseContext();
         let preselectedGroupIds: string[] = [];
-        let preselectWeb = false;
         if (context && publishableNodes.length) {
-          const spaceId = context.spaceId;
           const groupIds = groups.map(({ id }) => id);
           const sourceLocalIds = publishableNodes.map(({ uid }) => uid);
-          const [publishedIdsByGroup, publicNodeIds] = await Promise.all([
-            getAllPublishedIdsByGroup({
-              client,
-              spaceId,
-              groupIds,
-              sourceLocalIds,
-            }),
-            webEnabled
-              ? getPublicEndpointIds({
-                  spaceId,
-                  endpoints: sourceLocalIds.map((id) => ({ id })),
-                }).catch((error: unknown) => {
-                  console.error("Could not load web publishing status:", error);
-                  return new Set<string>();
-                })
-              : new Set<string>(),
-          ]);
+          const publishedIdsByGroup = await getAllPublishedIdsByGroup({
+            client,
+            spaceId: context.spaceId,
+            groupIds,
+            sourceLocalIds,
+          });
           preselectedGroupIds = groupIds.filter((id) =>
             sourceLocalIds.every((uid) => publishedIdsByGroup[id].has(uid)),
           );
-          preselectWeb = sourceLocalIds.every((uid) => publicNodeIds.has(uid));
         }
         if (!active) return;
         setSelectedGroupIds(preselectedGroupIds);
-        setAllNodesPublishedToWeb(preselectWeb);
         setMyGroups(groups);
       } catch (e) {
         if (active)
@@ -922,15 +924,42 @@ const ExportDialog: ExportDialogComponent = ({
     return () => {
       active = false;
     };
-  }, [sharingEnabled, isOpen, selectedTabId, publishableNodes, webEnabled]);
+  }, [sharingEnabled, isOpen, selectedTabId, publishableNodes]);
+  useEffect(() => {
+    setWebShare(undefined);
+    setShareError("");
+    if (!isOpen || !shareNodeUid) return;
+    let active = true;
+    void (async () => {
+      try {
+        const context = await getSupabaseContext();
+        if (!context) throw new Error("Could not connect to sync.");
+        const publicIds = await getPublicEndpointIds({
+          spaceId: context.spaceId,
+          endpoints: [{ id: shareNodeUid }],
+        });
+        if (active)
+          setWebShare({
+            uid: shareNodeUid,
+            status: publicIds.has(shareNodeUid) ? "public" : "private",
+          });
+      } catch (error) {
+        if (!active) return;
+        console.error("Could not load web publishing status:", error);
+        setWebShare({ uid: shareNodeUid, status: "error" });
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isOpen, shareNodeUid, shareLookupAttempt]);
 
-  const requestPublish = (): void => {
-    if (webEnabled && publishToWeb) setConfirmWebOpen(true);
-    else void handlePublish();
-  };
-
-  const handlePublish = async () => {
-    setPublishError("");
+  const handlePublish = async (target: "web" | "group"): Promise<void> => {
+    const webNode = target === "web" ? shareNode : undefined;
+    if (target === "web" && (!webNode || webShareStatus !== "private")) return;
+    const setTargetError = webNode ? setShareError : setPublishError;
+    const nodeUids = webNode ? [webNode] : publishableNodes;
+    setTargetError("");
     setLoading(true);
     try {
       const client = await getLoggedInClient();
@@ -945,17 +974,14 @@ const ExportDialog: ExportDialogComponent = ({
       } = await publishNodeUidsWithTypeToGroups({
         client,
         spaceId: context.spaceId,
-        groupIds:
-          webEnabled && publishToWeb
-            ? [...selectedGroupIds, EVERYONE_UID]
-            : selectedGroupIds,
-        nodeUids: publishableNodes,
+        groupIds: webNode ? [EVERYONE_UID] : selectedGroupIds,
+        nodeUids,
       });
       const publishedToWeb = okGroupIds.includes(EVERYONE_UID);
       const okGroupCount = okGroupIds.filter(
         (id) => id !== EVERYONE_UID,
       ).length;
-      const selectedNodeUids = new Set(publishableNodes.map((n) => n.uid));
+      const selectedNodeUids = new Set(nodeUids.map((n) => n.uid));
       const failedNodeCount = failedUpsertUids.filter((uid) =>
         selectedNodeUids.has(uid),
       ).length;
@@ -974,11 +1000,14 @@ const ExportDialog: ExportDialogComponent = ({
         assetFailedCount: assets.failed.length,
       });
       const hasPublishedNodes = publishedNodeUids.length > 0;
+      const targetLabel = publishedToWeb
+        ? "the web"
+        : `${okGroupCount} group${okGroupCount === 1 ? "" : "s"}`;
       const messages = hasPublishedNodes
         ? [
             `Published ${publishedNodeUids.length} node${
               publishedNodeUids.length === 1 ? "" : "s"
-            } to ${publishTargetsLabel({ publishedToWeb, okGroupCount })}.`,
+            } to ${targetLabel}.`,
           ]
         : ["No nodes were published."];
       if (failedNodeCount)
@@ -1002,34 +1031,18 @@ const ExportDialog: ExportDialogComponent = ({
         messages.push(
           `${assets.failed.length} file${
             assets.failed.length === 1 ? "" : "s"
-          } could not be copied. Publish again to retry.`,
+          } could not be copied.${webNode ? "" : " Publish again to retry."}`,
         );
-      const [publishedUid] = publishedNodeUids;
-      const viewerUrl =
-        publishedToWeb && publishedNodeUids.length === 1 && publishedUid
-          ? displayUrlForRid(
-              spaceUriAndLocalIdToRid(
-                canonicalRoamUrl(window.roamAlphaAPI.graph.name),
-                publishedUid,
-                "note",
-              ),
-            )
-          : undefined;
+      if (webNode) {
+        if (!publishedToWeb || !publishedNodeUids.includes(webNode.uid)) {
+          setShareError("Could not create the link. Try again.");
+          return;
+        }
+        setWebShare({ uid: webNode.uid, status: "public" });
+        if (!assets.tooLarge.length && !assets.failed.length) return;
+      }
       renderToast({
-        content: (
-          <>
-            {messages.join(" ")}
-            {viewerUrl && (
-              <>
-                {" "}
-                <a href={viewerUrl} target="_blank" rel="noopener noreferrer">
-                  Open published node
-                </a>
-              </>
-            )}
-          </>
-        ),
-        timeout: viewerUrl ? 0 : undefined,
+        content: messages.join(" "),
         intent:
           failedGroupIds.length ||
           failedNodeCount ||
@@ -1040,7 +1053,7 @@ const ExportDialog: ExportDialogComponent = ({
             : "success",
         id: "query-builder-publish-success",
       });
-      if (hasPublishedNodes) closeDialog();
+      if (hasPublishedNodes && !webNode) closeDialog();
     } catch (e) {
       internalError({
         error: e as Error,
@@ -1048,9 +1061,24 @@ const ExportDialog: ExportDialogComponent = ({
         userMessage:
           "Looks like there was an error publishing. The team has been notified.",
       });
-      setPublishError((e as Error).message);
+      setTargetError((e as Error).message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const copyShareLink = async (): Promise<void> => {
+    if (!shareUrl) return;
+    setShareError("");
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      renderToast({
+        content: "Link copied",
+        intent: "success",
+        id: "query-builder-share-link-copied",
+      });
+    } catch {
+      setShareError("Could not copy the link. You can copy it from the field.");
     }
   };
 
@@ -1344,6 +1372,67 @@ const ExportDialog: ExportDialogComponent = ({
     </>
   );
 
+  const SharePanel = (
+    <>
+      <div className={Classes.DIALOG_BODY}>
+        <p>
+          Anyone with the link can read this node, its type, and its relations
+          to other public nodes. Forwarding the link gives others the same read
+          access.
+        </p>
+        {webShareStatus === "loading" && <p>Checking for a public link…</p>}
+        {webShareStatus === "error" && (
+          <p className="text-red-700">Could not check for a public link.</p>
+        )}
+        {webShareStatus === "private" && (
+          <>
+            <p>Create a link to publish this node to the web.</p>
+            <StoredRelationsWarning className="mb-4" />
+          </>
+        )}
+        {shareUrl && (
+          <Label>
+            Public link
+            <InputGroup readOnly value={shareUrl} />
+          </Label>
+        )}
+        {shareError && (
+          <p className="text-red-700" role="alert">
+            {shareError}
+          </p>
+        )}
+      </div>
+      <div className={Classes.DIALOG_FOOTER}>
+        <div className={Classes.DIALOG_FOOTER_ACTIONS}>
+          <Button text="Close" onClick={closeDialog} disabled={loading} />
+          {webShareStatus === "error" && (
+            <Button
+              text="Retry"
+              intent={Intent.PRIMARY}
+              onClick={() => setShareLookupAttempt((attempt) => attempt + 1)}
+            />
+          )}
+          {webShareStatus === "private" && (
+            <Button
+              text="Create link"
+              intent={Intent.PRIMARY}
+              loading={loading}
+              onClick={() => void handlePublish("web")}
+            />
+          )}
+          {shareUrl && (
+            <Button
+              text="Copy link"
+              icon="duplicate"
+              intent={Intent.PRIMARY}
+              onClick={() => void copyShareLink()}
+            />
+          )}
+        </div>
+      </div>
+    </>
+  );
+
   const PublishPanel = (
     <>
       <div className={Classes.DIALOG_BODY}>
@@ -1354,23 +1443,6 @@ const ExportDialog: ExportDialogComponent = ({
           <div className="my-2.5">{groupsError}</div>
         ) : (
           <>
-            {webEnabled && (
-              <>
-                <Checkbox
-                  checked={publishToWeb}
-                  label="Publish to the web"
-                  onChange={(e) =>
-                    setPublishToWebOverride(
-                      (e.target as HTMLInputElement).checked,
-                    )
-                  }
-                />
-                <div className="mb-2.5 text-xs opacity-75">
-                  Anyone with the link can read these nodes, their types, and
-                  their relations to other public nodes.
-                </div>
-              </>
-            )}
             {myGroups.length === 0 ? (
               <div className="my-2.5">
                 You are not a member of any sharing group.
@@ -1414,38 +1486,17 @@ const ExportDialog: ExportDialogComponent = ({
           <Button
             text={"Publish"}
             intent={Intent.PRIMARY}
-            onClick={requestPublish}
+            onClick={() => void handlePublish("group")}
             loading={loading}
             disabled={
               loading ||
-              (selectedGroupIds.length === 0 &&
-                !(webEnabled && publishToWeb)) ||
+              selectedGroupIds.length === 0 ||
               publishableNodes.length === 0
             }
             style={{ minWidth: 64 }}
           />
         </div>
       </div>
-      <Alert
-        isOpen={confirmWebOpen}
-        cancelButtonText="Cancel"
-        confirmButtonText="Publish to the web"
-        intent={Intent.WARNING}
-        onCancel={() => setConfirmWebOpen(false)}
-        onConfirm={() => {
-          setConfirmWebOpen(false);
-          void handlePublish();
-        }}
-      >
-        <p>
-          Anyone with the link will be able to read{" "}
-          {publishableNodes.length === 1
-            ? "this node"
-            : `these ${publishableNodes.length} nodes`}
-          , their types, and their relations to other public nodes. Search
-          engines may index them.
-        </p>
-      </Alert>
     </>
   );
 
@@ -1472,6 +1523,7 @@ const ExportDialog: ExportDialogComponent = ({
             });
           }}
         >
+          {shareNode && <Tab id="share" title="Share" panel={SharePanel} />}
           <Tab id="sendto" title="Send To" panel={SendToPanel} />
           <Tab id="export" title="Export" panel={ExportPanel} />
           {sharingEnabled && (

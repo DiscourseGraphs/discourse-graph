@@ -12,6 +12,6 @@ export const openShareNodeDialog = ({
   exportRender({
     results: [{ uid, text: title, type: nodeType }],
     isExportDiscourseGraph: true,
-    initialPanel: "publish",
+    initialPanel: "share",
   });
 };
