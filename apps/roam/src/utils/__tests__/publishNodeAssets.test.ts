@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CrossAppNode } from "@repo/database/crossAppContracts";
 import { contentTypes } from "@repo/content-model";
 import { MAX_ASSET_BYTES } from "@repo/database/lib/assetLimits";
-import { publishNodeAssets, summarizeAssetResults } from "../publishNodeAssets";
+import {
+  publishNodeAssets,
+  retryPublishedNodeAssets,
+  summarizeAssetResults,
+} from "../publishNodeAssets";
 import {
   IMAGE,
   makeClient,
@@ -33,6 +37,48 @@ describe("publishNodeAssets", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("retries only failed URLs the published body still references without deleting other files", async () => {
+    mockAssetReads({});
+    const removed = IMAGE.replace("lqP2ioVNC3", "removed");
+    const unfailed = IMAGE.replace("lqP2ioVNC3", "unfailed");
+    const query = {
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: {
+          text: `${MARKDOWN}\n![](${unfailed})`,
+          created: "2026-06-12T14:00:00.000Z",
+          last_modified: "2026-06-12T15:00:00.000Z",
+        },
+        error: null,
+      }),
+    };
+    const from = harness.from.getMockImplementation()!;
+    harness.from.mockImplementation((table) => {
+      const operations = from(table);
+      if (table === "my_contents") {
+        operations.select.mockReturnValue(
+          query as unknown as ReturnType<typeof operations.select>,
+        );
+      }
+      return operations;
+    });
+
+    await retryPublishedNodeAssets({
+      client: harness.client,
+      spaceId: 20,
+      sourceLocalId: "tgWb6JozF",
+      failedRefs: [IMAGE, removed],
+    });
+
+    expect(query.eq).toHaveBeenCalledWith("variant", "full");
+    expect(query.eq).toHaveBeenCalledWith(
+      "content_type",
+      contentTypes.roamMarkdown,
+    );
+    expect(harness.filepaths()).toEqual([IMAGE]);
+    expect(harness.deleteCount()).toBe(0);
   });
 
   it("records a reference whose filepath is the URL from the markdown", async () => {

@@ -100,10 +100,9 @@ import {
   type NodeUidWithType,
 } from "~/utils/publishNodesToGroups";
 import {
-  publishNodeAssets,
+  retryPublishedNodeAssets,
   summarizeAssetResults,
 } from "~/utils/publishNodeAssets";
-import { nodeUidsWithTypeToCrossApp } from "~/utils/roamToCrossAppConverters";
 import { getLoggedInClient, getSupabaseContext } from "~/utils/supabaseContext";
 import {
   bulkReadSettings,
@@ -274,7 +273,7 @@ const ExportDialog: ExportDialogComponent = ({
   const [groupsError, setGroupsError] = useState("");
   const [publishError, setPublishError] = useState("");
   const [shareError, setShareError] = useState("");
-  const [shareAssetsFailed, setShareAssetsFailed] = useState(false);
+  const [shareFailedRefs, setShareFailedRefs] = useState<string[]>([]);
   const [webShare, setWebShare] = useState<{
     uid: string;
     status: WebShareStatus;
@@ -314,13 +313,12 @@ const ExportDialog: ExportDialogComponent = ({
           ),
         )
       : undefined;
-  const defaultTabId = shareNodeUid ? "share" : "sendto";
   const requestedPanel =
     initialPanel === "share" && !shareNodeUid ? "publish" : initialPanel;
   const initialTabId =
     requestedPanel && (requestedPanel !== "publish" || sharingEnabled)
       ? INITIAL_PANEL_TO_TAB_ID[requestedPanel]
-      : defaultTabId;
+      : "sendto";
   const [selectedTabId, setSelectedTabId] = useState(initialTabId);
   useEffect(() => {
     if (isOpen) setSelectedTabId(initialTabId);
@@ -932,7 +930,7 @@ const ExportDialog: ExportDialogComponent = ({
   useEffect(() => {
     setWebShare(undefined);
     setShareError("");
-    setShareAssetsFailed(false);
+    setShareFailedRefs([]);
   }, [isOpen, shareNodeUid]);
   useEffect(() => {
     if (
@@ -1052,7 +1050,7 @@ const ExportDialog: ExportDialogComponent = ({
           return;
         }
         setWebShare({ uid: webNode.uid, status: "public" });
-        setShareAssetsFailed(assets.failed.length > 0);
+        setShareFailedRefs(assets.failed.map(({ sourceRef }) => sourceRef));
         if (!assets.tooLarge.length && !assets.failed.length) return;
       }
       renderToast({
@@ -1097,25 +1095,29 @@ const ExportDialog: ExportDialogComponent = ({
   };
 
   const retryShareAssets = async (): Promise<void> => {
-    if (!shareNode || !shareUrl || !shareAssetsFailed) return;
+    if (!shareNode || !shareUrl || !shareFailedRefs.length) return;
     setShareError("");
     setLoading(true);
     try {
       const client = await getLoggedInClient();
       const context = await getSupabaseContext();
       if (!client || !context) throw new Error("Could not connect to sync.");
-      const nodes = await nodeUidsWithTypeToCrossApp([shareNode]);
       const assets = summarizeAssetResults(
-        await publishNodeAssets({ client, spaceId: context.spaceId, nodes }),
+        await retryPublishedNodeAssets({
+          client,
+          spaceId: context.spaceId,
+          sourceLocalId: shareNode.uid,
+          failedRefs: shareFailedRefs,
+        }),
       );
-      setShareAssetsFailed(assets.failed.length > 0);
+      setShareFailedRefs(assets.failed.map(({ sourceRef }) => sourceRef));
       if (assets.failed.length)
         setShareError("Some files could not be copied.");
       else if (assets.tooLarge.length)
         setShareError("Some files are too large to copy.");
       else
         renderToast({
-          content: "Files copied",
+          content: "File retry complete",
           intent: "success",
           id: "query-builder-share-files-copied",
         });
@@ -1465,7 +1467,7 @@ const ExportDialog: ExportDialogComponent = ({
               onClick={() => void handlePublish("web")}
             />
           )}
-          {shareUrl && shareAssetsFailed && (
+          {shareUrl && shareFailedRefs.length > 0 && (
             <Button
               text="Retry files"
               loading={loading}

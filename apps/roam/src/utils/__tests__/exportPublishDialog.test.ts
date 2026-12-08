@@ -13,8 +13,7 @@ const mocks = vi.hoisted(() => ({
   getSupabaseContext: vi.fn(),
   getAllPublishedIdsByGroup: vi.fn(),
   publish: vi.fn(),
-  publishNodeAssets: vi.fn(),
-  nodeUidsWithTypeToCrossApp: vi.fn(),
+  retryPublishedNodeAssets: vi.fn(),
   getFeatureFlag: vi.fn(),
   isNodeSharingEnabled: vi.fn(),
   findDiscourseNode: vi.fn(),
@@ -81,14 +80,11 @@ vi.mock("~/components/StoredRelationsWarning", () => ({ default: () => null }));
 vi.mock("~/utils/internalError", () => ({ default: vi.fn() }));
 vi.mock("~/utils/refreshConfigTree", () => ({ default: vi.fn() }));
 vi.mock("~/utils/publishNodeAssets", () => ({
-  publishNodeAssets: mocks.publishNodeAssets,
+  retryPublishedNodeAssets: mocks.retryPublishedNodeAssets,
   summarizeAssetResults: (results: NodeAssetResult[]) => ({
     tooLarge: [],
     failed: results.filter((result) => result.status === "failed"),
   }),
-}));
-vi.mock("~/utils/roamToCrossAppConverters", () => ({
-  nodeUidsWithTypeToCrossApp: mocks.nodeUidsWithTypeToCrossApp,
 }));
 vi.mock("~/utils/getDiscourseNodes", () => ({}));
 vi.mock("~/utils/getDiscourseRelations", () => ({}));
@@ -151,7 +147,7 @@ const showDialog = async ({
 }: {
   isOpen?: boolean;
   uids: string[];
-  initialPanel?: ExportDialogProps["initialPanel"];
+  initialPanel?: ExportDialogProps["initialPanel"] | null;
 }): Promise<void> => {
   await act(async () => {
     await Promise.resolve();
@@ -160,7 +156,7 @@ const showDialog = async ({
         isOpen,
         onClose: close,
         results: uids.map((uid) => ({ uid, text: uid })),
-        initialPanel,
+        initialPanel: initialPanel ?? undefined,
       }),
     );
   });
@@ -327,36 +323,41 @@ it("does not offer web sharing for an imported node", async () => {
   expect(mocks.getPublicEndpointIds).not.toHaveBeenCalled();
 });
 
-it("waits for the Share tab before checking for a public link during local export", async () => {
-  await showDialog({ uids: ["one"], initialPanel: "export" });
-  expect(mocks.getSupabaseContext).not.toHaveBeenCalled();
-  expect(mocks.getPublicEndpointIds).not.toHaveBeenCalled();
+it.each(["export", null] as const)(
+  "waits for Share before checking for a public link from a local export (%s)",
+  async (initialPanel) => {
+    await showDialog({ uids: ["one"], initialPanel });
+    expect(mocks.getSupabaseContext).not.toHaveBeenCalled();
+    expect(mocks.getPublicEndpointIds).not.toHaveBeenCalled();
 
-  await click("[role=tab]", "Share");
-  expect(mocks.getPublicEndpointIds).toHaveBeenCalledOnce();
-  await click("[role=tab]", "Export");
-  await click("[role=tab]", "Share");
-  expect(mocks.getPublicEndpointIds).toHaveBeenCalledOnce();
-});
+    await click("[role=tab]", "Share");
+    expect(mocks.getPublicEndpointIds).toHaveBeenCalledOnce();
+    await click("[role=tab]", "Export");
+    await click("[role=tab]", "Share");
+    expect(mocks.getPublicEndpointIds).toHaveBeenCalledOnce();
+  },
+);
 
 it("retries failed files without publishing the node again", async () => {
-  const nodes = [{ localId: "one" }];
-  mocks.nodeUidsWithTypeToCrossApp.mockResolvedValue(nodes);
-  mocks.publishNodeAssets.mockResolvedValue([]);
+  mocks.retryPublishedNodeAssets.mockResolvedValue([]);
   mocks.publish.mockResolvedValue({
     publishedNodeUids: ["one"],
     failedUpsertUids: [],
     okGroupIds: [EVERYONE_UID],
     failedGroupIds: [],
-    assetResults: [{ status: "failed" }],
+    assetResults: [{ status: "failed", sourceRef: "file-url" }],
   });
 
   await showDialog({ uids: ["one"] });
   await click("button", "Create link");
   expect(publicLink()?.value).toMatch(/\/id\//);
   await click("button", "Retry files");
-  expect(mocks.publishNodeAssets).toHaveBeenCalledWith(
-    expect.objectContaining({ spaceId: 42, nodes }),
+  expect(mocks.retryPublishedNodeAssets).toHaveBeenCalledWith(
+    expect.objectContaining({
+      spaceId: 42,
+      sourceLocalId: "one",
+      failedRefs: ["file-url"],
+    }),
   );
   expect(mocks.publish).toHaveBeenCalledOnce();
   expect(document.body.textContent).not.toContain("Retry files");
