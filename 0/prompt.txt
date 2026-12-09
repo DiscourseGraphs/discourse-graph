@@ -1,0 +1,13 @@
+/diderot
+
+---
+
+What have Micheal and I been saying about Discourse Graph Accounts?
+
+---
+
+Can you point me to finished tickets that have been building up in that direction
+
+---
+
+What is the benefit of using ask within diderot vs having the local llm do the synthesis?
