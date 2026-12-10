@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ExportDialog, { type ExportDialogProps } from "~/components/Export";
 import { EVERYONE_UID } from "@repo/database/lib/groups";
 import type { NodeAssetResult } from "~/utils/publishNodeAssets";
+import { isWebPublishingEnabled } from "~/utils/webPublishing";
 
 const mocks = vi.hoisted(() => ({
   getMyGroups: vi.fn(),
@@ -40,6 +41,15 @@ vi.mock("~/components/settings/utils/accessors", () => ({
   getFeatureFlag: mocks.getFeatureFlag,
   isNodeSharingEnabled: mocks.isNodeSharingEnabled,
 }));
+// Keeps the real switch by default, so tests can opt in to web publishing being
+// turned back on.
+vi.mock("~/utils/webPublishing", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("~/utils/webPublishing")>();
+  return {
+    ...actual,
+    isWebPublishingEnabled: vi.fn(actual.isWebPublishingEnabled),
+  };
+});
 vi.mock("~/utils/findDiscourseNode", () => ({
   default: mocks.findDiscourseNode,
 }));
@@ -183,7 +193,41 @@ const shareTabs = (): string[] =>
 const publicLink = (): HTMLInputElement | null =>
   document.querySelector("input[readonly]");
 
+it("hides Share and publishes only to groups when the admin flag is on but web publishing is unavailable", async () => {
+  mocks.getMyGroups.mockResolvedValue([
+    { id: "private", name: "Private group" },
+  ]);
+  mocks.getAllPublishedIdsByGroup.mockResolvedValue({ private: new Set() });
+  mocks.publish.mockResolvedValue({
+    publishedNodeUids: ["node"],
+    failedUpsertUids: [],
+    okGroupIds: ["private"],
+    failedGroupIds: [],
+    assetResults: [],
+  });
+
+  await showDialog({ uids: ["node"] });
+  expect(shareTabs()).toEqual(["Send To", "Export", "Publish"]);
+  expect(
+    document.querySelector('[role=tab][aria-selected="true"]')?.textContent,
+  ).toBe("Publish");
+  expect(document.body.textContent).not.toContain("Publish to the web");
+  expect(document.body.textContent).not.toContain("Create link");
+  expect(mocks.getPublicEndpointIds).not.toHaveBeenCalled();
+
+  await act(() =>
+    Promise.resolve().then(() => checkbox("Private group").click()),
+  );
+  await click("button", "Publish");
+
+  expect(mocks.publish).toHaveBeenCalledOnce();
+  expect(mocks.publish).toHaveBeenCalledWith(
+    expect.objectContaining({ groupIds: ["private"] }),
+  );
+});
+
 it("publishes one node only when Create link is clicked and copies the resulting URL", async () => {
+  vi.mocked(isWebPublishingEnabled).mockReturnValue(true);
   const uid = "published";
   await showDialog({ uids: [uid] });
   expect(shareTabs()[0]).toBe("Share");
@@ -226,19 +270,8 @@ it("publishes one node only when Create link is clicked and copies the resulting
   expect(mocks.publish).toHaveBeenCalledOnce();
 });
 
-it("keeps the Publish tab available when the web flag is off", async () => {
-  mocks.getFeatureFlag.mockReturnValue(false);
-
-  await showDialog({ uids: ["published"] });
-
-  expect(shareTabs()).toEqual(["Send To", "Export", "Publish"]);
-  expect(
-    document.querySelector('[role=tab][aria-selected="true"]')?.textContent,
-  ).toBe("Publish");
-  expect(mocks.getPublicEndpointIds).not.toHaveBeenCalled();
-});
-
 it("keeps existing groups available when the public status lookup fails", async () => {
+  vi.mocked(isWebPublishingEnabled).mockReturnValue(true);
   const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
   mocks.getPublicEndpointIds.mockRejectedValue(new Error("Lookup failed"));
   mocks.getMyGroups.mockResolvedValue([
@@ -266,6 +299,7 @@ it("keeps existing groups available when the public status lookup fails", async 
 it.each([["one"], ["one", "two"]])(
   "publishes results only to the chosen group (%s)",
   async (...uids) => {
+    vi.mocked(isWebPublishingEnabled).mockReturnValue(true);
     mocks.getMyGroups.mockResolvedValue([
       { id: "private", name: "Private group" },
       { id: EVERYONE_UID, name: "Everyone" },
@@ -300,6 +334,7 @@ it.each([["one"], ["one", "two"]])(
 );
 
 it("does not show a link when the public grant fails", async () => {
+  vi.mocked(isWebPublishingEnabled).mockReturnValue(true);
   mocks.publish.mockResolvedValue({
     publishedNodeUids: [],
     failedUpsertUids: [],
@@ -317,6 +352,7 @@ it("does not show a link when the public grant fails", async () => {
 });
 
 it("does not offer web sharing for an imported node", async () => {
+  vi.mocked(isWebPublishingEnabled).mockReturnValue(true);
   mocks.readImportedSourceIdentity.mockReturnValue({ sourceNodeRid: "source" });
   await showDialog({ uids: ["imported"] });
   expect(shareTabs()).not.toContain("Share");
@@ -326,6 +362,7 @@ it("does not offer web sharing for an imported node", async () => {
 it.each(["export", null] as const)(
   "waits for Share before checking for a public link from a local export (%s)",
   async (initialPanel) => {
+    vi.mocked(isWebPublishingEnabled).mockReturnValue(true);
     await showDialog({ uids: ["one"], initialPanel });
     expect(mocks.getSupabaseContext).not.toHaveBeenCalled();
     expect(mocks.getPublicEndpointIds).not.toHaveBeenCalled();
@@ -339,6 +376,7 @@ it.each(["export", null] as const)(
 );
 
 it("retries failed files after reopening Share without publishing the node again", async () => {
+  vi.mocked(isWebPublishingEnabled).mockReturnValue(true);
   mocks.retryPublishedNodeAssets.mockResolvedValue([]);
   mocks.publish.mockResolvedValue({
     publishedNodeUids: ["one"],

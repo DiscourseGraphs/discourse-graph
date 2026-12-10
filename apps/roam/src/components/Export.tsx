@@ -106,9 +106,9 @@ import {
 import { getLoggedInClient, getSupabaseContext } from "~/utils/supabaseContext";
 import {
   bulkReadSettings,
-  getFeatureFlag,
   isNodeSharingEnabled,
 } from "~/components/settings/utils/accessors";
+import { isWebPublishingEnabled } from "~/utils/webPublishing";
 import StoredRelationsWarning from "~/components/StoredRelationsWarning";
 import refreshConfigTree from "~/utils/refreshConfigTree";
 import ExportOptions from "./ExportOptions";
@@ -245,7 +245,7 @@ const ExportDialog: ExportDialogComponent = ({
     useState<(typeof SEND_TO_DESTINATIONS)[number]>("page");
   const isSendToGraph = activeSendToDestination === "graph";
   const [livePages, setLivePages] = useState<Result[]>([]);
-  const webEnabled = getFeatureFlag("Enable web publishing");
+  const webEnabled = isWebPublishingEnabled();
   const sharingEnabled = useMemo(() => isNodeSharingEnabled(), []);
   const [includeDiscourseContext, setIncludeDiscourseContext] = useState(false);
   const [exportOptionsOpen, setExportOptionsOpen] = useState(false);

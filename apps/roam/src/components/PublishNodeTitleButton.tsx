@@ -1,9 +1,9 @@
 import { Button } from "@blueprintjs/core";
 import posthog from "posthog-js";
 import React from "react";
-import { getFeatureFlag } from "~/components/settings/utils/accessors";
 import { handleTitleAdditions } from "~/utils/handleTitleAdditions";
 import { openShareNodeDialog } from "~/utils/openShareNodeDialog";
+import { isWebPublishingEnabled } from "~/utils/webPublishing";
 
 const PUBLISH_TITLE_BUTTON_ATTRIBUTE = "data-roamjs-publish-node-title-button";
 
@@ -16,7 +16,7 @@ const PublishNodeTitleButton = ({
   title: string;
   nodeType: string;
 }): JSX.Element => {
-  const webEnabled = getFeatureFlag("Enable web publishing");
+  const webEnabled = isWebPublishingEnabled();
   return (
     <Button
       text={webEnabled ? "Share" : "Publish"}
