@@ -7,3 +7,7 @@ For your plan, is the canvas embed only for the spaces like this, or do we reall
 ---
 
 keep A, start building. make sure to test for linked reference in both main and sidebar
+
+---
+
+Commit the working tree changes with a sensible message.
