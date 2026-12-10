@@ -3,8 +3,10 @@
   "checkpoint_id": "01M9GCPE4FWS4NKD8F1BKB4X8Q",
   "strategy": "manual-commit",
   "branch": "eng-2010-canvas-rendering-in-link-references-causes",
-  "checkpoints_count": 2,
-  "files_touched": null,
+  "checkpoints_count": 3,
+  "files_touched": [
+    "apps/roam/src/components/canvas/CanvasEmbed.tsx"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -12,13 +14,20 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 8,
-    "cache_creation_tokens": 2650,
-    "cache_read_tokens": 622120,
-    "output_tokens": 1851,
-    "api_call_count": 4
+    "input_tokens": 12,
+    "cache_creation_tokens": 6799,
+    "cache_read_tokens": 1131424,
+    "output_tokens": 2824,
+    "api_call_count": 6
   }
 }
