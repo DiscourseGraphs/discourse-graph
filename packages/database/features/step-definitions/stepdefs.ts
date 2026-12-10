@@ -2249,3 +2249,103 @@ Then(
     }
   },
 );
+
+const UNIQUE_VIOLATION = "23505";
+
+type McpSession = {
+  client: ReturnType<typeof getAnonymousClient>;
+  sessionId: string;
+  spaceId: number;
+};
+
+const mcpSessionNamed = (label: string): McpSession => {
+  const sessions = (world.mcpSessions || {}) as Record<string, McpSession>;
+  const session = sessions[label];
+  if (!session) assert.fail(`no session registered as ${label}`);
+  return session;
+};
+
+// A second, non-persisting client, as the plugin's handoff helper opens one.
+When(
+  "a new session of space {word} registers itself as {string}",
+  async (spaceName: string, label: string) => {
+    const localRefs = (world.localRefs || {}) as LocalRefsType;
+    const spaceId = localRefs[spaceName];
+    if (typeof spaceId !== "number") assert.fail("spaceId not a number");
+    const client = createClient<Database, "public">(
+      process.env.SUPABASE_URL!,
+      process.env.SUPABASE_PUBLISHABLE_KEY!,
+      { auth: { persistSession: false, autoRefreshToken: false } },
+    );
+    const login = await client.auth.signInWithPassword({
+      email: spaceAnonUserEmail("Roam", spaceId),
+      password: SPACE_ANONYMOUS_PASSWORD,
+    });
+    assert.equal(login.error, null);
+    const accessToken = login.data.session!.access_token;
+    const claims = JSON.parse(
+      Buffer.from(accessToken.split(".")[1]!, "base64url").toString(),
+    ) as { session_id: string };
+    const response = await client.rpc("register_mcp_session", { label });
+    assert.equal(response.error, null);
+    const sessions = (world.mcpSessions || {}) as Record<string, McpSession>;
+    sessions[label] = { client, sessionId: claims.session_id, spaceId };
+    world.mcpSessions = sessions;
+  },
+);
+
+Then(
+  "the registry should hold the session registered as {string} for space {word}",
+  async (label: string, spaceName: string) => {
+    const { sessionId, spaceId, client } = mcpSessionNamed(label);
+    assert.equal(
+      spaceId,
+      ((world.localRefs || {}) as LocalRefsType)[spaceName],
+    );
+    const user = await client.auth.getUser();
+    assert.equal(user.error, null);
+    const response = await getServiceClient()
+      .from("mcp_session")
+      .select("session_id, account_id, label")
+      .eq("session_id", sessionId);
+    assert.equal(response.error, null);
+    assert.deepEqual(response.data, [
+      { session_id: sessionId, account_id: user.data.user!.id, label },
+    ]);
+  },
+);
+
+Then(
+  "the session registered as {string} fails to register again as {string}",
+  async (label: string, newLabel: string) => {
+    const { client } = mcpSessionNamed(label);
+    const response = await client.rpc("register_mcp_session", {
+      label: newLabel,
+    });
+    assert.equal(response.error?.code, UNIQUE_VIOLATION);
+  },
+);
+
+When(
+  "the session registered as {string} signs itself out",
+  async (label: string) => {
+    const { client } = mcpSessionNamed(label);
+    const response = await client.auth.signOut({ scope: "local" });
+    assert.equal(response.error, null);
+  },
+);
+
+Then(
+  "a user logged in space {word} is refused the update and delete privileges on {word}",
+  async (spaceName: string, tableName: string) => {
+    const { client } = await getSpaceClient(spaceName);
+    const table = untyped(client).from(tableName);
+    const update = await table.update({ label: "renamed" }).neq("label", "");
+    assert.equal(update.error?.code, INSUFFICIENT_PRIVILEGE);
+    const remove = await untyped(client)
+      .from(tableName)
+      .delete()
+      .neq("label", "");
+    assert.equal(remove.error?.code, INSUFFICIENT_PRIVILEGE);
+  },
+);

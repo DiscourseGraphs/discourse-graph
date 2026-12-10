@@ -143,7 +143,7 @@ It flags any view that bypasses RLS, any view that reads `auth.users`, any polic
 - The other eight `my_*` views (`security_definer_view`). This is the speed workaround described above.
 - `accounts_in_my_partial_spaces` (`security_definer_view`). It runs as its owner on purpose, to read `LocalAccess` below `reader` (see above). It stays.
 - `anon_security_definer_function_executable` for the `SECURITY DEFINER` functions in the table above.
-- `authenticated_security_definer_function_executable` for the policy helpers and for the functions that clients call directly: `create_account_in_space`, `upsert_accounts_in_space`, `file_exists`, `create_secret_token`, `get_secret_token`, `accept_group_invitation`. Also for `upsert_account_in_space`: no client calls it, but `upsert_content` and `upsert_documents` run as the caller, so the caller needs `EXECUTE`.
+- `authenticated_security_definer_function_executable` for the policy helpers and for the functions that clients call directly: `create_account_in_space`, `upsert_accounts_in_space`, `file_exists`, `create_secret_token`, `get_secret_token`, `accept_group_invitation`, `register_mcp_session` (the plugin's handoff helper registers the new session with it). Also for `upsert_account_in_space`: no client calls it, but `upsert_content` and `upsert_documents` run as the caller, so the caller needs `EXECUTE`.
 
 ### Performance advisor
 
