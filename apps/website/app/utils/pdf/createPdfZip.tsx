@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import React from "react";
 import {
   Document,
@@ -106,19 +107,26 @@ const styles = StyleSheet.create({
 export const isWebUrl = (src: unknown): src is string =>
   typeof src === "string" && /^https?:\/\//i.test(src);
 
-const ImageLoaderContext = React.createContext<ImageLoader | null>(null);
+// Route handlers load React's server build, which has no createContext, so
+// the request's image loader travels in async context instead.
+const imageLoaderStorage = new AsyncLocalStorage<ImageLoader>();
+
+const loadImage = (src: string): Promise<Buffer> => {
+  const loader = imageLoaderStorage.getStore();
+  if (!loader) return Promise.reject(new Error("No image loader"));
+  return loader.load(src);
+};
 
 export const PdfImage = ({
   src,
 }: {
   src?: string | Blob;
-}): React.ReactElement | null => {
-  const loader = React.useContext(ImageLoaderContext);
-  if (!loader || !isWebUrl(src)) return null;
+}): React.ReactElement | null =>
   // react-pdf skips an image whose loader throws, so a refused or broken
   // image leaves a gap instead of failing the export.
-  return <Image style={styles.img} src={() => loader.load(src)} />;
-};
+  isWebUrl(src) ? (
+    <Image style={styles.img} src={() => loadImage(src)} />
+  ) : null;
 
 export const PdfLink = ({
   children,
@@ -220,28 +228,22 @@ export type PdfFile = {
   content: string;
 };
 
-const PdfDocument = ({
-  title,
-  content,
-  loader,
-}: PdfFile & { loader: ImageLoader }): React.ReactElement => (
-  <ImageLoaderContext.Provider value={loader}>
-    <Document>
-      <Page style={styles.body}>
-        <View>
-          <Text style={styles.title}>{title}</Text>
-        </View>
-        <View>
-          <Markdown
-            components={components}
-            remarkPlugins={[[remarkGfm, { singleTilde: false }]]}
-          >
-            {content}
-          </Markdown>
-        </View>
-      </Page>
-    </Document>
-  </ImageLoaderContext.Provider>
+const PdfDocument = ({ title, content }: PdfFile): React.ReactElement => (
+  <Document>
+    <Page style={styles.body}>
+      <View>
+        <Text style={styles.title}>{title}</Text>
+      </View>
+      <View>
+        <Markdown
+          components={components}
+          remarkPlugins={[[remarkGfm, { singleTilde: false }]]}
+        >
+          {content}
+        </Markdown>
+      </View>
+    </Page>
+  </Document>
 );
 
 /** The export cannot fit in one response; the route answers 413. */
@@ -252,12 +254,10 @@ export const createPdfZip = async (files: PdfFile[]): Promise<Buffer> => {
   const zip = new JSZip();
   const loader = createImageLoader();
   for (const { title, content } of files) {
-    const pdf = await renderToBuffer(
-      <PdfDocument
-        title={title.replace(/\.pdf$/, "")}
-        content={content}
-        loader={loader}
-      />,
+    const pdf = await imageLoaderStorage.run(loader, () =>
+      renderToBuffer(
+        <PdfDocument title={title.replace(/\.pdf$/, "")} content={content} />,
+      ),
     );
     // react-pdf leaves out an image it cannot load. Images left out for lack
     // of budget would make an incomplete export look complete, so fail.
