@@ -28,12 +28,12 @@ describe("runQuery", () => {
     vi.unstubAllGlobals();
   });
 
-  it("forwards local so callers can read blocks the backend has not synced", async () => {
+  it("forwards useLocalQuery as local so callers can read blocks the backend has not synced", async () => {
     await runQuery({
       parentUid: "q",
       extensionAPI,
       inputs: { NODETEXT: "t" },
-      local: true,
+      useLocalQuery: true,
     });
     expect(fireQuery).toHaveBeenCalledWith(
       expect.objectContaining({ local: true, inputs: { NODETEXT: "t" } }),

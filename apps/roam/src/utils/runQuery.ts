@@ -9,15 +9,17 @@ const runQuery = ({
   parentUid,
   extensionAPI,
   inputs,
-  local,
+  useLocalQuery,
 }: {
   parentUid: string;
   extensionAPI: OnloadArgs["extensionAPI"];
   inputs?: QueryArgs["inputs"];
-  // The backend lags local writes by ~0.5s; pass true to query blocks just created.
-  local?: boolean;
+  useLocalQuery?: boolean;
 }) => {
-  const queryArgs = Object.assign(parseQuery(parentUid), { inputs, local });
+  const queryArgs = Object.assign(parseQuery(parentUid), {
+    inputs,
+    local: useLocalQuery,
+  });
   return fireQuery(queryArgs).then((results) => {
     const settings = parseResultSettings(
       parentUid,

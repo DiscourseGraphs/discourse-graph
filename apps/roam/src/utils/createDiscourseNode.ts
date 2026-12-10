@@ -105,7 +105,7 @@ const handleImageCreation = async ({
         extensionAPI,
         parentUid,
         inputs: { NODETEXT: text, NODEUID: pageUid },
-        local: true,
+        useLocalQuery: true,
       });
       const imagePlaceholderUid = results.allProcessedResults[0]?.uid;
       await createOrUpdateImageBlock(imagePlaceholderUid);

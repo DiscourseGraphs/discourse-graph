@@ -84,7 +84,7 @@ describe("createBlocksFromTemplate with a SmartBlock template", () => {
     });
     expect(mocks.events).toEqual(["smartblock done", "query"]);
     expect(mocks.runQuery).toHaveBeenCalledWith(
-      expect.objectContaining({ local: true }),
+      expect.objectContaining({ useLocalQuery: true }),
     );
     expect(mocks.updateBlock).toHaveBeenCalledWith({
       uid: "placeholder",
