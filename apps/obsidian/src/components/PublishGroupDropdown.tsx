@@ -15,6 +15,7 @@ import {
   withPublishedState,
 } from "~/utils/publishGroupSelection";
 import type { MyGroup } from "@repo/database/lib/groups";
+import { isWebPublishingEnabled } from "~/utils/webPublishing";
 
 type PublishGroupDropdownProps = {
   plugin: DiscourseGraphPlugin;
@@ -176,7 +177,7 @@ export const PublishGroupDropdown = ({
 
       {isOpen && (
         <div className="absolute right-0 z-50 mt-1 min-w-[12rem] rounded border border-gray-200 bg-white py-1 shadow-md dark:border-gray-600 dark:bg-gray-900">
-          {plugin.settings.webPublishingEnabled && (
+          {isWebPublishingEnabled(plugin) && (
             <button
               type="button"
               disabled={isPublishing}
