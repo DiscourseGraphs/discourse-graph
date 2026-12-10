@@ -188,6 +188,17 @@ const fetchOnce = ({
     });
   });
 
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8]);
+
+/**
+ * react-pdf would also accept an SVG, but throws on any SVG text in a font it
+ * has not registered, such as sans-serif, and that fails the whole export.
+ */
+const isPngOrJpeg = (image: Buffer): boolean =>
+  image.subarray(0, 4).equals(PNG_SIGNATURE) ||
+  image.subarray(0, 2).equals(JPEG_SIGNATURE);
+
 /**
  * Fetches an image for the PDF renderer. The address is checked after DNS
  * resolution, on the socket that is actually used, so a hostname or redirect
@@ -210,7 +221,11 @@ export const fetchPublicImage = async (
       isAllowedAddress,
       deadline,
     });
-    if ("image" in hop) return hop.image;
+    if ("image" in hop) {
+      if (!isPngOrJpeg(hop.image))
+        throw new Error(`Not a PNG or JPEG image: ${url}`);
+      return hop.image;
+    }
     current = hop.redirect;
   }
   throw new Error(`Too many redirects: ${url}`);

@@ -85,6 +85,12 @@ beforeAll(async () => {
       // Over half the limit: two of them exceed it together.
       response.writeHead(200);
       response.end(Buffer.alloc(Math.ceil(MAX_IMAGE_BYTES * 0.6)));
+    } else if (request.url === "/diagram.svg") {
+      // Text in an unregistered font makes react-pdf throw if it gets the SVG.
+      response.writeHead(200, { "Content-Type": "image/svg+xml" });
+      response.end(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><text x="10" y="30" font-family="sans-serif">hi</text></svg>',
+      );
     } else if (request.url === "/trickle") {
       // Sends a byte at a time, never idle long enough for a socket timeout.
       response.writeHead(200);
@@ -180,6 +186,12 @@ describe("fetchPublicImage", () => {
     expect(hits).toEqual(["/redirect"]);
   });
 
+  it("refuses an image that is not PNG or JPEG", async () => {
+    await expect(
+      fetchPublicImage(`${base}/diagram.svg`, { isAllowedAddress: () => true }),
+    ).rejects.toThrow(/Not a PNG or JPEG/);
+  });
+
   it("stops an image over the size limit", async () => {
     await expect(
       fetchPublicImage(`${base}/huge`, { isAllowedAddress: () => true }),
@@ -251,6 +263,16 @@ describe("createPdfZip images", () => {
     ]);
     expect(zip.length).toBeGreaterThan(0);
     expect(hits).toEqual([]);
+  });
+
+  it("leaves out an SVG instead of failing the export", async () => {
+    allowAll.value = true;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const zip = await createPdfZip([
+      { title: "Page.pdf", content: `Text ![alt](${base}/diagram.svg) more` },
+    ]);
+    expect(zip.length).toBeGreaterThan(0);
+    expect(hits).toEqual(["/diagram.svg"]);
   });
 
   it("fails instead of leaving out one image over the limit", async () => {
