@@ -290,7 +290,6 @@ describe("refreshCanvasRelations", () => {
       supports: [triplet({ id: "a" })],
       opposes: [deleted],
     });
-    // Kept for rendering, but marked so creation paths skip it.
     expect(mocks.calls).toContain("deleted:deleted");
     expect(mocks.calls).not.toContain("deleted:a");
   });

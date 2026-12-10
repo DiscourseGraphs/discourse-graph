@@ -112,7 +112,6 @@ export const RelationTypeDropdown = ({
     [validRelationTypes],
   );
 
-  // Escape leaves the picker first, then closes the menu.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
