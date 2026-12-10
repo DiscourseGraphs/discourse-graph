@@ -79,7 +79,8 @@ type BaseTextPanelProps = {
 
 type BaseFlagPanelProps = {
   title: string;
-  description: React.ReactNode;
+  description?: React.ReactNode;
+  example?: React.ReactNode;
   settingKeys: string[];
   setter: FlagSetter;
   initialValue: boolean;
@@ -257,6 +258,7 @@ const BaseTextPanel = ({
 const BaseFlagPanel = ({
   title,
   description,
+  example,
   settingKeys,
   setter,
   initialValue,
@@ -322,7 +324,7 @@ const BaseFlagPanel = ({
           labelElement={
             <>
               {title}
-              <Description description={description} />
+              {description ? <Description description={description} /> : null}
             </>
           }
         />
@@ -333,6 +335,7 @@ const BaseFlagPanel = ({
     <SettingItemRow
       label={title}
       description={description}
+      example={example}
       scope={scope}
       settingKeys={settingKeys}
       control={(controlId) => (
