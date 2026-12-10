@@ -34,7 +34,11 @@ export const POST = async (request: NextRequest): Promise<NextResponse> => {
     return NextResponse.json({ error: "Origin not allowed" }, { status: 403 });
   }
   try {
-    const { files } = (await request.json()) as PdfPayload;
+    // Invalid JSON is a bad request, not a server error.
+    const payload = (await request
+      .json()
+      .catch(() => null)) as PdfPayload | null;
+    const files = payload?.files;
     if (!Array.isArray(files) || !files.length || !files.every(isPdfFile)) {
       return cors(
         request,

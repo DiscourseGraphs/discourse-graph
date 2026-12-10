@@ -156,7 +156,7 @@ export const renderParagraphChildren = (
 ): React.ReactNode[] => {
   const blocks: React.ReactNode[] = [];
   let run: React.ReactNode[] = [];
-  const flushRun = () => {
+  const flushRun = (): void => {
     if (run.length) blocks.push(<Text key={blocks.length}>{run}</Text>);
     run = [];
   };
@@ -224,7 +224,7 @@ const PdfDocument = ({
   title,
   content,
   loader,
-}: PdfFile & { loader: ImageLoader }) => (
+}: PdfFile & { loader: ImageLoader }): React.ReactElement => (
   <ImageLoaderContext.Provider value={loader}>
     <Document>
       <Page style={styles.body}>

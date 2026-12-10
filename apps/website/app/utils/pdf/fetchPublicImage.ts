@@ -80,18 +80,26 @@ export const createImageLoader = (options: FetchOptions = {}): ImageLoader => {
 type FetchOptions = {
   budget?: ImageBudget | null;
   isAllowedAddress?: (address: string) => boolean;
+  /** Total time for the fetch, redirects included. */
+  timeoutMs?: number;
 };
 
-/**
- * Fetches an image for the PDF renderer. The address is checked after DNS
- * resolution, on the socket that is actually used, so a hostname or redirect
- * that points at an internal service is refused.
- */
-export const fetchPublicImage = (
-  url: string,
-  { budget = null, isAllowedAddress = isPublicAddress }: FetchOptions = {},
-  redirects = 0,
-): Promise<Buffer> =>
+class ImageTooLargeError extends Error {}
+
+type Hop = { redirect: string } | { image: Buffer };
+
+/** One HTTP request, without following a redirect. */
+const fetchOnce = ({
+  url,
+  budget,
+  isAllowedAddress,
+  deadline,
+}: {
+  url: string;
+  budget: ImageBudget | null;
+  isAllowedAddress: (address: string) => boolean;
+  deadline: number;
+}): Promise<Hop> =>
   new Promise((resolve, reject) => {
     let parsed: URL;
     try {
@@ -114,56 +122,96 @@ export const fetchPublicImage = (
     const lookup: net.LookupFunction = (hostname, options, callback) =>
       dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
         if (error) return callback(error, "", 0);
-        const list = addresses;
-        const refused = list.find(({ address }) => !isAllowedAddress(address));
-        if (refused || !list.length)
+        const refused = addresses.find(
+          ({ address }) => !isAllowedAddress(address),
+        );
+        if (refused || !addresses.length)
           return callback(new Error(`Refused image host: ${hostname}`), "", 0);
-        if (options.all) return callback(null, list, 0);
-        callback(null, list[0]!.address, list[0]!.family);
+        if (options.all) return callback(null, addresses, 0);
+        callback(null, addresses[0]!.address, addresses[0]!.family);
       });
 
-    const request = client.get(
-      parsed,
-      { lookup, timeout: TIMEOUT_MS },
-      (response) => {
-        const { statusCode = 0, headers } = response;
-        if (statusCode >= 300 && statusCode < 400 && headers.location) {
-          response.resume();
-          if (redirects >= MAX_REDIRECTS)
-            return reject(new Error(`Too many redirects: ${url}`));
-          return resolve(
-            fetchPublicImage(
-              new URL(headers.location, parsed).toString(),
-              { budget, isAllowedAddress },
-              redirects + 1,
-            ),
-          );
-        }
-        if (statusCode !== 200) {
-          response.resume();
-          return reject(
-            new Error(`Image fetch failed (${statusCode}): ${url}`),
-          );
-        }
-        const chunks: Buffer[] = [];
-        let size = 0;
-        response.on("data", (chunk: Buffer) => {
-          size += chunk.length;
-          if (budget) budget.remainingBytes -= chunk.length;
-          if (size > MAX_IMAGE_BYTES || (budget && budget.remainingBytes < 0)) {
-            // Reject first: destroying the socket can still emit "end".
-            reject(new Error(`Image too large: ${url}`));
-            request.destroy();
-            return;
-          }
-          chunks.push(chunk);
+    // A failed fetch gives its bytes back, so it cannot cause a false 413.
+    let charged = 0;
+    const fail = (error: Error): void => {
+      if (budget && !(error instanceof ImageTooLargeError))
+        budget.remainingBytes += charged;
+      charged = 0;
+      reject(error);
+    };
+
+    const request = client.get(parsed, { lookup }, (response) => {
+      const { statusCode = 0, headers } = response;
+      if (statusCode >= 300 && statusCode < 400 && headers.location) {
+        response.resume();
+        clearTimeout(timer);
+        return resolve({
+          redirect: new URL(headers.location, parsed).toString(),
         });
-        response.on("end", () => resolve(Buffer.concat(chunks)));
-        response.on("error", reject);
-      },
+      }
+      if (statusCode !== 200) {
+        response.resume();
+        clearTimeout(timer);
+        return reject(new Error(`Image fetch failed (${statusCode}): ${url}`));
+      }
+      const chunks: Buffer[] = [];
+      let size = 0;
+      response.on("data", (chunk: Buffer) => {
+        size += chunk.length;
+        if (budget) {
+          budget.remainingBytes -= chunk.length;
+          charged += chunk.length;
+        }
+        if (size > MAX_IMAGE_BYTES || (budget && budget.remainingBytes < 0)) {
+          // Reject first: destroying the socket can still emit "end".
+          fail(new ImageTooLargeError(`Image too large: ${url}`));
+          request.destroy();
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.on("end", () => {
+        clearTimeout(timer);
+        resolve({ image: Buffer.concat(chunks) });
+      });
+      response.on("error", fail);
+    });
+    // The socket timeout option only fires when the connection is idle, so a
+    // slow trickle needs this overall deadline.
+    const timer = setTimeout(
+      () => request.destroy(new Error(`Image fetch timed out: ${url}`)),
+      Math.max(0, deadline - Date.now()),
     );
-    request.on("timeout", () =>
-      request.destroy(new Error(`Image fetch timed out: ${url}`)),
-    );
-    request.on("error", reject);
+    request.on("error", (error) => {
+      clearTimeout(timer);
+      fail(error);
+    });
   });
+
+/**
+ * Fetches an image for the PDF renderer. The address is checked after DNS
+ * resolution, on the socket that is actually used, so a hostname or redirect
+ * that points at an internal service is refused.
+ */
+export const fetchPublicImage = async (
+  url: string,
+  {
+    budget = null,
+    isAllowedAddress = isPublicAddress,
+    timeoutMs = TIMEOUT_MS,
+  }: FetchOptions = {},
+): Promise<Buffer> => {
+  const deadline = Date.now() + timeoutMs;
+  let current = url;
+  for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+    const hop = await fetchOnce({
+      url: current,
+      budget,
+      isAllowedAddress,
+      deadline,
+    });
+    if ("image" in hop) return hop.image;
+    current = hop.redirect;
+  }
+  throw new Error(`Too many redirects: ${url}`);
+};

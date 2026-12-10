@@ -108,12 +108,24 @@ describe("POST /api/pdf", () => {
       {},
       { files: [] },
       { files: [{ title: "Page.pdf" }] },
+      null,
     ]) {
       const response = await POST(
         pdfRequest({ origin: "https://roamresearch.com", body }),
       );
       expect(response.status).toBe(400);
     }
+  });
+
+  it("rejects a body that is not JSON", async () => {
+    const response = await POST(
+      new NextRequest("http://localhost/api/pdf", {
+        method: "POST",
+        headers: { Origin: "https://roamresearch.com" },
+        body: "{not json",
+      }),
+    );
+    expect(response.status).toBe(400);
   });
 
   it("returns a zip with CORS headers for an allowed origin", async () => {

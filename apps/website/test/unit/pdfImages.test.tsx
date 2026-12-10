@@ -85,6 +85,16 @@ beforeAll(async () => {
       // Over half the limit: two of them exceed it together.
       response.writeHead(200);
       response.end(Buffer.alloc(Math.ceil(MAX_IMAGE_BYTES * 0.6)));
+    } else if (request.url === "/trickle") {
+      // Sends a byte at a time, never idle long enough for a socket timeout.
+      response.writeHead(200);
+      const interval = setInterval(() => response.write("x"), 20);
+      response.on("close", () => clearInterval(interval));
+    } else if (request.url === "/broken") {
+      // Sends part of an image, then drops the connection.
+      response.writeHead(200, { "Content-Length": "1000" });
+      response.write(Buffer.alloc(500));
+      setTimeout(() => response.destroy(), 20);
     } else if (request.url === "/huge") {
       response.writeHead(200);
       response.end(Buffer.alloc(MAX_IMAGE_BYTES + 1));
@@ -186,7 +196,29 @@ describe("fetchPublicImage", () => {
   });
 });
 
+describe("fetchPublicImage deadline", () => {
+  it("stops a fetch that trickles past the overall deadline", async () => {
+    await expect(
+      fetchPublicImage(`${base}/trickle`, {
+        isAllowedAddress: () => true,
+        timeoutMs: 200,
+      }),
+    ).rejects.toThrow(/timed out/);
+  });
+});
+
 describe("createImageLoader", () => {
+  it("gives back the bytes of a failed fetch", async () => {
+    const budget = { remainingBytes: 10_000 };
+    await expect(
+      fetchPublicImage(`${base}/broken`, {
+        isAllowedAddress: () => true,
+        budget,
+      }),
+    ).rejects.toThrow();
+    expect(budget.remainingBytes).toBe(10_000);
+  });
+
   it("fetches each URL once per loader", async () => {
     const { load } = createImageLoader({ isAllowedAddress: () => true });
     const [first, second] = await Promise.all([
