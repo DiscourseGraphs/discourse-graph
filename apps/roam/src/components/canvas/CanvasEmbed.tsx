@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Button } from "@blueprintjs/core";
 import posthog from "posthog-js";
 import ExtensionApiContextProvider from "roamjs-components/components/ExtensionApiContext";
@@ -8,6 +8,7 @@ import getBlockUidFromTarget from "roamjs-components/dom/getBlockUidFromTarget";
 import getUids from "roamjs-components/dom/getUids";
 import getTextByBlockUid from "roamjs-components/queries/getTextByBlockUid";
 import getPageUidByPageTitle from "roamjs-components/queries/getPageUidByPageTitle";
+import { isDeferredCanvasEmbedLocation } from "~/utils/isDeferredCanvasEmbedLocation";
 import { TldrawCanvas } from "./Tldraw";
 
 const BLOCK_TEXT_REGEX = /\{\{dg-canvas:\s*\[\[(.+?)\]\]\s*\}\}/i;
@@ -31,7 +32,9 @@ const CanvasEmbedPlaceholder = ({ message }: { message: string }) => (
   </div>
 );
 
-const handleEditBlock = (location: { blockUid: string; windowId: string }) => {
+type EmbedLocation = { blockUid: string; windowId: string };
+
+const handleEditBlock = (location: EmbedLocation) => {
   posthog.capture("Canvas Embed: Edit Block Clicked");
   void window.roamAlphaAPI.ui.setBlockFocusAndSelection({
     location: {
@@ -46,9 +49,9 @@ const CanvasEmbedChrome = ({
   location,
 }: {
   title: string;
-  location: { blockUid: string; windowId: string };
+  location: EmbedLocation;
 }) => (
-  <div className="relative h-full w-full">
+  <div className="relative w-full" style={{ height: "400px" }}>
     <TldrawCanvas title={title} />
     <Button
       className="absolute bottom-2 right-8 z-20"
@@ -60,6 +63,38 @@ const CanvasEmbedChrome = ({
     />
   </div>
 );
+
+const DeferredCanvasEmbed = ({
+  title,
+  location,
+}: {
+  title: string;
+  location: EmbedLocation;
+}) => {
+  const [loaded, setLoaded] = useState(false);
+  if (loaded) return <CanvasEmbedChrome title={title} location={location} />;
+  return (
+    <div
+      className="flex items-center justify-center gap-2 rounded-md border border-dashed border-gray-300 text-sm"
+      style={{ height: "100px" }}
+    >
+      <Button
+        icon="media"
+        text={`Load canvas: ${title}`}
+        onClick={() => {
+          posthog.capture("Canvas Embed: Load Clicked");
+          setLoaded(true);
+        }}
+      />
+      <Button
+        icon="edit"
+        minimal
+        title="Edit Block"
+        onClick={() => handleEditBlock(location)}
+      />
+    </div>
+  );
+};
 
 export const renderCanvasEmbed = (
   button: HTMLElement,
@@ -87,13 +122,16 @@ export const renderCanvasEmbed = (
 
   const wrapper = document.createElement("div");
   wrapper.className = "dg-canvas-embed my-2 w-full overflow-hidden rounded-md";
-  wrapper.style.height = "400px";
   wrapper.onmousedown = (e: MouseEvent) => e.stopPropagation();
   button.parentElement.appendChild(wrapper);
 
   renderWithUnmount(
     <ExtensionApiContextProvider {...onloadArgs}>
-      <CanvasEmbedChrome title={title} location={location} />
+      {isDeferredCanvasEmbedLocation(button) ? (
+        <DeferredCanvasEmbed title={title} location={location} />
+      ) : (
+        <CanvasEmbedChrome title={title} location={location} />
+      )}
     </ExtensionApiContextProvider>,
     wrapper,
   );
