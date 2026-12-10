@@ -121,6 +121,7 @@ One helper doesn't follow rule 5 yet. `file_exists` says whether any space holds
 | `my_identity_accounts` | Public access: the `my_accounts` view and the account helpers                                                                                                                            |
 | `my_space_ids`         | `Space` select policy; `anon` can read `Space`. Public access: the `my_*` views and the other select policies                                                                            |
 | `file_access`          | Public access: the storage read policy on the `assets` bucket                                                                                                                            |
+| `mcp_guard`            | PostgREST runs it before every request, as the request's role. It doesn't write, and `anon` tokens have no `session_id`, so it returns at once                                           |
 
 All other `SECURITY DEFINER` functions, and the functions that write, are executable by `authenticated` only. Trigger functions, and `is_last_local_reference` (which only triggers call), are executable by neither role.
 
@@ -130,9 +131,17 @@ All other `SECURITY DEFINER` functions, and the functions that write, are execut
 
 ### The `mcp_reader` role
 
-A plugin can hand a session of its space account over to an MCP (ENG-2526). The session token also works against Supabase directly, so the database refuses its writes: its token names the role `mcp_reader` instead of `authenticated`. No access token hook assigns the role yet.
+A plugin can hand a session of its space account over to an MCP (ENG-2526). The session token also works against Supabase directly, so the database refuses its writes: its token names the role `mcp_reader` instead of `authenticated`.
 
-The role limits only what goes through the database as the caller. Two paths don't check it yet: the `create-group` edge function, which writes with the service role for any logged-in token, and Supabase Auth, where a session can still set a new password for its account.
+The plugin's handoff helper signs in a second session as the space account and registers it with `register_mcp_session`, which records it in `mcp_session` (ENG-2566). From then on, three things keep it read-only (ENG-2528):
+
+- The access token hook `mcp_access_token_hook` runs on every token issue and refresh. When the token's `session_id` is in `mcp_session`, it sets `role` to `mcp_reader`. A session's first token is issued before it registers, so it says `authenticated`: the helper refreshes after registering and hands over only the new refresh token.
+- PostgREST runs `mcp_guard` before every request (`pgrst.db_pre_request` on `authenticator`, set in migration 20261213095520). It refuses a session in `mcp_session` whose token doesn't name `mcp_reader`. That covers the token from before registration, and every token if the hook is switched off.
+- Storage doesn't run `mcp_guard`, so the three write policies on `storage.objects` refuse `is_mcp_session()` themselves.
+
+`features/mcpSessionRole.feature` checks all three. The hook and the guard run for every user, so an error in either blocks every sign-in or every request: each is one primary-key lookup on `mcp_session`.
+
+The role limits only what goes through the database or Storage as the caller. Two paths don't check it yet: the `create-group` edge function, which writes with the service role for any logged-in token, and Supabase Auth, where a session can still set a new password for its account.
 
 The policies on the tables and views it reads have no `TO` clause, so they apply to `mcp_reader`, and its reads follow the space account's current access. The default privileges don't cover it, so it holds only what `supabase/schemas/mcp_reader.sql` grants:
 
@@ -145,12 +154,23 @@ The policies on the tables and views it reads have no `TO` clause, so they apply
 | `my_space_ids`, `my_user_accounts`, `my_identity_accounts`, `my_accessible_resources`                                                                                                                  | The views call them                                   |
 | `everyone_uid`                                                                                                                                                                                         | The `ResourceAccess` select policy calls it           |
 | `schema_of_concept`, `instances_of_schema`, `concept_in_relations`, `concepts_of_relation`, `content_of_concept`, `author_of_concept`, `document_of_content`, `author_of_content`, on the `my_*` views | Computed relationships that retrieval's selects embed |
+| `mcp_guard`                                                                                                                                                                                            | PostgREST runs it before every request                |
 
 It holds no `INSERT`, `UPDATE` or `DELETE`, no privilege on the tables other than `ResourceAccess`, and no `EXECUTE` on a function that writes, including `get_secret_token`. Rule 1 applies to it: a view or policy it reads that starts calling a new function fails with a permission error until the function is granted. `features/mcpReader.feature` compares the role's privileges with these lists, so a new grant must be added there too.
 
 It can list `my_file_references` but can't fetch the files: the storage read policy `storage_select_assets_access` names `anon` and `authenticated` only, and `file_access` is not on its list.
 
 A role belongs to the whole database cluster, not to a schema, and the schema files can only declare its creation. The migration also grants it to `authenticator`, so the REST layer can switch to it, and sets its statement timeout.
+
+#### Enabling the access token hook
+
+`config.toml` enables the hook locally. The hosted project needs it set by hand, once:
+
+1. Apply the migrations, so `public.mcp_access_token_hook` and the `pgrst.db_pre_request` setting exist.
+2. In the dashboard, open Authentication > Hooks, add "Customize Access Token (JWT) Claims", choose "Postgres", and pick the schema `public` and the function `mcp_access_token_hook`.
+3. Check it: register a session, refresh it, and decode its access token. `role` must be `mcp_reader`, and a plugin session's must stay `authenticated`.
+
+If the hook is off, `mcp_guard` and the Storage write policies refuse handed-over sessions' requests and file writes, so the MCP can't read either until it is back on.
 
 ### Grants made for public access
 
@@ -164,6 +184,7 @@ Supabase runs two advisors on the database, one for security and one for perform
 
 It flags any view that bypasses RLS, any view that reads `auth.users`, any policy whose condition is always true, and any `SECURITY DEFINER` function a client role can execute. It can't tell whether a function or view leaks anything. These findings are expected:
 
+- `mcp_session_auth_admin_select_policy` (`rls_policy_always_true`). It applies only to `supabase_auth_admin`, which runs the access token hook. That role can't use the select policy for clients, because `auth.uid()` is null when Auth calls the hook.
 - `my_groups` reads `auth.users` (`auth_users_exposed` and `security_definer_view`). Groups are rows in `auth.users`, with the synthetic email `{group name}@groups.discoursegraphs.com` set by the `create-group` edge function. The view returns only the id and name of the groups the current user belongs to; `anon` gets no rows. It must run as its owner, because clients can't read `auth.users`. This stays.
 - The other eight `my_*` views (`security_definer_view`). This is the speed workaround described above.
 - `accounts_in_my_partial_spaces` (`security_definer_view`). It runs as its owner on purpose, to read `LocalAccess` below `reader` (see above). It stays.
@@ -190,6 +211,7 @@ Any other finding from either advisor is new, and should be fixed or added here 
 - New function that `anon` reaches, directly, through a policy or through a view: grant it to `anon` in its schema file and in the migration.
 - New function that retrieval reaches through an MCP session, directly, through a policy or through a view: grant it to `mcp_reader` in `supabase/schemas/mcp_reader.sql` and in the migration, and add it to the list in `features/mcpReader.feature`. It must not write.
 - New trigger function: revoke it from `authenticated`.
+- New write path that doesn't go through PostgREST, such as a Storage policy: refuse handed-over sessions with `NOT public.is_mcp_session()`, because `mcp_guard` doesn't run there.
 - New or changed view: keep existing names and columns, and mirror the table's access rules. Revoke `INSERT`, `UPDATE` and `DELETE` from `authenticated`, and grant `SELECT` to `anon` if anonymous readers need it.
 - New definer view: filter by the caller, set `security_barrier`, and return only what every caller may already see, including through row counts.
 - Before merging, run the cucumber suite and compare both Supabase advisors' lists with the findings above.
@@ -210,3 +232,5 @@ Any other finding from either advisor is new, and should be fixed or added here 
 - ENG-2466: default privileges set in `base.sql` instead of taken from the Supabase image, and every existing object's grants made explicit. Client roles lost `TRUNCATE`, `REFERENCES`, `TRIGGER` and `MAINTAIN`, write privileges on the views, and `UPDATE` on sequences. `anon` lost its writes on `Space` and `EXECUTE` on the functions that write. `authenticated` lost `INSERT` on `Space`, since only create-space creates spaces, and `space_insert_policy` was removed.
 - ENG-1837: the everyone pseudo-user, `my_identity_accounts`, and the `anon` grants for public access.
 - ENG-2526: the read-only `mcp_reader` role and its function allowlist.
+- ENG-2566: the `mcp_session` registry of handed-over sessions.
+- ENG-2528: the access token hook that gives handed-over sessions `mcp_reader`, the `mcp_guard` pre-request check, and the Storage write policies' `is_mcp_session()` check.

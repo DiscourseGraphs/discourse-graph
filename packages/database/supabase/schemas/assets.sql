@@ -155,7 +155,8 @@ ON CONFLICT (id) DO NOTHING;
 DROP POLICY IF EXISTS "storage_insert_assets_authenticated" ON storage.objects;
 CREATE POLICY "storage_insert_assets_authenticated"
 ON storage.objects FOR INSERT TO authenticated WITH CHECK (
-    bucket_id = 'assets'
+    -- Storage skips PostgREST's mcp_guard, so the write policies refuse handed-over sessions themselves.
+    bucket_id = 'assets' AND NOT public.is_mcp_session()
 );
 
 DROP POLICY IF EXISTS "storage_select_assets_access" ON storage.objects;
@@ -167,7 +168,7 @@ ON storage.objects FOR SELECT TO anon, authenticated USING (
 DROP POLICY IF EXISTS "storage_delete_assets_noref" ON storage.objects;
 CREATE POLICY "storage_delete_assets_noref"
 ON storage.objects FOR DELETE TO authenticated USING (
-    bucket_id = 'assets' AND NOT EXISTS (
+    bucket_id = 'assets' AND NOT public.is_mcp_session() AND NOT EXISTS (
         SELECT true FROM public."FileReference"
         WHERE filehash = name LIMIT 1
     )
@@ -175,4 +176,4 @@ ON storage.objects FOR DELETE TO authenticated USING (
 
 DROP POLICY IF EXISTS "storage_update_assets_authenticated" ON storage.objects;
 CREATE POLICY "storage_update_assets_authenticated"
-ON storage.objects FOR UPDATE TO authenticated USING (bucket_id = 'assets');
+ON storage.objects FOR UPDATE TO authenticated USING (bucket_id = 'assets' AND NOT public.is_mcp_session());

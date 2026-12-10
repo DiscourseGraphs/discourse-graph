@@ -83,6 +83,7 @@ Feature: MCP reader role
       | document_of_content(my_contents)     |
       | everyone_uid()                       |
       | instances_of_schema(my_concepts)     |
+      | mcp_guard()                          |
       | my_accessible_resources()            |
       | my_identity_accounts()               |
       | my_space_ids(SpaceAccessPermissions) |

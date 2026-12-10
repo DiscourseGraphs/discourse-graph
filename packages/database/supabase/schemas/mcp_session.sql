@@ -37,3 +37,61 @@ BEGIN
     VALUES (v_session_id, v_account_id, register_mcp_session.label);
 END;
 $$;
+
+-- Supabase Auth calls this on every token issue and refresh, as supabase_auth_admin.
+-- An error here blocks every sign-in, so it stays one primary-key lookup.
+CREATE OR REPLACE FUNCTION public.mcp_access_token_hook(event JSONB) RETURNS JSONB
+STABLE
+SET search_path = ''
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF event #>> '{claims,role}' = 'authenticated' AND EXISTS (
+        SELECT 1 FROM public.mcp_session
+        WHERE session_id = (event #>> '{claims,session_id}')::UUID
+            AND account_id = (event ->> 'user_id')::UUID
+    ) THEN
+        RETURN jsonb_set(event, '{claims,role}', '"mcp_reader"');
+    END IF;
+    RETURN event;
+END;
+$$;
+
+GRANT USAGE ON SCHEMA public TO supabase_auth_admin;
+REVOKE EXECUTE ON FUNCTION public.mcp_access_token_hook FROM authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.mcp_access_token_hook TO supabase_auth_admin;
+GRANT SELECT ON TABLE public.mcp_session TO supabase_auth_admin;
+-- auth.uid() is null when Auth calls the hook, so the select policy above shows it no rows.
+DROP POLICY IF EXISTS mcp_session_auth_admin_select_policy ON public.mcp_session;
+CREATE POLICY mcp_session_auth_admin_select_policy ON public.mcp_session FOR SELECT TO supabase_auth_admin USING (true);
+
+-- Whether the caller's token belongs to a handed-over session, whatever role it names.
+CREATE OR REPLACE FUNCTION public.is_mcp_session() RETURNS BOOLEAN
+STABLE
+SET search_path = ''
+LANGUAGE sql AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM public.mcp_session
+        WHERE session_id = (auth.jwt() ->> 'session_id')::UUID
+    );
+$$;
+
+-- PostgREST runs this before every request (pgrst.db_pre_request, set in migration 20261213095520).
+-- It refuses a handed-over session that isn't running as mcp_reader, such as when the hook is off.
+CREATE OR REPLACE FUNCTION public.mcp_guard() RETURNS VOID
+STABLE
+SET search_path = ''
+LANGUAGE plpgsql AS $$
+BEGIN
+    -- anon and service-role tokens have no session_id, and anon can't read mcp_session.
+    IF current_user = 'mcp_reader' OR auth.jwt() ->> 'session_id' IS NULL THEN
+        RETURN;
+    END IF;
+    IF public.is_mcp_session() THEN
+        RAISE EXCEPTION 'A session handed over to an MCP is read-only, but its token does not name mcp_reader'
+            USING ERRCODE = 'insufficient_privilege';
+    END IF;
+END;
+$$;
+
+-- Every role PostgREST switches to runs the guard; mcp_reader's grant is in mcp_reader.sql.
+GRANT EXECUTE ON FUNCTION public.mcp_guard TO anon;

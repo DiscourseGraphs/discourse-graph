@@ -1,7 +1,6 @@
 /* eslint @typescript-eslint/no-explicit-any : 0 */
 import assert from "assert";
 import { spawnSync } from "node:child_process";
-import { createHmac } from "node:crypto";
 import { Given, When, Then, world, type DataTable } from "@cucumber/cucumber";
 import {
   createClient,
@@ -2255,38 +2254,86 @@ Then(
 
 const MCP_READER = "mcp_reader";
 
-// The secret a local stack signs session tokens with, unless SUPABASE_JWT_SECRET names another.
-const LOCAL_JWT_SECRET =
-  "super-secret-jwt-token-with-at-least-32-characters-long";
+const tokenClaims = (token: string): { role: string; session_id: string } =>
+  JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString()) as {
+    role: string;
+    session_id: string;
+  };
 
-// No access token hook assigns mcp_reader yet, so this re-signs a plugin session's claims with that role.
+const newSessionClient = (): SupabaseClient =>
+  untyped(
+    createClient<Database, "public">(
+      process.env.SUPABASE_URL!,
+      process.env.SUPABASE_PUBLISHABLE_KEY!,
+      { auth: { persistSession: false, autoRefreshToken: false } },
+    ),
+  );
+
+// A client that sends a fixed access token, as a holder of a stale token would.
+const tokenClient = (token: string): SupabaseClient =>
+  untyped(
+    createClient<Database, "public">(
+      process.env.SUPABASE_URL!,
+      process.env.SUPABASE_PUBLISHABLE_KEY!,
+      {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { headers: { Authorization: `Bearer ${token}` } },
+      },
+    ),
+  );
+
+type McpSession = {
+  client: SupabaseClient;
+  sessionId: string;
+  spaceId: number;
+  // Issued at sign-in, before the session registered, so the hook left it authenticated.
+  preRegisterToken: string;
+};
+
+const mcpSessionNamed = (label: string): McpSession => {
+  const sessions = (world.mcpSessions || {}) as Record<string, McpSession>;
+  const session = sessions[label];
+  if (!session) assert.fail(`no session registered as ${label}`);
+  return session;
+};
+
+// The plugin's handoff: a second session registers itself, then refreshes so the hook names mcp_reader.
+const handOverSession = async (
+  spaceId: number,
+  label: string,
+): Promise<McpSession> => {
+  const client = newSessionClient();
+  const login = await client.auth.signInWithPassword({
+    email: spaceAnonUserEmail("Roam", spaceId),
+    password: SPACE_ANONYMOUS_PASSWORD,
+  });
+  assert.equal(login.error, null);
+  const preRegisterToken = login.data.session!.access_token;
+  const response = await client.rpc("register_mcp_session", { label });
+  assert.equal(response.error, null);
+  const refreshed = await client.auth.refreshSession();
+  assert.equal(refreshed.error, null);
+  const session: McpSession = {
+    client,
+    sessionId: tokenClaims(preRegisterToken).session_id,
+    spaceId,
+    preRegisterToken,
+  };
+  const sessions = (world.mcpSessions || {}) as Record<string, McpSession>;
+  sessions[label] = session;
+  world.mcpSessions = sessions;
+  return session;
+};
+
+// One handed-over session per space and scenario, reused by the steps that need any MCP session.
 const getMcpSessionClient = async (
   spaceName: string,
 ): Promise<{ spaceId: number; client: SupabaseClient }> => {
-  const { spaceId, client: pluginClient } = await getSpaceClient(spaceName);
-  const session = await pluginClient.auth.getSession();
-  const pluginToken = session.data.session?.access_token;
-  assert.ok(pluginToken, "plugin session has no access token");
-  const claims = JSON.parse(
-    Buffer.from(pluginToken.split(".")[1]!, "base64url").toString(),
-  ) as Record<string, unknown>;
-  const encode = (value: unknown): string =>
-    Buffer.from(JSON.stringify(value)).toString("base64url");
-  const unsigned = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ ...claims, role: MCP_READER })}`;
-  const signature = createHmac(
-    "sha256",
-    process.env.SUPABASE_JWT_SECRET ?? LOCAL_JWT_SECRET,
-  )
-    .update(unsigned)
-    .digest("base64url");
-  const client = createClient(
-    process.env.SUPABASE_URL!,
-    process.env.SUPABASE_PUBLISHABLE_KEY!,
-    {
-      global: { headers: { Authorization: `Bearer ${unsigned}.${signature}` } },
-    },
-  );
-  return { spaceId, client };
+  const label = `MCP of ${spaceName}`;
+  const sessions = (world.mcpSessions || {}) as Record<string, McpSession>;
+  if (sessions[label]) return sessions[label];
+  const { spaceId } = await getSpaceClient(spaceName);
+  return handOverSession(spaceId, label);
 };
 
 const sortedRows = (rows: unknown[] | null): string[] =>
@@ -2453,47 +2500,11 @@ Then("mcp_reader has no privilege on sequences", () => {
   assert.deepEqual(rows, []);
 });
 
-const UNIQUE_VIOLATION = "23505";
-
-type McpSession = {
-  client: ReturnType<typeof getAnonymousClient>;
-  sessionId: string;
-  spaceId: number;
-};
-
-const mcpSessionNamed = (label: string): McpSession => {
-  const sessions = (world.mcpSessions || {}) as Record<string, McpSession>;
-  const session = sessions[label];
-  if (!session) assert.fail(`no session registered as ${label}`);
-  return session;
-};
-
-// A second, non-persisting client, as the plugin's handoff helper opens one.
 When(
   "a new session of space {word} registers itself as {string}",
   async (spaceName: string, label: string) => {
-    const localRefs = (world.localRefs || {}) as LocalRefsType;
-    const spaceId = localRefs[spaceName];
-    if (typeof spaceId !== "number") assert.fail("spaceId not a number");
-    const client = createClient<Database, "public">(
-      process.env.SUPABASE_URL!,
-      process.env.SUPABASE_PUBLISHABLE_KEY!,
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
-    const login = await client.auth.signInWithPassword({
-      email: spaceAnonUserEmail("Roam", spaceId),
-      password: SPACE_ANONYMOUS_PASSWORD,
-    });
-    assert.equal(login.error, null);
-    const accessToken = login.data.session!.access_token;
-    const claims = JSON.parse(
-      Buffer.from(accessToken.split(".")[1]!, "base64url").toString(),
-    ) as { session_id: string };
-    const response = await client.rpc("register_mcp_session", { label });
-    assert.equal(response.error, null);
-    const sessions = (world.mcpSessions || {}) as Record<string, McpSession>;
-    sessions[label] = { client, sessionId: claims.session_id, spaceId };
-    world.mcpSessions = sessions;
+    const { spaceId } = await getSpaceClient(spaceName);
+    await handOverSession(spaceId, label);
   },
 );
 
@@ -2518,14 +2529,127 @@ Then(
   },
 );
 
+// Both of the session's tokens are refused: mcp_reader can't execute it, and mcp_guard stops the older one.
 Then(
   "the session registered as {string} fails to register again as {string}",
   async (label: string, newLabel: string) => {
-    const { client } = mcpSessionNamed(label);
-    const response = await client.rpc("register_mcp_session", {
-      label: newLabel,
+    const { client, preRegisterToken } = mcpSessionNamed(label);
+    for (const caller of [client, tokenClient(preRegisterToken)]) {
+      const response = await caller.rpc("register_mcp_session", {
+        label: newLabel,
+      });
+      assert.equal(response.error?.code, INSUFFICIENT_PRIVILEGE);
+    }
+  },
+);
+
+Then(
+  "the session registered as {string} has a token with role {word}",
+  async (label: string, role: string) => {
+    const session = await mcpSessionNamed(label).client.auth.getSession();
+    assert.equal(tokenClaims(session.data.session!.access_token).role, role);
+  },
+);
+
+Then(
+  "the session registered as {string} had a token with role {word} before it registered",
+  (label: string, role: string) => {
+    assert.equal(
+      tokenClaims(mcpSessionNamed(label).preRegisterToken).role,
+      role,
+    );
+  },
+);
+
+// The MCP gets only the refresh token, and its first act is to refresh it.
+When(
+  "an MCP refreshes the session registered as {string} with its refresh token",
+  async (label: string) => {
+    const handedOver = mcpSessionNamed(label);
+    const session = await handedOver.client.auth.getSession();
+    const mcpClient = newSessionClient();
+    const refreshed = await mcpClient.auth.refreshSession({
+      refresh_token: session.data.session!.refresh_token,
     });
-    assert.equal(response.error?.code, UNIQUE_VIOLATION);
+    assert.equal(refreshed.error, null);
+    handedOver.client = mcpClient;
+  },
+);
+
+Then(
+  "a user logged in space {word} has a token with role {word}, also after a refresh",
+  async (spaceName: string, role: string) => {
+    const { client } = await getSpaceClient(spaceName);
+    const session = await client.auth.getSession();
+    assert.equal(tokenClaims(session.data.session!.access_token).role, role);
+    const refreshed = await client.auth.refreshSession();
+    assert.equal(refreshed.error, null);
+    assert.equal(tokenClaims(refreshed.data.session!.access_token).role, role);
+  },
+);
+
+// This is the token a handed-over session holds when the hook is off: authenticated, with a registered session_id.
+Then(
+  "the pre-registration token of {string} is refused reading {word}",
+  async (label: string, view: string) => {
+    const response = await tokenClient(mcpSessionNamed(label).preRegisterToken)
+      .from(view)
+      .select("*");
+    assert.equal(response.error?.code, INSUFFICIENT_PRIVILEGE);
+    assert.match(response.error?.message ?? "", /read-only/);
+  },
+);
+
+Then(
+  "the pre-registration token of {string} is refused calling {word} with {string}",
+  async (label: string, functionName: string, args: string) => {
+    const response = await tokenClient(
+      mcpSessionNamed(label).preRegisterToken,
+    ).rpc(functionName, JSON.parse(args));
+    assert.equal(response.error?.code, INSUFFICIENT_PRIVILEGE);
+    assert.match(response.error?.message ?? "", /read-only/);
+  },
+);
+
+const ASSET_PROBE = "mcp-session-probe";
+
+// Storage skips mcp_guard, so these check the storage write policies themselves; the probe never lands.
+// No upsert, as the plugins upload: an upsert also needs the select policy, which hides unreferenced files.
+const expectUploadRefused = async (client: SupabaseClient): Promise<void> => {
+  const upload = await client.storage
+    .from("assets")
+    .upload(ASSET_PROBE, new Blob(["probe"]));
+  assert.notEqual(upload.error, null);
+  const listed = await getServiceClient()
+    .storage.from("assets")
+    .list("", { search: ASSET_PROBE });
+  assert.deepEqual(listed.data, []);
+};
+
+Then(
+  "the session registered as {string} is refused uploading a file",
+  (label: string) => expectUploadRefused(mcpSessionNamed(label).client),
+);
+
+Then(
+  "the pre-registration token of {string} is refused uploading a file",
+  (label: string) =>
+    expectUploadRefused(tokenClient(mcpSessionNamed(label).preRegisterToken)),
+);
+
+// Removes the file again, so the bucket holds nothing between scenarios.
+Then(
+  "a user logged in space {word} can upload a file",
+  async (spaceName: string) => {
+    const { client } = await getSpaceClient(spaceName);
+    const upload = await client.storage
+      .from("assets")
+      .upload(ASSET_PROBE, new Blob(["probe"]));
+    assert.equal(upload.error, null);
+    const removed = await getServiceClient()
+      .storage.from("assets")
+      .remove([ASSET_PROBE]);
+    assert.equal(removed.error, null);
   },
 );
 
