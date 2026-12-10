@@ -1,0 +1,9 @@
+plan the implementation
+
+---
+
+For your plan, is the canvas embed only for the spaces like this, or do we really need to like check the button inside the RM-reference-main as well? Or should we only check if it's a embedded canvas?
+
+---
+
+keep A, start building. make sure to test for linked reference in both main and sidebar
