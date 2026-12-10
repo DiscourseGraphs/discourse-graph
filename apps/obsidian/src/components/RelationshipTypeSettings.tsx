@@ -14,6 +14,7 @@ import {
 import { getContrastColor } from "~/utils/colorUtils";
 import {
   getImportInfo,
+  groupByImportSource,
   formatImportSource,
   getRelationTypeErrors,
   isCompleteRelationType,
@@ -234,12 +235,11 @@ const RelationshipTypeSettings = () => {
     await plugin.saveSettings();
   };
 
-  const localRelationTypes = relationTypes.filter(
-    (relationType) => !relationType.importedFromRid,
-  );
-  const importedRelationTypes = relationTypes.filter(
-    (relationType) => relationType.importedFromRid,
-  );
+  const {
+    local: localRelationTypes,
+    imported: importedRelationTypes,
+    showLocalHeading,
+  } = groupByImportSource(relationTypes);
 
   const renderRelationTypeItem = (
     relationType: DiscourseRelationType,
@@ -322,9 +322,11 @@ const RelationshipTypeSettings = () => {
     <div className="discourse-relation-types">
       {localRelationTypes.length > 0 && (
         <div>
-          <h4 className="text-muted mb-2 text-sm font-semibold uppercase tracking-wide">
-            Local
-          </h4>
+          {showLocalHeading && (
+            <h4 className="text-muted mb-2 text-sm font-semibold uppercase tracking-wide">
+              Local
+            </h4>
+          )}
           {localRelationTypes.map((relationType) => {
             const index = relationTypes.indexOf(relationType);
             return renderRelationTypeItem(relationType, index);

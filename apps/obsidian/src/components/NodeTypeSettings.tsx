@@ -13,6 +13,7 @@ import {
 } from "~/utils/templates";
 import {
   getImportInfo,
+  groupByImportSource,
   formatImportSource,
   getAndFormatImportSource,
   getUserNameById,
@@ -1059,12 +1060,11 @@ const NodeTypeSettings = () => {
   };
 
   const renderNodeList = () => {
-    const localNodeTypes = nodeTypes.filter(
-      (nodeType) => !nodeType.importedFromRid,
-    );
-    const importedNodeTypes = nodeTypes.filter(
-      (nodeType) => nodeType.importedFromRid,
-    );
+    const {
+      local: localNodeTypes,
+      imported: importedNodeTypes,
+      showLocalHeading,
+    } = groupByImportSource(nodeTypes);
 
     const renderNodeTypeItem = (nodeType: DiscourseNode, index: number) => {
       const importInfo = getImportInfo(nodeType.importedFromRid);
@@ -1145,7 +1145,7 @@ const NodeTypeSettings = () => {
 
         {localNodeTypes.length > 0 && (
           <div className="mt-4">
-            {importedNodeTypes.length > 0 && (
+            {showLocalHeading && (
               <h4 className="text-muted mb-2 text-sm font-semibold uppercase tracking-wide">
                 Local
               </h4>

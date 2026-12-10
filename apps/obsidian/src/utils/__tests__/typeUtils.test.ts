@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DiscourseRelationType } from "~/types";
-import { getRelationTypeErrors } from "~/utils/typeUtils";
+import { getRelationTypeErrors, groupByImportSource } from "~/utils/typeUtils";
 
 const relationType = (
   label: string,
@@ -66,5 +66,46 @@ describe("getRelationTypeErrors", () => {
         relationType("Supports ", "Is supported by"),
       ]),
     ).toEqual({});
+  });
+});
+
+describe("groupByImportSource", () => {
+  const local = relationType("supports", "is supported by");
+  const imported = {
+    ...relationType("opposes", "is opposed by"),
+    importedFromRid: "orn:obsidian.schema:other-vault/opposes-type",
+  };
+
+  it("hides the local heading when nothing is imported", () => {
+    expect(groupByImportSource([local])).toEqual({
+      local: [local],
+      imported: [],
+      showLocalHeading: false,
+    });
+  });
+
+  it("shows the local heading alongside imported items", () => {
+    expect(groupByImportSource([imported, local])).toEqual({
+      local: [local],
+      imported: [imported],
+      showLocalHeading: true,
+    });
+  });
+
+  it("returns empty groups for no items", () => {
+    expect(groupByImportSource([])).toEqual({
+      local: [],
+      imported: [],
+      showLocalHeading: false,
+    });
+  });
+
+  it("treats an empty importedFromRid as local", () => {
+    const blankRid = { ...local, importedFromRid: "" };
+    expect(groupByImportSource([blankRid])).toEqual({
+      local: [blankRid],
+      imported: [],
+      showLocalHeading: false,
+    });
   });
 });
