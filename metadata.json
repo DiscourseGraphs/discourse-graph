@@ -1,0 +1,34 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M9GHP3RYM483B5BDPXAJB4N4",
+  "strategy": "manual-commit",
+  "branch": "eng-2507-cannot-export-page-as-pdf",
+  "checkpoints_count": 7,
+  "files_touched": [
+    "apps/website/app/utils/pdf/fetchPublicImage.ts",
+    "apps/website/test/unit/pdfImages.test.tsx"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 480,
+    "cache_creation_tokens": 338370,
+    "cache_read_tokens": 45852110,
+    "output_tokens": 145905,
+    "api_call_count": 193,
+    "subagent_tokens": {
+      "input_tokens": 20,
+      "cache_creation_tokens": 156146,
+      "cache_read_tokens": 541350,
+      "output_tokens": 11493,
+      "api_call_count": 10
+    }
+  }
+}
