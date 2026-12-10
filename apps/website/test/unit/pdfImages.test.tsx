@@ -68,6 +68,11 @@ const png = Buffer.concat([
   pngChunk("IEND", Buffer.alloc(0)),
 ]);
 
+// A body of the given size that starts like a PNG, so it passes the format
+// check and reaches the size and network checks.
+const pngLike = (size: number): Buffer =>
+  Buffer.concat([png.subarray(0, 8), Buffer.alloc(size - 8)]);
+
 let server: http.Server;
 let base = "";
 const hits: string[] = [];
@@ -81,29 +86,36 @@ beforeAll(async () => {
     } else if (request.url === "/redirect") {
       response.writeHead(302, { Location: "/a.png" });
       response.end();
+    } else if (request.url === "/not-an-image") {
+      response.writeHead(200);
+      response.end(Buffer.alloc(Math.ceil(MAX_IMAGE_BYTES * 0.6)));
     } else if (request.url?.startsWith("/big")) {
       // Over half the limit: two of them exceed it together.
       response.writeHead(200);
-      response.end(Buffer.alloc(Math.ceil(MAX_IMAGE_BYTES * 0.6)));
+      response.end(pngLike(Math.ceil(MAX_IMAGE_BYTES * 0.6)));
     } else if (request.url === "/diagram.svg") {
       // Text in an unregistered font makes react-pdf throw if it gets the SVG.
       response.writeHead(200, { "Content-Type": "image/svg+xml" });
       response.end(
         '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><text x="10" y="30" font-family="sans-serif">hi</text></svg>',
       );
+    } else if (request.url === "/bad-redirect") {
+      response.writeHead(302, { Location: "http://[" });
+      response.end();
     } else if (request.url === "/trickle") {
       // Sends a byte at a time, never idle long enough for a socket timeout.
       response.writeHead(200);
+      response.write(png.subarray(0, 8));
       const interval = setInterval(() => response.write("x"), 20);
       response.on("close", () => clearInterval(interval));
     } else if (request.url === "/broken") {
       // Sends part of an image, then drops the connection.
       response.writeHead(200, { "Content-Length": "1000" });
-      response.write(Buffer.alloc(500));
+      response.write(pngLike(500));
       setTimeout(() => response.destroy(), 20);
     } else if (request.url === "/huge") {
       response.writeHead(200);
-      response.end(Buffer.alloc(MAX_IMAGE_BYTES + 1));
+      response.end(pngLike(MAX_IMAGE_BYTES + 1));
     } else {
       response.writeHead(404);
       response.end();
@@ -190,6 +202,38 @@ describe("fetchPublicImage", () => {
     await expect(
       fetchPublicImage(`${base}/diagram.svg`, { isAllowedAddress: () => true }),
     ).rejects.toThrow(/Not a PNG or JPEG/);
+  });
+
+  it("rejects an unparseable redirect without an uncaught error", async () => {
+    await expect(
+      fetchPublicImage(`${base}/bad-redirect`, {
+        isAllowedAddress: () => true,
+      }),
+    ).rejects.toThrow(/Invalid redirect/);
+  });
+
+  it("gives back the bytes of a refused format and stops downloading it", async () => {
+    const budget = { remainingBytes: MAX_IMAGE_BYTES };
+    await expect(
+      fetchPublicImage(`${base}/not-an-image`, {
+        isAllowedAddress: () => true,
+        budget,
+      }),
+    ).rejects.toThrow(/Not a PNG or JPEG/);
+    expect(budget.remainingBytes).toBe(MAX_IMAGE_BYTES);
+  });
+
+  it("marks the budget exceeded when it cuts an image off", async () => {
+    const budget: { remainingBytes: number; exceeded?: boolean } = {
+      remainingBytes: 10,
+    };
+    await expect(
+      fetchPublicImage(`${base}/a.png`, {
+        isAllowedAddress: () => true,
+        budget,
+      }),
+    ).rejects.toThrow(/too large/);
+    expect(budget.exceeded).toBe(true);
   });
 
   it("stops an image over the size limit", async () => {

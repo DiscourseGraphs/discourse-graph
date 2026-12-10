@@ -46,7 +46,14 @@ export const isPublicAddress = (address: string): boolean => {
 };
 
 /** Shared by every image of one request, so a request cannot fetch unbounded bytes. */
-export type ImageBudget = { remainingBytes: number };
+export type ImageBudget = {
+  remainingBytes: number;
+  /**
+   * Set once an image is cut off for size and never cleared: a later refund
+   * from another failed image must not hide that the export is incomplete.
+   */
+  exceeded?: boolean;
+};
 
 export type ImageLoader = {
   load: (url: string) => Promise<Buffer>;
@@ -61,7 +68,7 @@ export type ImageLoader = {
 export const createImageLoader = (options: FetchOptions = {}): ImageLoader => {
   const budget: ImageBudget = { remainingBytes: MAX_IMAGE_BYTES };
   const cache = new Map<string, Promise<Buffer>>();
-  const isOverBudget = (): boolean => budget.remainingBytes < 0;
+  const isOverBudget = (): boolean => budget.exceeded === true;
   return {
     isOverBudget,
     load: (url) => {
@@ -85,6 +92,17 @@ type FetchOptions = {
 };
 
 class ImageTooLargeError extends Error {}
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8]);
+
+/**
+ * react-pdf would also accept an SVG, but throws on any SVG text in a font it
+ * has not registered, such as sans-serif, and that fails the whole export.
+ */
+const isPngOrJpeg = (image: Buffer): boolean =>
+  image.subarray(0, 4).equals(PNG_SIGNATURE) ||
+  image.subarray(0, 2).equals(JPEG_SIGNATURE);
 
 type Hop = { redirect: string } | { image: Buffer };
 
@@ -134,9 +152,12 @@ const fetchOnce = ({
     // A failed fetch gives its bytes back, so it cannot cause a false 413.
     let charged = 0;
     const fail = (error: Error): void => {
-      if (budget && !(error instanceof ImageTooLargeError))
-        budget.remainingBytes += charged;
+      if (budget) {
+        if (error instanceof ImageTooLargeError) budget.exceeded = true;
+        else budget.remainingBytes += charged;
+      }
       charged = 0;
+      clearTimeout(timer);
       reject(error);
     };
 
@@ -145,9 +166,14 @@ const fetchOnce = ({
       if (statusCode >= 300 && statusCode < 400 && headers.location) {
         response.resume();
         clearTimeout(timer);
-        return resolve({
-          redirect: new URL(headers.location, parsed).toString(),
-        });
+        // A throw here would escape the promise and crash the process.
+        try {
+          return resolve({
+            redirect: new URL(headers.location, parsed).toString(),
+          });
+        } catch {
+          return reject(new Error(`Invalid redirect from ${url}`));
+        }
       }
       if (statusCode !== 200) {
         response.resume();
@@ -156,6 +182,15 @@ const fetchOnce = ({
       }
       const chunks: Buffer[] = [];
       let size = 0;
+      let formatChecked = false;
+      // Checked on the first bytes, so a refused format is not downloaded.
+      const refuseFormat = (head: Buffer): boolean => {
+        formatChecked = true;
+        if (isPngOrJpeg(head)) return false;
+        fail(new Error(`Not a PNG or JPEG image: ${url}`));
+        request.destroy();
+        return true;
+      };
       response.on("data", (chunk: Buffer) => {
         size += chunk.length;
         if (budget) {
@@ -169,10 +204,13 @@ const fetchOnce = ({
           return;
         }
         chunks.push(chunk);
+        if (!formatChecked && size >= 4) refuseFormat(Buffer.concat(chunks));
       });
       response.on("end", () => {
         clearTimeout(timer);
-        resolve({ image: Buffer.concat(chunks) });
+        const image = Buffer.concat(chunks);
+        if (!formatChecked && refuseFormat(image)) return;
+        resolve({ image });
       });
       response.on("error", fail);
     });
@@ -187,17 +225,6 @@ const fetchOnce = ({
       fail(error);
     });
   });
-
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
-const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8]);
-
-/**
- * react-pdf would also accept an SVG, but throws on any SVG text in a font it
- * has not registered, such as sans-serif, and that fails the whole export.
- */
-const isPngOrJpeg = (image: Buffer): boolean =>
-  image.subarray(0, 4).equals(PNG_SIGNATURE) ||
-  image.subarray(0, 2).equals(JPEG_SIGNATURE);
 
 /**
  * Fetches an image for the PDF renderer. The address is checked after DNS
@@ -221,11 +248,7 @@ export const fetchPublicImage = async (
       isAllowedAddress,
       deadline,
     });
-    if ("image" in hop) {
-      if (!isPngOrJpeg(hop.image))
-        throw new Error(`Not a PNG or JPEG image: ${url}`);
-      return hop.image;
-    }
+    if ("image" in hop) return hop.image;
     current = hop.redirect;
   }
   throw new Error(`Too many redirects: ${url}`);
