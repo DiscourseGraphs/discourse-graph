@@ -952,6 +952,7 @@ export type Database = {
       };
       sync_info: {
         Row: {
+          claim_id: string | null;
           failure_count: number | null;
           id: number;
           last_success_start: string | null;
@@ -966,6 +967,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          claim_id?: string | null;
           failure_count?: number | null;
           id?: number;
           last_success_start?: string | null;
@@ -979,6 +981,7 @@ export type Database = {
           worker: string;
         };
         Update: {
+          claim_id?: string | null;
           failure_count?: number | null;
           id?: number;
           last_success_start?: string | null;
@@ -2075,6 +2078,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      end_sync_task_v2: {
+        Args: {
+          s_claim_id: string;
+          s_function: string;
+          s_status: Database["public"]["Enums"]["task_status"];
+          s_target: number;
+          s_worker: string;
+        };
+        Returns: Json;
+      };
       everyone_uid: { Args: Record<PropertyKey, never>; Returns: string };
       extract_references: { Args: { refs: Json }; Returns: number[] };
       file_access: { Args: { hashvalue: string }; Returns: boolean };
@@ -2202,6 +2215,16 @@ export type Database = {
           timeout: string;
         };
         Returns: string;
+      };
+      propose_sync_task_v2: {
+        Args: {
+          s_function: string;
+          s_target: number;
+          s_worker: string;
+          task_interval: string;
+          timeout: string;
+        };
+        Returns: Json;
       };
       rid_or_local_id_to_concept_db_id: {
         Args: { default_space_id: number; rid: string };
