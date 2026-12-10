@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   findDiscourseNode: vi.fn(),
   fireQuery: vi.fn(),
   generateUID: vi.fn(),
-  getSetting: vi.fn(),
+  getStoredRelationsEnabled: vi.fn(),
   getTentativeOnlyRelationKeys: vi.fn(),
 }));
 
@@ -15,8 +15,8 @@ vi.mock("~/utils/deriveDiscourseNodeAttribute", () => ({
   ANY_RELATION_REGEX: /Has Any Relation To/i,
 }));
 
-vi.mock("~/utils/extensionSettings", () => ({
-  getSetting: mocks.getSetting,
+vi.mock("~/utils/storedRelations", () => ({
+  getStoredRelationsEnabled: mocks.getStoredRelationsEnabled,
 }));
 
 vi.mock("~/utils/findDiscourseNode", () => ({
@@ -71,7 +71,7 @@ describe("getDiscourseContextResults", () => {
     };
 
     mocks.generateUID.mockReturnValue("condition");
-    mocks.getSetting.mockReturnValue(true);
+    mocks.getStoredRelationsEnabled.mockReturnValue(true);
     mocks.findDiscourseNode.mockReturnValue({ type: "CLM" });
     mocks.getTentativeOnlyRelationKeys.mockResolvedValue(new Set());
   });
@@ -291,7 +291,7 @@ describe("discourse context cache invalidation", () => {
   });
 
   it("invalidates a changed node even when no panel is mounted, preserving other nodes", async () => {
-    mocks.getSetting.mockReturnValue(false);
+    mocks.getStoredRelationsEnabled.mockReturnValue(false);
     mocks.findDiscourseNode.mockReturnValue({ type: "CLM" });
     const nodes = [
       makeNode({ type: "CLM", text: "Claim" }),

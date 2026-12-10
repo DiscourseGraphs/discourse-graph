@@ -1,4 +1,5 @@
 import getBlockProps, {
+  isJsonObject,
   normalizeProps,
   type json,
 } from "~/utils/getBlockProps";
@@ -10,7 +11,6 @@ import { getSubTree } from "roamjs-components/util";
 import getSettingValueFromTree from "roamjs-components/util/getSettingValueFromTree";
 import internalError from "~/utils/internalError";
 import { getSetting } from "~/utils/extensionSettings";
-import { getStoredRelationsEnabled } from "~/utils/storedRelations";
 import { getRoamMarkdownApi } from "~/utils/materializeSharedNode";
 import { PERSONAL_MIGRATION_MARKER } from "./migrationMarkers";
 
@@ -210,6 +210,27 @@ const validateSettingValue = ({
 };
 
 const DEFAULT_PERSONAL_SETTINGS = PersonalSettingsSchema.parse({});
+const STORED_RELATIONS_INSTALL_CUTOFF = Date.parse("2026-03-01T00:00:00.000Z");
+
+// Stored relations default on only for graphs whose DG config page was created after the cutoff.
+const getStoredRelationsInstallDefault = (): boolean => {
+  const page = window.roamAlphaAPI.pull("[:create/time]", [
+    ":node/title",
+    DG_BLOCK_PROP_SETTINGS_PAGE_TITLE,
+  ]) as { ":create/time"?: number } | null;
+  if (!page) return true;
+  const createdAt = page[":create/time"];
+  return (
+    typeof createdAt === "number" &&
+    createdAt >= STORED_RELATIONS_INSTALL_CUTOFF
+  );
+};
+
+const getLegacyPersonalDefault = (keys: string[]): unknown =>
+  pathKey(keys) === pathKey([PERSONAL_KEYS.reifiedRelationTriples])
+    ? getStoredRelationsInstallDefault()
+    : readPathValue(DEFAULT_PERSONAL_SETTINGS, keys);
+
 const DEFAULT_GLOBAL_SETTINGS = GlobalSettingsSchema.parse({});
 const DEFAULT_LEGACY_QUERY = {
   conditions: [],
@@ -270,35 +291,38 @@ const getLegacyPersonalLeftSidebarSetting = (): unknown[] => {
   }));
 };
 
-const getLegacyPersonalSetting = (keys: string[]): unknown => {
+const getLegacyPersonalSetting = (
+  keys: string[],
+  defaults?: Record<string, unknown>,
+): unknown => {
   if (keys.length === 0) return undefined;
 
   const mappedOldKey = PERSONAL_SCHEMA_PATH_TO_LEGACY_KEY.get(pathKey(keys));
   if (mappedOldKey) {
     return getSetting<unknown>(
       mappedOldKey,
-      readPathValue(DEFAULT_PERSONAL_SETTINGS, keys),
+      readPathValue(defaults, keys) ?? getLegacyPersonalDefault(keys),
     );
   }
 
   if (keys.length === 1 && keys[0] === "Query") {
     const querySettings: Record<string, unknown> = {};
-    querySettings["Hide query metadata"] = getLegacyPersonalSetting([
-      "Query",
-      "Hide query metadata",
-    ]);
-    querySettings["Default page size"] = getLegacyPersonalSetting([
-      "Query",
-      "Default page size",
-    ]);
-    querySettings["Query pages"] = getLegacyPersonalSetting([
-      "Query",
-      "Query pages",
-    ]);
-    querySettings["Default filters"] = getLegacyPersonalSetting([
-      "Query",
-      "Default filters",
-    ]);
+    querySettings["Hide query metadata"] = getLegacyPersonalSetting(
+      ["Query", "Hide query metadata"],
+      defaults,
+    );
+    querySettings["Default page size"] = getLegacyPersonalSetting(
+      ["Query", "Default page size"],
+      defaults,
+    );
+    querySettings["Query pages"] = getLegacyPersonalSetting(
+      ["Query", "Query pages"],
+      defaults,
+    );
+    querySettings["Default filters"] = getLegacyPersonalSetting(
+      ["Query", "Default filters"],
+      defaults,
+    );
     return querySettings;
   }
 
@@ -744,10 +768,16 @@ export const readAllLegacyGlobalSettings = (): Record<string, unknown> => {
   return result;
 };
 
-export const readAllLegacyPersonalSettings = (): Record<string, unknown> => {
+// Reads only the old store, so callers repairing the personal block don't parse it.
+export const getLegacyStoredRelationsEnabled = (): boolean =>
+  getLegacyPersonalSetting([PERSONAL_KEYS.reifiedRelationTriples]) === true;
+
+export const readAllLegacyPersonalSettings = (
+  defaults?: Record<string, unknown>,
+): Record<string, unknown> => {
   const result: Record<string, unknown> = {};
   for (const key of Object.values(PERSONAL_KEYS)) {
-    result[key] = getLegacyPersonalSetting([key]);
+    result[key] = getLegacyPersonalSetting([key], defaults);
   }
   return result;
 };
@@ -825,11 +855,10 @@ export const setGlobalSetting = (keys: string[], value: json): void => {
 export const getAllRelations = (
   settings?: SettingsSnapshot,
 ): DiscourseRelation[] => {
-  const globalSettings = settings
-    ? settings.globalSettings
-    : getGlobalSettings();
-
-  const storedRelationsEnabled = getStoredRelationsEnabled();
+  const snapshot = settings ?? bulkReadSettings();
+  const globalSettings = snapshot.globalSettings;
+  const storedRelationsEnabled =
+    snapshot.personalSettings[PERSONAL_KEYS.reifiedRelationTriples] === true;
   return Object.entries(globalSettings.Relations).flatMap(([id, relation]) => {
     const base = {
       id,
@@ -862,6 +891,16 @@ export type SettingsSnapshot = {
   globalSettings: GlobalSettings;
   personalSettings: PersonalSettings;
 };
+
+// Returns the block's own keys, unfilled, so missing keys fall through to the old-store default.
+export const getValidPersonalProps = (
+  props: json | null,
+): Record<string, json> | undefined =>
+  isJsonObject(props) &&
+  Object.keys(props).length > 0 &&
+  PersonalSettingsSchema.safeParse(props).success
+    ? props
+    : undefined;
 
 export const bulkReadSettings = (): SettingsSnapshot => {
   const pageResult = window.roamAlphaAPI.pull(
@@ -910,10 +949,13 @@ export const bulkReadSettings = (): SettingsSnapshot => {
     globalSettings: GlobalSettingsSchema.parse(globalProps || {}),
     // Another user can enable the graph-wide flag before this user's migration.
     // Startup reads (including the diagnostics opt-out) must wait for their data.
+    // Re-adding a dev extension clears the marker; the user's block fills keys the old store lacks.
     personalSettings:
       getSetting<boolean>(PERSONAL_MIGRATION_MARKER, false) === true
         ? PersonalSettingsSchema.parse(personalProps || {})
-        : (readAllLegacyPersonalSettings() as PersonalSettings),
+        : (readAllLegacyPersonalSettings(
+            getValidPersonalProps(personalProps),
+          ) as PersonalSettings),
   };
 };
 
