@@ -39,10 +39,10 @@ const CanvasEmbedPlaceholder = ({
 type EmbedLocation = { blockUid: string; windowId: string };
 
 // Roam remounts the embed whenever it redraws the block, so a click to load must outlive the component.
-// The hash scopes it to the page in view, so visiting another page shows the placeholder again.
+// Keyed by the main window's page, so loading on one page doesn't load the same block on other pages.
 const loadedEmbeds = new Set<string>();
-const getEmbedKey = ({ blockUid, windowId }: EmbedLocation): string =>
-  `${window.location.hash}|${windowId}|${blockUid}`;
+const getEmbedKey = ({ blockUid, windowId }: EmbedLocation): string | null =>
+  windowId ? `${window.location.hash}|${windowId}|${blockUid}` : null;
 
 const handleEditBlock = (location: EmbedLocation) => {
   posthog.capture("Canvas Embed: Edit Block Clicked");
@@ -81,8 +81,9 @@ const DeferredCanvasEmbed = ({
   title: string;
   location: EmbedLocation;
 }) => {
-  const [loaded, setLoaded] = useState(() =>
-    loadedEmbeds.has(getEmbedKey(location)),
+  const embedKey = getEmbedKey(location);
+  const [loaded, setLoaded] = useState(
+    () => !!embedKey && loadedEmbeds.has(embedKey),
   );
   if (loaded) return <CanvasEmbedChrome title={title} location={location} />;
   return (
@@ -93,7 +94,7 @@ const DeferredCanvasEmbed = ({
         title={title}
         onClick={() => {
           posthog.capture("Canvas Embed: Load Clicked");
-          loadedEmbeds.add(getEmbedKey(location));
+          if (embedKey) loadedEmbeds.add(embedKey);
           setLoaded(true);
         }}
       >
