@@ -10,6 +10,7 @@ import {
   Image,
 } from "@react-pdf/renderer";
 import JSZip from "jszip";
+import { createImageLoader } from "./fetchPublicImage";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -105,16 +106,52 @@ const styles = StyleSheet.create({
 export const isWebUrl = (src: unknown): src is string =>
   typeof src === "string" && /^https?:\/\//i.test(src);
 
+type ImageLoader = (url: string) => Promise<Buffer>;
+
+const ImageLoaderContext = React.createContext<ImageLoader | null>(null);
+
 export const PdfImage = ({
   src,
 }: {
   src?: string | Blob;
-}): React.ReactElement | null =>
-  isWebUrl(src) ? <Image style={styles.img} src={src} /> : null;
+}): React.ReactElement | null => {
+  const loadImage = React.useContext(ImageLoaderContext);
+  if (!loadImage || !isWebUrl(src)) return null;
+  // react-pdf skips an image whose loader throws, so a refused or broken
+  // image leaves a gap instead of failing the export.
+  return <Image style={styles.img} src={() => loadImage(src)} />;
+};
+
+export const PdfLink = ({
+  children,
+  href,
+}: {
+  children?: React.ReactNode;
+  href?: string;
+}): React.ReactElement => (
+  <Link style={styles.link} src={href ?? ""}>
+    {children}
+  </Link>
+);
+
+const isRenderedImage = (node: React.ReactNode): boolean =>
+  React.isValidElement(node) &&
+  node.type === PdfImage &&
+  isWebUrl((node.props as { src?: unknown }).src);
+
+/** A linked image, such as `[![alt](image)](url)`, is an image too. */
+const containsImage = (node: React.ReactNode): boolean =>
+  isRenderedImage(node) ||
+  (React.isValidElement(node) &&
+    node.type === PdfLink &&
+    React.Children.toArray(
+      (node.props as { children?: React.ReactNode }).children,
+    ).some(isRenderedImage));
 
 /**
  * Inline content must share one Text to flow on a line, but react-pdf cannot
- * put an Image inside Text, so images split the paragraph into text runs.
+ * put an Image inside Text, so images and linked images split the paragraph
+ * into text runs.
  */
 export const renderParagraphChildren = (
   children: React.ReactNode,
@@ -126,9 +163,14 @@ export const renderParagraphChildren = (
     run = [];
   };
   React.Children.forEach(children, (child) => {
-    if (React.isValidElement(child) && child.type === PdfImage) {
-      // A refused image renders nothing, so it must not split the text.
-      if (!isWebUrl((child.props as { src?: unknown }).src)) return;
+    // A refused image renders nothing, so it must not split the text.
+    if (
+      React.isValidElement(child) &&
+      child.type === PdfImage &&
+      !isRenderedImage(child)
+    )
+      return;
+    if (containsImage(child)) {
       flushRun();
       blocks.push(<View key={blocks.length}>{child}</View>);
     } else {
@@ -151,11 +193,7 @@ const components: Components = {
   del: ({ children }) => <Text style={styles.strike}>{children}</Text>,
   em: ({ children }) => <Text style={styles.italic}>{children}</Text>,
   strong: ({ children }) => <Text style={styles.strong}>{children}</Text>,
-  a: ({ children, href }) => (
-    <Link style={styles.link} src={href ?? ""}>
-      {children}
-    </Link>
-  ),
+  a: PdfLink,
   hr: () => <View style={styles.hr} />,
   input: ({ checked }) => <Text>{checked ? "[x]" : "[ ]"}</Text>,
   ul: ({ children }) => <Text>{children}</Text>,
@@ -184,30 +222,41 @@ export type PdfFile = {
   content: string;
 };
 
-const PdfDocument = ({ title, content }: PdfFile) => (
-  <Document>
-    <Page style={styles.body}>
-      <View>
-        <Text style={styles.title}>{title}</Text>
-      </View>
-      <View>
-        <Markdown
-          components={components}
-          remarkPlugins={[[remarkGfm, { singleTilde: false }]]}
-        >
-          {content}
-        </Markdown>
-      </View>
-    </Page>
-  </Document>
+const PdfDocument = ({
+  title,
+  content,
+  loadImage,
+}: PdfFile & { loadImage: ImageLoader }) => (
+  <ImageLoaderContext.Provider value={loadImage}>
+    <Document>
+      <Page style={styles.body}>
+        <View>
+          <Text style={styles.title}>{title}</Text>
+        </View>
+        <View>
+          <Markdown
+            components={components}
+            remarkPlugins={[[remarkGfm, { singleTilde: false }]]}
+          >
+            {content}
+          </Markdown>
+        </View>
+      </Page>
+    </Document>
+  </ImageLoaderContext.Provider>
 );
 
 /** Renders each file as a PDF named by its title and bundles them in a zip. */
 export const createPdfZip = async (files: PdfFile[]): Promise<Buffer> => {
   const zip = new JSZip();
+  const loadImage = createImageLoader();
   for (const { title, content } of files) {
     const pdf = await renderToBuffer(
-      <PdfDocument title={title.replace(/\.pdf$/, "")} content={content} />,
+      <PdfDocument
+        title={title.replace(/\.pdf$/, "")}
+        content={content}
+        loadImage={loadImage}
+      />,
     );
     zip.file(title, pdf);
   }

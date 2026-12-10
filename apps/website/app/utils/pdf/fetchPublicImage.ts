@@ -1,0 +1,159 @@
+import http from "node:http";
+import https from "node:https";
+import dns from "node:dns";
+import net from "node:net";
+
+const MAX_REDIRECTS = 3;
+const TIMEOUT_MS = 10_000;
+// An image larger than the response limit could never be returned anyway.
+export const MAX_IMAGE_BYTES = 4_400_000;
+
+const nonPublic = new net.BlockList();
+for (const [address, prefix] of [
+  ["0.0.0.0", 8],
+  ["10.0.0.0", 8],
+  ["100.64.0.0", 10],
+  ["127.0.0.0", 8],
+  ["169.254.0.0", 16],
+  ["172.16.0.0", 12],
+  ["192.0.0.0", 24],
+  ["192.168.0.0", 16],
+  ["198.18.0.0", 15],
+  ["224.0.0.0", 3],
+] as const)
+  nonPublic.addSubnet(address, prefix, "ipv4");
+for (const [address, prefix] of [
+  ["::", 128],
+  ["::1", 128],
+  ["64:ff9b::", 96],
+  ["fc00::", 7],
+  ["fe80::", 10],
+  ["ff00::", 8],
+] as const)
+  nonPublic.addSubnet(address, prefix, "ipv6");
+
+// No ::ffff:0:0/96 rule: BlockList also applies it to every plain IPv4
+// address. isPublicAddress unwraps mapped addresses instead.
+
+/** True for an address on the public internet, false for private, loopback or link-local ones. */
+export const isPublicAddress = (address: string): boolean => {
+  const family = net.isIP(address);
+  if (family === 0) return false;
+  // IPv4-mapped IPv6 addresses are checked as the IPv4 address they carry.
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  if (mapped) return isPublicAddress(mapped[1]!);
+  return !nonPublic.check(address, family === 4 ? "ipv4" : "ipv6");
+};
+
+/** Shared by every image of one request, so a request cannot fetch unbounded bytes. */
+export type ImageBudget = { remainingBytes: number };
+
+/**
+ * Returns a loader for one request: it shares a byte budget across images and
+ * fetches each URL once, since react-pdf asks for an image more than once.
+ */
+export const createImageLoader = (
+  options: FetchOptions = {},
+): ((url: string) => Promise<Buffer>) => {
+  const budget: ImageBudget = { remainingBytes: MAX_IMAGE_BYTES };
+  const cache = new Map<string, Promise<Buffer>>();
+  return (url) => {
+    let image = cache.get(url);
+    if (!image) {
+      image = fetchPublicImage(url, { budget, ...options });
+      cache.set(url, image);
+    }
+    return image;
+  };
+};
+
+type FetchOptions = {
+  budget?: ImageBudget | null;
+  isAllowedAddress?: (address: string) => boolean;
+};
+
+/**
+ * Fetches an image for the PDF renderer. The address is checked after DNS
+ * resolution, on the socket that is actually used, so a hostname or redirect
+ * that points at an internal service is refused.
+ */
+export const fetchPublicImage = (
+  url: string,
+  { budget = null, isAllowedAddress = isPublicAddress }: FetchOptions = {},
+  redirects = 0,
+): Promise<Buffer> =>
+  new Promise((resolve, reject) => {
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return reject(new Error(`Invalid image URL: ${url}`));
+    }
+    const client =
+      parsed.protocol === "https:"
+        ? https
+        : parsed.protocol === "http:"
+          ? http
+          : null;
+    if (!client) return reject(new Error(`Refused image URL: ${url}`));
+    // Node does not call lookup for an IP address host, so check it here.
+    const literal = parsed.hostname.replace(/^\[(.*)\]$/, "$1");
+    if (net.isIP(literal) && !isAllowedAddress(literal))
+      return reject(new Error(`Refused image host: ${parsed.hostname}`));
+
+    const lookup: net.LookupFunction = (hostname, options, callback) =>
+      dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
+        if (error) return callback(error, "", 0);
+        const list = addresses;
+        const refused = list.find(({ address }) => !isAllowedAddress(address));
+        if (refused || !list.length)
+          return callback(new Error(`Refused image host: ${hostname}`), "", 0);
+        if (options.all) return callback(null, list, 0);
+        callback(null, list[0]!.address, list[0]!.family);
+      });
+
+    const request = client.get(
+      parsed,
+      { lookup, timeout: TIMEOUT_MS },
+      (response) => {
+        const { statusCode = 0, headers } = response;
+        if (statusCode >= 300 && statusCode < 400 && headers.location) {
+          response.resume();
+          if (redirects >= MAX_REDIRECTS)
+            return reject(new Error(`Too many redirects: ${url}`));
+          return resolve(
+            fetchPublicImage(
+              new URL(headers.location, parsed).toString(),
+              { budget, isAllowedAddress },
+              redirects + 1,
+            ),
+          );
+        }
+        if (statusCode !== 200) {
+          response.resume();
+          return reject(
+            new Error(`Image fetch failed (${statusCode}): ${url}`),
+          );
+        }
+        const chunks: Buffer[] = [];
+        let size = 0;
+        response.on("data", (chunk: Buffer) => {
+          size += chunk.length;
+          if (budget) budget.remainingBytes -= chunk.length;
+          if (size > MAX_IMAGE_BYTES || (budget && budget.remainingBytes < 0)) {
+            // Reject first: destroying the socket can still emit "end".
+            reject(new Error(`Image too large: ${url}`));
+            request.destroy();
+            return;
+          }
+          chunks.push(chunk);
+        });
+        response.on("end", () => resolve(Buffer.concat(chunks)));
+        response.on("error", reject);
+      },
+    );
+    request.on("timeout", () =>
+      request.destroy(new Error(`Image fetch timed out: ${url}`)),
+    );
+    request.on("error", reject);
+  });
