@@ -119,3 +119,7 @@ now create pr
   
   Finding 1 is the one most likely to block a deploy, and it can only be confirmed against a hosted database. Finding 2 is a design question for the author rather than a confirmed bug.
 </agent-message>
+
+---
+
+it's failing database test. why so?
