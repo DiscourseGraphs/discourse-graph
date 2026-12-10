@@ -3,7 +3,7 @@
   "checkpoint_id": "01M9GCMD0W8X2N7TNC1EGPSQ29",
   "strategy": "manual-commit",
   "branch": "eng-2566-add-the-mcp_session-registry-of-handed-over-mcp",
-  "checkpoints_count": 2,
+  "checkpoints_count": 3,
   "files_touched": [
     "packages/database/supabase/schemas/mcp_session.sql"
   ],
@@ -14,14 +14,21 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 60,
-    "cache_creation_tokens": 20984,
-    "cache_read_tokens": 3466262,
-    "output_tokens": 8004,
-    "api_call_count": 24,
+    "input_tokens": 108,
+    "cache_creation_tokens": 54346,
+    "cache_read_tokens": 8185865,
+    "output_tokens": 26808,
+    "api_call_count": 44,
     "subagent_tokens": {
       "input_tokens": 8,
       "cache_creation_tokens": 53733,
