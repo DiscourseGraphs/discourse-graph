@@ -9,12 +9,17 @@ const runQuery = ({
   parentUid,
   extensionAPI,
   inputs,
+  useLocalQuery,
 }: {
   parentUid: string;
   extensionAPI: OnloadArgs["extensionAPI"];
   inputs?: QueryArgs["inputs"];
+  useLocalQuery?: boolean;
 }) => {
-  const queryArgs = Object.assign(parseQuery(parentUid), { inputs });
+  const queryArgs = Object.assign(parseQuery(parentUid), {
+    inputs,
+    local: useLocalQuery,
+  });
   return fireQuery(queryArgs).then((results) => {
     const settings = parseResultSettings(
       parentUid,
