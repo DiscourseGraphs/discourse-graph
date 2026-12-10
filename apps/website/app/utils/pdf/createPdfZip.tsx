@@ -10,7 +10,7 @@ import {
   Image,
 } from "@react-pdf/renderer";
 import JSZip from "jszip";
-import { createImageLoader } from "./fetchPublicImage";
+import { createImageLoader, type ImageLoader } from "./fetchPublicImage";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -106,8 +106,6 @@ const styles = StyleSheet.create({
 export const isWebUrl = (src: unknown): src is string =>
   typeof src === "string" && /^https?:\/\//i.test(src);
 
-type ImageLoader = (url: string) => Promise<Buffer>;
-
 const ImageLoaderContext = React.createContext<ImageLoader | null>(null);
 
 export const PdfImage = ({
@@ -115,11 +113,11 @@ export const PdfImage = ({
 }: {
   src?: string | Blob;
 }): React.ReactElement | null => {
-  const loadImage = React.useContext(ImageLoaderContext);
-  if (!loadImage || !isWebUrl(src)) return null;
+  const loader = React.useContext(ImageLoaderContext);
+  if (!loader || !isWebUrl(src)) return null;
   // react-pdf skips an image whose loader throws, so a refused or broken
   // image leaves a gap instead of failing the export.
-  return <Image style={styles.img} src={() => loadImage(src)} />;
+  return <Image style={styles.img} src={() => loader.load(src)} />;
 };
 
 export const PdfLink = ({
@@ -225,9 +223,9 @@ export type PdfFile = {
 const PdfDocument = ({
   title,
   content,
-  loadImage,
-}: PdfFile & { loadImage: ImageLoader }) => (
-  <ImageLoaderContext.Provider value={loadImage}>
+  loader,
+}: PdfFile & { loader: ImageLoader }) => (
+  <ImageLoaderContext.Provider value={loader}>
     <Document>
       <Page style={styles.body}>
         <View>
@@ -246,18 +244,25 @@ const PdfDocument = ({
   </ImageLoaderContext.Provider>
 );
 
+/** The export cannot fit in one response; the route answers 413. */
+export class PdfTooLargeError extends Error {}
+
 /** Renders each file as a PDF named by its title and bundles them in a zip. */
 export const createPdfZip = async (files: PdfFile[]): Promise<Buffer> => {
   const zip = new JSZip();
-  const loadImage = createImageLoader();
+  const loader = createImageLoader();
   for (const { title, content } of files) {
     const pdf = await renderToBuffer(
       <PdfDocument
         title={title.replace(/\.pdf$/, "")}
         content={content}
-        loadImage={loadImage}
+        loader={loader}
       />,
     );
+    // react-pdf leaves out an image it cannot load. Images left out for lack
+    // of budget would make an incomplete export look complete, so fail.
+    if (loader.isOverBudget())
+      throw new PdfTooLargeError("Images exceed the size limit");
     zip.file(title, pdf);
   }
   return zip.generateAsync({ type: "nodebuffer" });

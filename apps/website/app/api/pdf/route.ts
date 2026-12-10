@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import cors, { isAllowedOrigin } from "~/utils/llm/cors";
-import { createPdfZip, type PdfFile } from "~/utils/pdf/createPdfZip";
+import {
+  PdfTooLargeError,
+  createPdfZip,
+  type PdfFile,
+} from "~/utils/pdf/createPdfZip";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -12,6 +16,9 @@ const MAX_RESPONSE_BYTES = 4_400_000;
 type PdfPayload = {
   files?: PdfFile[];
 };
+
+const tooLarge = (request: NextRequest, error: string): NextResponse =>
+  cors(request, NextResponse.json({ error }, { status: 413 })) as NextResponse;
 
 const isPdfFile = (file: unknown): file is PdfFile =>
   typeof file === "object" &&
@@ -38,15 +45,11 @@ export const POST = async (request: NextRequest): Promise<NextResponse> => {
       ) as NextResponse;
     }
     const zip = await createPdfZip(files);
-    if (zip.length > MAX_RESPONSE_BYTES) {
-      return cors(
+    if (zip.length > MAX_RESPONSE_BYTES)
+      return tooLarge(
         request,
-        NextResponse.json(
-          { error: `PDF zip is ${zip.length} bytes, over the size limit` },
-          { status: 413 },
-        ),
-      ) as NextResponse;
-    }
+        `PDF zip is ${zip.length} bytes, over the size limit`,
+      );
     return cors(
       request,
       new NextResponse(new Uint8Array(zip), {
@@ -55,6 +58,7 @@ export const POST = async (request: NextRequest): Promise<NextResponse> => {
       }),
     ) as NextResponse;
   } catch (e) {
+    if (e instanceof PdfTooLargeError) return tooLarge(request, e.message);
     const message = e instanceof Error ? e.message : "Unexpected error";
     return cors(
       request,

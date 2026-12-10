@@ -33,7 +33,9 @@ vi.mock("~/utils/pdf/fetchPublicImage", async (importOriginal) => {
   };
 });
 
-const { createPdfZip } = await import("~/utils/pdf/createPdfZip");
+const { createPdfZip, PdfTooLargeError } = await import(
+  "~/utils/pdf/createPdfZip"
+);
 
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;
@@ -79,6 +81,10 @@ beforeAll(async () => {
     } else if (request.url === "/redirect") {
       response.writeHead(302, { Location: "/a.png" });
       response.end();
+    } else if (request.url?.startsWith("/big")) {
+      // Over half the limit: two of them exceed it together.
+      response.writeHead(200);
+      response.end(Buffer.alloc(Math.ceil(MAX_IMAGE_BYTES * 0.6)));
     } else if (request.url === "/huge") {
       response.writeHead(200);
       response.end(Buffer.alloc(MAX_IMAGE_BYTES + 1));
@@ -182,10 +188,10 @@ describe("fetchPublicImage", () => {
 
 describe("createImageLoader", () => {
   it("fetches each URL once per loader", async () => {
-    const loadImage = createImageLoader({ isAllowedAddress: () => true });
+    const { load } = createImageLoader({ isAllowedAddress: () => true });
     const [first, second] = await Promise.all([
-      loadImage(`${base}/a.png`),
-      loadImage(`${base}/a.png`),
+      load(`${base}/a.png`),
+      load(`${base}/a.png`),
     ]);
     expect(first.equals(png) && second.equals(png)).toBe(true);
     expect(hits).toEqual(["/a.png"]);
@@ -213,5 +219,23 @@ describe("createPdfZip images", () => {
     ]);
     expect(zip.length).toBeGreaterThan(0);
     expect(hits).toEqual([]);
+  });
+
+  it("fails instead of leaving out one image over the limit", async () => {
+    allowAll.value = true;
+    await expect(
+      createPdfZip([{ title: "Page.pdf", content: `![alt](${base}/huge)` }]),
+    ).rejects.toBeInstanceOf(PdfTooLargeError);
+  });
+
+  it("fails when the images of all files exceed the limit together", async () => {
+    allowAll.value = true;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(
+      createPdfZip([
+        { title: "One.pdf", content: `![alt](${base}/big1)` },
+        { title: "Two.pdf", content: `![alt](${base}/big2)` },
+      ]),
+    ).rejects.toBeInstanceOf(PdfTooLargeError);
   });
 });

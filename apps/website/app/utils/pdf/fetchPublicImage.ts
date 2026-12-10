@@ -48,22 +48,32 @@ export const isPublicAddress = (address: string): boolean => {
 /** Shared by every image of one request, so a request cannot fetch unbounded bytes. */
 export type ImageBudget = { remainingBytes: number };
 
+export type ImageLoader = {
+  load: (url: string) => Promise<Buffer>;
+  /** True once the request's images exceed the response limit together. */
+  isOverBudget: () => boolean;
+};
+
 /**
  * Returns a loader for one request: it shares a byte budget across images and
  * fetches each URL once, since react-pdf asks for an image more than once.
  */
-export const createImageLoader = (
-  options: FetchOptions = {},
-): ((url: string) => Promise<Buffer>) => {
+export const createImageLoader = (options: FetchOptions = {}): ImageLoader => {
   const budget: ImageBudget = { remainingBytes: MAX_IMAGE_BYTES };
   const cache = new Map<string, Promise<Buffer>>();
-  return (url) => {
-    let image = cache.get(url);
-    if (!image) {
-      image = fetchPublicImage(url, { budget, ...options });
-      cache.set(url, image);
-    }
-    return image;
+  const isOverBudget = (): boolean => budget.remainingBytes < 0;
+  return {
+    isOverBudget,
+    load: (url) => {
+      let image = cache.get(url);
+      if (!image) {
+        image = isOverBudget()
+          ? Promise.reject(new Error(`Image budget spent: ${url}`))
+          : fetchPublicImage(url, { budget, ...options });
+        cache.set(url, image);
+      }
+      return image;
+    },
   };
 };
 

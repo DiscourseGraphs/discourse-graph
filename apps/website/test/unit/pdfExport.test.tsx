@@ -140,4 +140,17 @@ describe("POST /api/pdf", () => {
       "https://roamresearch.com",
     );
   });
+
+  it("answers 413 with CORS headers when the images are too large", async () => {
+    vi.spyOn(pdfZip, "createPdfZip").mockRejectedValue(
+      new pdfZip.PdfTooLargeError("Images exceed the size limit"),
+    );
+    const response = await POST(
+      pdfRequest({ origin: "https://roamresearch.com", body: validBody }),
+    );
+    expect(response.status).toBe(413);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(
+      "https://roamresearch.com",
+    );
+  });
 });
