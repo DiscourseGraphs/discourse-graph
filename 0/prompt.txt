@@ -1,0 +1,21 @@
+Can you correct the commentns from Devin and Graphite on this PR?
+
+---
+
+Yes, and I pushed your changes.
+
+---
+
+amended.
+
+---
+
+Go ahead with checks. But before you do so, ENG 2507 might also be solving its siblings FEE-954 and FEE-955. Is it the case? Is the image size budget shared?
+
+---
+
+Yes, I think it's a good idea. We'll need to justify the change, but I think it's easy to do so.
+
+---
+
+This looks like a caching issue, I both asked for a redeploy and logged into vercel. There is still a redeploy error, but it seems unrelated to your work.
