@@ -1,4 +1,5 @@
 import {
+  Alert,
   Button,
   Checkbox,
   Classes,
@@ -84,7 +85,15 @@ import getDiscourseRelations, {
 } from "~/utils/getDiscourseRelations";
 import { AddReferencedNodeType } from "./canvas/DiscourseRelationShape/DiscourseRelationTool";
 import posthog from "posthog-js";
-import { getMyGroups, type MyGroup } from "@repo/database/lib/groups";
+import {
+  EVERYONE_UID,
+  getMyGroups,
+  getPublicEndpointIds,
+  type MyGroup,
+} from "@repo/database/lib/groups";
+import { spaceUriAndLocalIdToRid } from "@repo/database/lib/rid";
+import { displayUrlForRid } from "@repo/utils/execContext";
+import canonicalRoamUrl from "~/utils/canonicalRoamUrl";
 import {
   getAllPublishedIdsByGroup,
   publishNodeUidsWithTypeToGroups,
@@ -96,10 +105,23 @@ import {
   bulkReadSettings,
   isNodeSharingEnabled,
 } from "~/components/settings/utils/accessors";
+import { isWebPublishingEnabled } from "~/utils/webPublishing";
 import StoredRelationsWarning from "~/components/StoredRelationsWarning";
 import refreshConfigTree from "~/utils/refreshConfigTree";
 import ExportOptions from "./ExportOptions";
 import Description from "~/components/settings/SettingsDescription";
+
+const publishTargetsLabel = ({
+  publishedToWeb,
+  okGroupCount,
+}: {
+  publishedToWeb: boolean;
+  okGroupCount: number;
+}): string => {
+  const groups = `${okGroupCount} group${okGroupCount === 1 ? "" : "s"}`;
+  if (!publishedToWeb) return groups;
+  return okGroupCount === 0 ? "the web" : `the web and ${groups}`;
+};
 
 const ExportProgress = ({ id }: { id: string }) => {
   const [progress, setProgress] = useState(0);
@@ -226,6 +248,7 @@ const ExportDialog: ExportDialogComponent = ({
     useState<(typeof SEND_TO_DESTINATIONS)[number]>("page");
   const isSendToGraph = activeSendToDestination === "graph";
   const [livePages, setLivePages] = useState<Result[]>([]);
+  const webEnabled = isWebPublishingEnabled();
   const sharingEnabled = useMemo(() => isNodeSharingEnabled(), []);
   const [selectedTabId, setSelectedTabId] = useState("sendto");
   useEffect(() => {
@@ -260,6 +283,10 @@ const ExportDialog: ExportDialogComponent = ({
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
   const [groupsError, setGroupsError] = useState("");
   const [publishError, setPublishError] = useState("");
+  const [allNodesPublishedToWeb, setAllNodesPublishedToWeb] = useState(false);
+  const [publishToWebOverride, setPublishToWebOverride] = useState<boolean>();
+  const publishToWeb = publishToWebOverride ?? allNodesPublishedToWeb;
+  const [confirmWebOpen, setConfirmWebOpen] = useState(false);
 
   const publishableNodes = useMemo(
     () =>
@@ -834,6 +861,9 @@ const ExportDialog: ExportDialogComponent = ({
     setGroupsLoaded(false);
     setSelectedGroupIds([]);
     setGroupsError("");
+    setAllNodesPublishedToWeb(false);
+    setPublishToWebOverride(undefined);
+    setConfirmWebOpen(false);
   }, [isOpen]);
   useEffect(() => {
     if (!sharingEnabled || !isOpen || selectedTabId !== "publish") return;
@@ -848,23 +878,36 @@ const ExportDialog: ExportDialogComponent = ({
         const groups = await getMyGroups(client);
         const context = await getSupabaseContext();
         let preselectedGroupIds: string[] = [];
-        if (context && groups.length && publishableNodes.length) {
-          const publishedIdsByGroup = await getAllPublishedIdsByGroup({
-            client,
-            spaceId: context.spaceId,
-            groupIds: groups.map((g) => g.id),
-            sourceLocalIds: publishableNodes.map(({ uid }) => uid),
-          });
-          preselectedGroupIds = groups
-            .map((g) => g.id)
-            .filter((id) =>
-              publishableNodes.every(({ uid }) =>
-                publishedIdsByGroup[id].has(uid),
-              ),
-            );
+        let preselectWeb = false;
+        if (context && publishableNodes.length) {
+          const spaceId = context.spaceId;
+          const groupIds = groups.map(({ id }) => id);
+          const sourceLocalIds = publishableNodes.map(({ uid }) => uid);
+          const [publishedIdsByGroup, publicNodeIds] = await Promise.all([
+            getAllPublishedIdsByGroup({
+              client,
+              spaceId,
+              groupIds,
+              sourceLocalIds,
+            }),
+            webEnabled
+              ? getPublicEndpointIds({
+                  spaceId,
+                  endpoints: sourceLocalIds.map((id) => ({ id })),
+                }).catch((error: unknown) => {
+                  console.error("Could not load web publishing status:", error);
+                  return new Set<string>();
+                })
+              : new Set<string>(),
+          ]);
+          preselectedGroupIds = groupIds.filter((id) =>
+            sourceLocalIds.every((uid) => publishedIdsByGroup[id].has(uid)),
+          );
+          preselectWeb = sourceLocalIds.every((uid) => publicNodeIds.has(uid));
         }
         if (!active) return;
         setSelectedGroupIds(preselectedGroupIds);
+        setAllNodesPublishedToWeb(preselectWeb);
         setMyGroups(groups);
       } catch (e) {
         if (active)
@@ -879,7 +922,12 @@ const ExportDialog: ExportDialogComponent = ({
     return () => {
       active = false;
     };
-  }, [sharingEnabled, isOpen, selectedTabId, publishableNodes]);
+  }, [sharingEnabled, isOpen, selectedTabId, publishableNodes, webEnabled]);
+
+  const requestPublish = (): void => {
+    if (webEnabled && publishToWeb) setConfirmWebOpen(true);
+    else void handlePublish();
+  };
 
   const handlePublish = async () => {
     setPublishError("");
@@ -897,16 +945,24 @@ const ExportDialog: ExportDialogComponent = ({
       } = await publishNodeUidsWithTypeToGroups({
         client,
         spaceId: context.spaceId,
-        groupIds: selectedGroupIds,
+        groupIds:
+          webEnabled && publishToWeb
+            ? [...selectedGroupIds, EVERYONE_UID]
+            : selectedGroupIds,
         nodeUids: publishableNodes,
       });
+      const publishedToWeb = okGroupIds.includes(EVERYONE_UID);
+      const okGroupCount = okGroupIds.filter(
+        (id) => id !== EVERYONE_UID,
+      ).length;
       const selectedNodeUids = new Set(publishableNodes.map((n) => n.uid));
       const failedNodeCount = failedUpsertUids.filter((uid) =>
         selectedNodeUids.has(uid),
       ).length;
       const assets = summarizeAssetResults(assetResults);
       posthog.capture("Export Dialog: Publish", {
-        groupCount: okGroupIds.length,
+        groupCount: okGroupCount,
+        publishedToWeb,
         publishedNodeCount: publishedNodeUids.length,
         failedUpsertCount: failedUpsertUids.length,
         nonDiscourseCount,
@@ -922,9 +978,7 @@ const ExportDialog: ExportDialogComponent = ({
         ? [
             `Published ${publishedNodeUids.length} node${
               publishedNodeUids.length === 1 ? "" : "s"
-            } to ${okGroupIds.length} group${
-              okGroupIds.length === 1 ? "" : "s"
-            }.`,
+            } to ${publishTargetsLabel({ publishedToWeb, okGroupCount })}.`,
           ]
         : ["No nodes were published."];
       if (failedNodeCount)
@@ -950,8 +1004,32 @@ const ExportDialog: ExportDialogComponent = ({
             assets.failed.length === 1 ? "" : "s"
           } could not be copied. Publish again to retry.`,
         );
+      const [publishedUid] = publishedNodeUids;
+      const viewerUrl =
+        publishedToWeb && publishedNodeUids.length === 1 && publishedUid
+          ? displayUrlForRid(
+              spaceUriAndLocalIdToRid(
+                canonicalRoamUrl(window.roamAlphaAPI.graph.name),
+                publishedUid,
+                "note",
+              ),
+            )
+          : undefined;
       renderToast({
-        content: messages.join(" "),
+        content: (
+          <>
+            {messages.join(" ")}
+            {viewerUrl && (
+              <>
+                {" "}
+                <a href={viewerUrl} target="_blank" rel="noopener noreferrer">
+                  Open published node
+                </a>
+              </>
+            )}
+          </>
+        ),
+        timeout: viewerUrl ? 0 : undefined,
         intent:
           failedGroupIds.length ||
           failedNodeCount ||
@@ -1274,28 +1352,49 @@ const ExportDialog: ExportDialogComponent = ({
           <div className="my-2.5">Loading groups…</div>
         ) : groupsError ? (
           <div className="my-2.5">{groupsError}</div>
-        ) : myGroups.length === 0 ? (
-          <div className="my-2.5">
-            You are not a member of any sharing group.
-          </div>
         ) : (
           <>
-            <Label>Publish to group(s)</Label>
-            {myGroups.map((group) => (
-              <Checkbox
-                key={group.id}
-                checked={selectedGroupIds.includes(group.id)}
-                label={group.name}
-                onChange={(e) => {
-                  const { checked } = e.target as HTMLInputElement;
-                  setSelectedGroupIds((prev) =>
-                    checked
-                      ? [...prev, group.id]
-                      : prev.filter((id) => id !== group.id),
-                  );
-                }}
-              />
-            ))}
+            {webEnabled && (
+              <>
+                <Checkbox
+                  checked={publishToWeb}
+                  label="Publish to the web"
+                  onChange={(e) =>
+                    setPublishToWebOverride(
+                      (e.target as HTMLInputElement).checked,
+                    )
+                  }
+                />
+                <div className="mb-2.5 text-xs opacity-75">
+                  Anyone with the link can read these nodes, their types, and
+                  their relations to other public nodes.
+                </div>
+              </>
+            )}
+            {myGroups.length === 0 ? (
+              <div className="my-2.5">
+                You are not a member of any sharing group.
+              </div>
+            ) : (
+              <>
+                <Label>Publish to group(s)</Label>
+                {myGroups.map((group) => (
+                  <Checkbox
+                    key={group.id}
+                    checked={selectedGroupIds.includes(group.id)}
+                    label={group.name}
+                    onChange={(e) => {
+                      const { checked } = e.target as HTMLInputElement;
+                      setSelectedGroupIds((prev) =>
+                        checked
+                          ? [...prev, group.id]
+                          : prev.filter((id) => id !== group.id),
+                      );
+                    }}
+                  />
+                ))}
+              </>
+            )}
             <div className="mt-2.5">
               {`Publishing ${publishableNodes.length} discourse node${
                 publishableNodes.length === 1 ? "" : "s"
@@ -1315,17 +1414,38 @@ const ExportDialog: ExportDialogComponent = ({
           <Button
             text={"Publish"}
             intent={Intent.PRIMARY}
-            onClick={() => void handlePublish()}
+            onClick={requestPublish}
             loading={loading}
             disabled={
               loading ||
-              selectedGroupIds.length === 0 ||
+              (selectedGroupIds.length === 0 &&
+                !(webEnabled && publishToWeb)) ||
               publishableNodes.length === 0
             }
             style={{ minWidth: 64 }}
           />
         </div>
       </div>
+      <Alert
+        isOpen={confirmWebOpen}
+        cancelButtonText="Cancel"
+        confirmButtonText="Publish to the web"
+        intent={Intent.WARNING}
+        onCancel={() => setConfirmWebOpen(false)}
+        onConfirm={() => {
+          setConfirmWebOpen(false);
+          void handlePublish();
+        }}
+      >
+        <p>
+          Anyone with the link will be able to read{" "}
+          {publishableNodes.length === 1
+            ? "this node"
+            : `these ${publishableNodes.length} nodes`}
+          , their types, and their relations to other public nodes. Search
+          engines may index them.
+        </p>
+      </Alert>
     </>
   );
 

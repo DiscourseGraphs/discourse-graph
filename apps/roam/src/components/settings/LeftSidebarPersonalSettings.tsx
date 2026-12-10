@@ -52,12 +52,6 @@ import {
   commands,
   SidebarCommandPopover,
 } from "~/components/LeftSidebarCommands";
-import { isSmartBlockUid } from "~/utils/isSmartBlockUid";
-
-const isSmartBlockButtonRef = (text: string): boolean => {
-  if (!text.startsWith("((") || !text.endsWith("))")) return false;
-  return isSmartBlockUid(extractRef(text));
-};
 
 export const sectionsToBlockProps = (
   sections: LeftSidebarPersonalSectionConfig[],
@@ -129,6 +123,17 @@ const SectionItem = memo(
         aliasUpdateTimeoutRef.current = undefined;
       };
     }, []);
+
+    const closeChildSettings = useCallback(
+      (event?: React.SyntheticEvent<HTMLElement>): void => {
+        // Blueprint's Escape handler doesn't stop propagation, so the keydown
+        // bubbles through the portal and closes the Settings dialog as well.
+        if (event?.type === "keydown") event.stopPropagation();
+        setChildSettingsUid(null);
+        refreshAndNotify();
+      },
+      [],
+    );
 
     const toggleChildrenList = useCallback((sectionUid: string) => {
       setExpandedChildLists((prev) => {
@@ -567,9 +572,6 @@ const SectionItem = memo(
                   renderItem={(child, handle) => {
                     const childAlias = child.alias?.value;
                     const isSettingsOpen = childSettingsUid === child.uid;
-                    const childIsSmartBlockButtonRef = isSmartBlockButtonRef(
-                      child.text,
-                    );
                     const childDisplayTitle =
                       getPageTitleByPageUid(child.text) ||
                       getTextByBlockUid(extractRef(child.text)) ||
@@ -585,7 +587,7 @@ const SectionItem = memo(
                             className="mr-2 min-w-0 flex-1 truncate"
                             title={childDisplayTitle}
                           >
-                            {childAlias && !childIsSmartBlockButtonRef ? (
+                            {childAlias ? (
                               <span>
                                 <span className="font-medium">
                                   {childAlias}
@@ -599,15 +601,13 @@ const SectionItem = memo(
                             )}
                           </div>
                           <ButtonGroup minimal className="flex-shrink-0">
-                            {!childIsSmartBlockButtonRef && (
-                              <Button
-                                icon="settings"
-                                small
-                                onClick={() => setChildSettingsUid(child.uid)}
-                                title="Child settings"
-                                className="opacity-0 transition-opacity group-hover:opacity-100"
-                              />
-                            )}
+                            <Button
+                              icon="settings"
+                              small
+                              onClick={() => setChildSettingsUid(child.uid)}
+                              title="Child settings"
+                              className="opacity-0 transition-opacity group-hover:opacity-100"
+                            />
                             <Button
                               icon="trash"
                               small
@@ -619,10 +619,7 @@ const SectionItem = memo(
                         </div>
                         <Dialog
                           isOpen={isSettingsOpen}
-                          onClose={() => {
-                            setChildSettingsUid(null);
-                            refreshAndNotify();
-                          }}
+                          onClose={closeChildSettings}
                           title={`Settings for "${childDisplayTitle}"`}
                           style={{ width: "400px" }}
                         >
@@ -635,6 +632,8 @@ const SectionItem = memo(
                               order={0}
                               uid={child.alias?.uid}
                               parentUid={child.uid}
+                              onEnter={closeChildSettings}
+                              saveOnUnmount
                               setter={(_keys, value) => {
                                 const updatedSections = sectionsRef.current.map(
                                   (s) =>

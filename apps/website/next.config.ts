@@ -54,6 +54,13 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        source: "/id/:id",
+        headers: [
+          { key: "Content-Security-Policy", value: "img-src 'none'" },
+          { key: "X-Robots-Tag", value: "noindex" },
+        ],
+      },
+      {
         source: "/auth/token",
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
       },

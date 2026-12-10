@@ -20,7 +20,7 @@ import { isRelationDrawable } from "~/components/canvas/relationReload";
 import type { DiscourseRelation } from "~/utils/getDiscourseRelations";
 import { isRelationComplete } from "~/utils/isRelationComplete";
 
-export type RelationTypeOption = {
+type RelationTypeOption = {
   id: string;
   label: string;
   // The other reading, shown to tell apart rows whose labels collide.

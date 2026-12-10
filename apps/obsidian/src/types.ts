@@ -75,6 +75,7 @@ export type Settings = {
   spacePassword?: string;
   accountLocalId?: string;
   syncModeEnabled?: boolean;
+  webPublishingEnabled?: boolean;
   /** Maps spaceUri (e.g. "obsidian:abc123") to human-readable name (e.g. "My Vault") */
   spaceNames?: Record<string, string>;
   username?: string;
@@ -101,7 +102,6 @@ export type ImportableNode = {
   spaceId: number;
   spaceName: string;
   groupId: string;
-  selected: boolean;
   createdAt?: number;
   /** From shared-node discovery: the latest last_modified of the Concept and its Contents. */
   modifiedAt?: number;

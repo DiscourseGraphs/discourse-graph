@@ -68,12 +68,19 @@ type BaseTextPanelProps = {
   error?: string;
   disabled?: boolean;
   onChange?: (value: string) => void;
+  /** Called on Enter in a single-line field, after any pending edit is saved,
+   *  so a dialog can close without dropping the debounced write. */
+  onEnter?: () => void;
+  /** Saves a pending edit when the panel unmounts instead of dropping it,
+   *  for panels in dialogs that can close right after typing. */
+  saveOnUnmount?: boolean;
 } & RoamBlockSyncProps &
   RowPresentationProps;
 
 type BaseFlagPanelProps = {
   title: string;
-  description: React.ReactNode;
+  description?: React.ReactNode;
+  example?: React.ReactNode;
   settingKeys: string[];
   setter: FlagSetter;
   initialValue: boolean;
@@ -129,6 +136,8 @@ const BaseTextPanel = ({
   error,
   disabled,
   onChange,
+  onEnter,
+  saveOnUnmount,
   parentUid,
   uid,
   order,
@@ -140,6 +149,7 @@ const BaseTextPanel = ({
   const errorRef = useRef(error);
   errorRef.current = error;
   const debounceRef = useRef(0);
+  const pendingValueRef = useRef<string | null>(null);
   const hasBlockSync = parentUid !== undefined && order !== undefined;
   const { onChange: rawSyncToBlock } = useSingleChildValue({
     title: blockKey ?? title,
@@ -152,8 +162,16 @@ const BaseTextPanel = ({
   });
   const syncToBlock = hasBlockSync ? rawSyncToBlock : undefined;
 
+  // The cleanup reads these refs, so it saves with the latest panel props.
+  const saveOnUnmountRef = useRef(saveOnUnmount);
+  saveOnUnmountRef.current = saveOnUnmount;
+  const flushPendingValueRef = useRef<() => void>(() => undefined);
+
   useEffect(() => {
-    return () => window.clearTimeout(debounceRef.current);
+    return () => {
+      if (saveOnUnmountRef.current) flushPendingValueRef.current();
+      else window.clearTimeout(debounceRef.current);
+    };
   }, []);
 
   const handleChange = (
@@ -162,6 +180,7 @@ const BaseTextPanel = ({
     const newValue = e.target.value;
     setValue(newValue);
     onChange?.(newValue);
+    pendingValueRef.current = newValue;
 
     window.clearTimeout(debounceRef.current);
     debounceRef.current = window.setTimeout(() => {
@@ -169,10 +188,35 @@ const BaseTextPanel = ({
       syncToBlock?.(newValue);
       debounceRef.current = window.setTimeout(() => {
         if (errorRef.current) return;
+        pendingValueRef.current = null;
         refreshConfigTree();
         setter(settingKeys, newValue);
       }, 100);
     }, DEBOUNCE_MS);
+  };
+
+  const flushPendingValue = (): void => {
+    const pendingValue = pendingValueRef.current;
+    if (pendingValue === null || errorRef.current) return;
+    window.clearTimeout(debounceRef.current);
+    pendingValueRef.current = null;
+    syncToBlock?.(pendingValue);
+    refreshConfigTree();
+    setter(settingKeys, pendingValue);
+  };
+  flushPendingValueRef.current = flushPendingValue;
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (!onEnter || e.key !== "Enter") return;
+    // Ignore the Enter that confirms an IME composition. Safari reports it with
+    // isComposing already false and keyCode 229 (WebKit bug 165004).
+    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+    // An invalid value can't be saved, so Enter leaves it and its error visible.
+    if (errorRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    flushPendingValue();
+    onEnter();
   };
 
   return (
@@ -200,6 +244,7 @@ const BaseTextPanel = ({
             id={controlId}
             value={value}
             onChange={handleChange}
+            onKeyDown={handleKeyDown}
             placeholder={placeholder || initialValue}
             disabled={disabled}
             className="w-56"
@@ -213,6 +258,7 @@ const BaseTextPanel = ({
 const BaseFlagPanel = ({
   title,
   description,
+  example,
   settingKeys,
   setter,
   initialValue,
@@ -278,7 +324,7 @@ const BaseFlagPanel = ({
           labelElement={
             <>
               {title}
-              <Description description={description} />
+              {description ? <Description description={description} /> : null}
             </>
           }
         />
@@ -289,6 +335,7 @@ const BaseFlagPanel = ({
     <SettingItemRow
       label={title}
       description={description}
+      example={example}
       scope={scope}
       settingKeys={settingKeys}
       control={(controlId) => (

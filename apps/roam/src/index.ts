@@ -53,8 +53,6 @@ import { getVersionWithDate } from "./utils/getVersion";
 export const DEFAULT_CANVAS_PAGE_FORMAT = "Canvas/*";
 
 export default runExtension(async (onloadArgs) => {
-  const pluginLoadStart = performance.now();
-
   refreshConfigTree();
 
   const settings = bulkReadSettings();
@@ -96,7 +94,7 @@ export default runExtension(async (onloadArgs) => {
   addGraphViewNodeStyling();
 
   registerCommandPaletteCommands(onloadArgs);
-  const unregisterSlashCommands = registerSlashCommands();
+  const unregisterSlashCommands = registerSlashCommands(onloadArgs);
   createSettingsPanel(onloadArgs);
 
   registerSmartBlock(onloadArgs);
@@ -199,10 +197,6 @@ export default runExtension(async (onloadArgs) => {
 
   const cleanupPullWatchers = setupPullWatchOnSettingsPage(blockUids);
   const cleanupDockedSearchSidebar = initDockedSearchSidebarPersistence();
-
-  console.log(
-    `[DG Plugin] Total load: ${Math.round(performance.now() - pluginLoadStart)}ms`,
-  );
 
   return {
     elements: [

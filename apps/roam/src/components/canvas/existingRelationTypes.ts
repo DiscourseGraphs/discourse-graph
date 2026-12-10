@@ -201,7 +201,6 @@ type TripletRequest = RelationType & {
   destinationType: string;
 };
 
-// Saves in drag direction; reuses a matching triplet so repeat picks add nothing.
 export const createTripletForPair = (
   request: TripletRequest,
 ): Promise<string> => {
@@ -237,7 +236,6 @@ const saveTripletForPair = async ({
     (r) => !isRelationSchemaDeleted(r.id) && tripletKey(r) === wanted,
   );
   if (existing) {
-    // A matching imported triplet is accepted rather than duplicated.
     if (isProvisionalRelationSchema(existing.id))
       await acceptImportedRelationSchema(existing.id);
     refreshCanvasRelations();

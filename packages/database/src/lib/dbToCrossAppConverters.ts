@@ -1,5 +1,5 @@
 import {
-  CrossAppNode,
+  CrossAppNodeWithRid,
   CrossAppNodeSchema,
   CrossAppRelationTypeSchema,
   CrossAppRelationTripleSchema,
@@ -55,8 +55,6 @@ export type DbNodeRow = {
   direct: DbNodeContent | undefined;
   fullLastModified: string | null;
 };
-
-export type DbCrossAppNode = CrossAppNode & { rid: string; modifiedAt: Date };
 
 const getConceptMap = async (
   client: DGSupabaseClient,
@@ -168,7 +166,7 @@ export const dbNodeSchemaToCrossApp = ({
     string,
     number
   >;
-  const { template, template_content, roles, format, ...other } =
+  const { template, template_content, roles, format, color, ...other } =
     schema.literal_content as Record<string, Json>;
   const authorId = accountMap[schema.author_id || 0];
   if (authorId === undefined) throw new Error("Missing author");
@@ -195,6 +193,7 @@ export const dbNodeSchemaToCrossApp = ({
     template: template_content as string | undefined,
     templateTitle: template as string | undefined,
     format: format as string | undefined,
+    color: color as string | undefined,
     authorId,
     slotDefinitions,
   };
@@ -292,7 +291,7 @@ export const dbNodeToCrossApp = ({
   accountMap: Record<number, string>;
   schemaMap: Record<number, string>;
   formatMap: Record<number, string>;
-}): DbCrossAppNode => {
+}): CrossAppNodeWithRid => {
   if (concept.is_schema !== false) throw new Error("Not a node instance");
   if (concept.schema_id === null) throw new Error("Missing node type");
   if (typeof concept.source_local_id !== "string")
@@ -365,7 +364,7 @@ export const dbNodesToCrossApp = async ({
 }: DbNodeRows & {
   client: DGSupabaseClient;
   spaceMap: Record<number, string>;
-}): Promise<DbCrossAppNode[]> => {
+}): Promise<CrossAppNodeWithRid[]> => {
   const authorIds = new Set<number>(
     directContents
       .map((c) => c.author_id)
@@ -409,7 +408,7 @@ export const dbRelationTypeSchemaToCrossApp = (
   accountMap: Record<number, string>,
 ): CrossAppRelationTypeSchema => {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { roles, label, complement, ...other } =
+  const { roles, label, complement, color, ...other } =
     schema.literal_content as Record<string, Json>;
   const authorId = accountMap[schema.author_id || 0];
   if (authorId === undefined) throw new Error("Missing author");
@@ -428,6 +427,7 @@ export const dbRelationTypeSchemaToCrossApp = (
     metadata: other,
     label: label as string,
     complement: complement as string,
+    color: color as string | undefined,
     authorId,
   };
 };

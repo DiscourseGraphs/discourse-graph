@@ -19,7 +19,6 @@ import {
   Divider,
   Position,
   PopoverInteractionKind,
-  TabId,
 } from "@blueprintjs/core";
 import getPageUidByPageTitle from "roamjs-components/queries/getPageUidByPageTitle";
 import openBlockInSidebar from "roamjs-components/writes/openBlockInSidebar";
@@ -59,10 +58,9 @@ import deleteBlock from "roamjs-components/writes/deleteBlock";
 import getTextByBlockUid from "roamjs-components/queries/getTextByBlockUid";
 import refreshConfigTree from "~/utils/refreshConfigTree";
 import { Dispatch, SetStateAction } from "react";
-import { SettingsDialog } from "./settings/Settings";
+import { render as renderSettings } from "./settings/Settings";
 import { SETTINGS_TAB_IDS } from "./settings/utils/settingsTabs";
 import { OnloadArgs } from "roamjs-components/types";
-import renderOverlay from "roamjs-components/util/renderOverlay";
 import getBasicTreeByParentUid from "roamjs-components/queries/getBasicTreeByParentUid";
 import { DISCOURSE_CONFIG_PAGE_TITLE } from "~/data/constants";
 import getPageTitleByPageUid from "roamjs-components/queries/getPageTitleByPageUid";
@@ -223,21 +221,21 @@ const ChildRow = ({
   onloadArgs: OnloadArgs;
 }) => {
   const ref = parseReference(child.text);
+  const alias = child.alias?.value;
+  const onClick = (e: React.MouseEvent): void => {
+    void openTarget(e, child.text, onloadArgs);
+  };
 
-  if (ref.type === "block" && isSmartBlockUid(ref.uid)) {
+  if (!alias && ref.type === "block" && isSmartBlockUid(ref.uid)) {
     return (
       <div className="pl-8 pr-2.5">
         <div className="section-child-item cursor-pointer rounded-sm leading-normal text-gray-600">
-          <RoamRenderedBlock
-            uid={ref.uid}
-            onNavigate={(e) => void openTarget(e, child.text, onloadArgs)}
-          />
+          <RoamRenderedBlock uid={ref.uid} onNavigate={onClick} />
         </div>
       </div>
     );
   }
 
-  const alias = child.alias?.value;
   const display =
     ref.type === "command"
       ? ref.display
@@ -245,9 +243,6 @@ const ChildRow = ({
         ? getPageTitleByPageUid(ref.display)
         : getTextByBlockUid(ref.uid);
   const label = alias || truncate(display, truncateAt);
-  const onClick = (e: React.MouseEvent) => {
-    return void openTarget(e, child.text, onloadArgs);
-  };
   return (
     <div className="pl-8 pr-2.5">
       {ref.type === "command" ? (
@@ -775,63 +770,15 @@ export const refreshAndNotify = () => {
   notify();
 };
 
-const FavoritesPopover = ({ onloadArgs }: { onloadArgs: OnloadArgs }) => {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const menuTriggerRef = useRef<HTMLSpanElement | null>(null);
-
-  const handleGlobalPointerDownCapture = useCallback(
-    (e: Event) => {
-      if (!isMenuOpen) return;
-      const target = e.target as Node | null;
-      if (!target) return;
-
-      if (menuTriggerRef.current && menuTriggerRef.current.contains(target)) {
-        return;
-      }
-      const popoverEl = document.querySelector(".dg-leftsidebar-popover");
-      if (popoverEl && popoverEl.contains(target)) {
-        return;
-      }
-
-      setIsMenuOpen(false);
-    },
-    [isMenuOpen],
-  );
-
-  useEffect(() => {
-    if (!isMenuOpen) return;
-    const opts = { capture: true } as AddEventListenerOptions;
-    window.addEventListener(
-      "mousedown",
-      handleGlobalPointerDownCapture as EventListener,
-      opts,
-    );
-    window.addEventListener(
-      "pointerdown",
-      handleGlobalPointerDownCapture as EventListener,
-      opts,
-    );
-    return () => {
-      window.removeEventListener(
-        "mousedown",
-        handleGlobalPointerDownCapture as EventListener,
-        opts,
-      );
-      window.removeEventListener(
-        "pointerdown",
-        handleGlobalPointerDownCapture as EventListener,
-        opts,
-      );
-    };
-  }, [handleGlobalPointerDownCapture, isMenuOpen]);
-
-  const renderSettingsDialog = (tabId: TabId) => {
-    renderOverlay({
-      Overlay: SettingsDialog,
-      props: {
-        onloadArgs,
-        selectedTabId: tabId,
-      },
+const FavoritesHeader = ({
+  onloadArgs,
+}: {
+  onloadArgs: OnloadArgs;
+}): React.ReactElement => {
+  const openLeftSidebarSettings = (): void => {
+    renderSettings({
+      onloadArgs,
+      selectedTabId: SETTINGS_TAB_IDS.featuresLeftSidebar,
     });
   };
 
@@ -845,34 +792,14 @@ const FavoritesPopover = ({ onloadArgs }: { onloadArgs: OnloadArgs }) => {
           <div style={{ width: 8 }}></div>
           FAVORITES
         </span>
-        <Popover
-          interactionKind={PopoverInteractionKind.CLICK}
-          position={Position.BOTTOM_RIGHT}
-          autoFocus={false}
-          enforceFocus={false}
-          captureDismiss
-          hasBackdrop
-          isOpen={isMenuOpen}
-          onInteraction={(next) => setIsMenuOpen(next)}
-          onClose={() => setIsMenuOpen(false)}
-          popoverClassName="dg-leftsidebar-popover"
+        <Button
           minimal
-          content={
-            <Menu>
-              <MenuItem
-                text="Left sidebar"
-                onClick={() => {
-                  renderSettingsDialog(SETTINGS_TAB_IDS.featuresLeftSidebar);
-                  setIsMenuOpen(false);
-                }}
-              />
-            </Menu>
-          }
-        >
-          <span ref={menuTriggerRef} className="sidebar-title-button-add p-1">
-            <Icon icon="settings" size={14} />
-          </span>
-        </Popover>
+          small
+          className="sidebar-title-button-add"
+          icon={<Icon icon="settings" size={14} />}
+          aria-label="Open left sidebar settings"
+          onClick={openLeftSidebarSettings}
+        />
       </div>
     </>
   );
@@ -913,7 +840,7 @@ const LeftSidebarView = ({
 
   return (
     <>
-      <FavoritesPopover onloadArgs={onloadArgs} />
+      <FavoritesHeader onloadArgs={onloadArgs} />
       <GlobalSection
         config={config.global}
         folded={config.globalSectionFolded.value}
