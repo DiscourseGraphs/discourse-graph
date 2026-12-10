@@ -2379,15 +2379,17 @@ const queryCatalog = (sql: string): Record<string, string>[] => {
   return JSON.parse(result.stdout) as Record<string, string>[];
 };
 
-// Functions that an extension owns are left out: none is in public today.
+// The schemas that config.toml's [api] exposes to the REST layer.
+const API_SCHEMAS = `('public', 'graphql_public')`;
+
+// Extension-owned functions count too. A function is callable only with USAGE on its schema:
+// graphql_public.graphql is executable by PUBLIC, but mcp_reader has no USAGE on graphql_public.
 const MCP_READER_FUNCTIONS = `
   FROM pg_catalog.pg_proc p
   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
-  WHERE n.nspname = 'public'
-    AND has_function_privilege('${MCP_READER}', p.oid, 'EXECUTE')
-    AND NOT EXISTS (
-      SELECT 1 FROM pg_catalog.pg_depend d
-      WHERE d.objid = p.oid AND d.deptype = 'e')`;
+  WHERE n.nspname IN ${API_SCHEMAS}
+    AND has_schema_privilege('${MCP_READER}', n.oid, 'USAGE')
+    AND has_function_privilege('${MCP_READER}', p.oid, 'EXECUTE')`;
 
 Then("mcp_reader can execute only these functions:", (table: DataTable) => {
   // Argument types without their names or schemas, so the feature table reads like a signature.
@@ -2425,8 +2427,13 @@ Then(
       FROM pg_catalog.pg_class c
       JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
       CROSS JOIN unnest(ARRAY['DELETE', 'INSERT', 'REFERENCES', 'SELECT', 'TRIGGER', 'TRUNCATE', 'UPDATE']) AS privilege
-      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'm', 'p', 'f')
-        AND has_table_privilege('${MCP_READER}', c.oid, privilege)
+      WHERE n.nspname IN ${API_SCHEMAS} AND c.relkind IN ('r', 'v', 'm', 'p', 'f')
+        -- These four can also be granted per column, which has_table_privilege doesn't see.
+        AND CASE
+          WHEN privilege IN ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES')
+            THEN has_any_column_privilege('${MCP_READER}', c.oid, privilege)
+          ELSE has_table_privilege('${MCP_READER}', c.oid, privilege)
+        END
       GROUP BY c.relname ORDER BY c.relname`);
     assert.deepEqual(rows, table.hashes());
   },
