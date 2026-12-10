@@ -193,18 +193,20 @@ const fetchOnce = ({
       };
       response.on("data", (chunk: Buffer) => {
         size += chunk.length;
+        chunks.push(chunk);
         if (budget) {
           budget.remainingBytes -= chunk.length;
           charged += chunk.length;
         }
+        // Format before size: a refused file must not count as cut off for
+        // size, which would fail the export with 413.
+        if (!formatChecked && size >= 4 && refuseFormat(Buffer.concat(chunks)))
+          return;
         if (size > MAX_IMAGE_BYTES || (budget && budget.remainingBytes < 0)) {
           // Reject first: destroying the socket can still emit "end".
           fail(new ImageTooLargeError(`Image too large: ${url}`));
           request.destroy();
-          return;
         }
-        chunks.push(chunk);
-        if (!formatChecked && size >= 4) refuseFormat(Buffer.concat(chunks));
       });
       response.on("end", () => {
         clearTimeout(timer);

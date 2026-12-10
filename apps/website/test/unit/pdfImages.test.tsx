@@ -212,7 +212,20 @@ describe("fetchPublicImage", () => {
     ).rejects.toThrow(/Invalid redirect/);
   });
 
-  it("gives back the bytes of a refused format and stops downloading it", async () => {
+  it("refuses a non-image larger than the budget left without marking it exceeded", async () => {
+    const budget: { remainingBytes: number; exceeded?: boolean } = {
+      remainingBytes: 100,
+    };
+    await expect(
+      fetchPublicImage(`${base}/not-an-image`, {
+        isAllowedAddress: () => true,
+        budget,
+      }),
+    ).rejects.toThrow(/Not a PNG or JPEG/);
+    expect(budget).toEqual({ remainingBytes: 100 });
+  });
+
+  it("gives back the bytes of a refused format", async () => {
     const budget = { remainingBytes: MAX_IMAGE_BYTES };
     await expect(
       fetchPublicImage(`${base}/not-an-image`, {
