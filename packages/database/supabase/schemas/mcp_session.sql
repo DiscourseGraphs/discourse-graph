@@ -1,5 +1,5 @@
 CREATE TABLE IF NOT EXISTS public.mcp_session (
-    session_id UUID PRIMARY KEY REFERENCES auth.sessions (id) ON DELETE CASCADE,
+    session_id UUID PRIMARY KEY REFERENCES auth.sessions(id) ON DELETE CASCADE,
     account_id UUID NOT NULL,
     label TEXT NOT NULL,
     created TIMESTAMPTZ NOT NULL DEFAULT now()
