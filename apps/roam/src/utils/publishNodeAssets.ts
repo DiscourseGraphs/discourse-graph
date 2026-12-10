@@ -1,5 +1,6 @@
 import type { CrossAppNode } from "@repo/database/crossAppContracts";
 import type { DGSupabaseClient } from "@repo/database/lib/client";
+import { contentTypes } from "@repo/content-model";
 import { findAssetReferences } from "./findAssetReferences";
 import {
   copyAssetToSharedStorage,
@@ -52,6 +53,66 @@ type ExistingReference = { filehash: string; sourcePath: string | null };
 
 /** What is already recorded, per node, keyed by the reference token in `filepath`. */
 type ExistingReferences = Map<string, Map<string, ExistingReference>>;
+
+const copyNodeAsset = async (
+  options: Parameters<typeof copyAssetToSharedStorage>[0],
+): Promise<NodeAssetResult> => {
+  const { sourceLocalId, assetUrl } = options;
+  try {
+    return { ...(await copyAssetToSharedStorage(options)), sourceLocalId };
+  } catch (error) {
+    return {
+      status: "failed",
+      sourceRef: assetUrl,
+      sourceLocalId,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+};
+
+export const retryPublishedNodeAssets = async ({
+  client,
+  spaceId,
+  sourceLocalId,
+  failedRefs,
+}: {
+  client: DGSupabaseClient;
+  spaceId: number;
+  sourceLocalId: string;
+  failedRefs: string[];
+}): Promise<NodeAssetResult[]> => {
+  const { data, error } = await client
+    .from("my_contents")
+    .select("text, created, last_modified")
+    .eq("space_id", spaceId)
+    .eq("source_local_id", sourceLocalId)
+    .eq("variant", "full")
+    .eq("content_type", contentTypes.roamMarkdown)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return [];
+
+  // File references inherit the node's grants. Retry only failed URLs in the
+  // published body so local drafts cannot expose files through an existing link.
+  const publishedRefs = new Set(findAssetReferences(data.text));
+  const nodeCreated = new Date(data.created);
+  const nodeLastModified = new Date(data.last_modified);
+  const results: NodeAssetResult[] = [];
+  for (const assetUrl of new Set(failedRefs)) {
+    if (!publishedRefs.has(assetUrl)) continue;
+    results.push(
+      await copyNodeAsset({
+        client,
+        spaceId,
+        sourceLocalId,
+        assetUrl,
+        nodeCreated,
+        nodeLastModified,
+      }),
+    );
+  }
+  return results;
+};
 
 /**
  * Reads every publishing node's references in one query, rather than one per node: the
@@ -195,26 +256,16 @@ export const publishNodeAssets = async ({
       // `resolve-repeat-asset-references` proposal, which is post-v0. Do not solve it
       // with a byte cache: the fix is to widen this query by `filepath` and to add a
       // way to insert a reference row against a hash that is already known.
-      try {
-        const result = await copyAssetToSharedStorage({
+      results.push(
+        await copyNodeAsset({
           client,
           spaceId,
           sourceLocalId: node.localId,
           assetUrl,
           nodeCreated: node.createdAt,
           nodeLastModified: node.modifiedAt ?? node.createdAt,
-        });
-        results.push({ ...result, sourceLocalId: node.localId });
-      } catch (error) {
-        // One asset never fails its node: the link stays in the published markdown and
-        // the failure is carried out in the result.
-        results.push({
-          status: "failed",
-          sourceRef: assetUrl,
-          sourceLocalId: node.localId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
+        }),
+      );
     }
 
     // Only when there is actually something to drop. A first publish and an unchanged
