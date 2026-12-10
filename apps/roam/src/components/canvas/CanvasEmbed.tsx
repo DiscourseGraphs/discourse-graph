@@ -23,16 +23,26 @@ const extractCanvasTitle = (button: HTMLElement): string | null => {
   return match[1].trim();
 };
 
-const CanvasEmbedPlaceholder = ({ message }: { message: string }) => (
+const CanvasEmbedPlaceholder = ({
+  children,
+}: {
+  children: React.ReactNode;
+}) => (
   <div
-    className="flex items-center justify-center rounded-md border border-dashed border-gray-300 text-sm"
+    className="flex items-center justify-center gap-2 rounded-md border border-dashed border-gray-300 px-2 text-sm"
     style={{ height: "100px" }}
   >
-    {message}
+    {children}
   </div>
 );
 
 type EmbedLocation = { blockUid: string; windowId: string };
+
+// Roam remounts the embed whenever it redraws the block, so a click to load must outlive the component.
+// The hash scopes it to the page in view, so visiting another page shows the placeholder again.
+const loadedEmbeds = new Set<string>();
+const getEmbedKey = ({ blockUid, windowId }: EmbedLocation): string =>
+  `${window.location.hash}|${windowId}|${blockUid}`;
 
 const handleEditBlock = (location: EmbedLocation) => {
   posthog.capture("Canvas Embed: Edit Block Clicked");
@@ -71,28 +81,31 @@ const DeferredCanvasEmbed = ({
   title: string;
   location: EmbedLocation;
 }) => {
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(() =>
+    loadedEmbeds.has(getEmbedKey(location)),
+  );
   if (loaded) return <CanvasEmbedChrome title={title} location={location} />;
   return (
-    <div
-      className="flex items-center justify-center gap-2 rounded-md border border-dashed border-gray-300 text-sm"
-      style={{ height: "100px" }}
-    >
+    <CanvasEmbedPlaceholder>
       <Button
+        className="min-w-0"
         icon="media"
-        text={`Load canvas: ${title}`}
+        title={title}
         onClick={() => {
           posthog.capture("Canvas Embed: Load Clicked");
+          loadedEmbeds.add(getEmbedKey(location));
           setLoaded(true);
         }}
-      />
+      >
+        <span className="block truncate">Load canvas: {title}</span>
+      </Button>
       <Button
         icon="edit"
         minimal
         title="Edit Block"
         onClick={() => handleEditBlock(location)}
       />
-    </div>
+    </CanvasEmbedPlaceholder>
   );
 };
 
@@ -112,7 +125,7 @@ export const renderCanvasEmbed = (
     const wrapper = document.createElement("div");
     button.parentElement.appendChild(wrapper);
     renderWithUnmount(
-      <CanvasEmbedPlaceholder message={`Canvas not found: ${title}`} />,
+      <CanvasEmbedPlaceholder>{`Canvas not found: ${title}`}</CanvasEmbedPlaceholder>,
       wrapper,
     );
     return;
