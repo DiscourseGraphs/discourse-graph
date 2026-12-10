@@ -1,0 +1,32 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M9GBPZKKZE5HK7QGM7F5V37Y",
+  "strategy": "manual-commit",
+  "branch": "eng-2566-add-the-mcp_session-registry-of-handed-over-mcp",
+  "checkpoints_count": 21,
+  "files_touched": [
+    "packages/database/doc/security_model.md",
+    "packages/database/features/mcpSession.feature",
+    "packages/database/features/step-definitions/stepdefs.ts",
+    "packages/database/src/dbTypes.ts",
+    "packages/database/supabase/config.toml",
+    "packages/database/supabase/migrations/20261208181242_mcp_session_registry.sql",
+    "packages/database/supabase/schemas/mcp_session.sql"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 6,
+    "cache_creation_tokens": 791,
+    "cache_read_tokens": 206902,
+    "output_tokens": 688,
+    "api_call_count": 2
+  }
+}
