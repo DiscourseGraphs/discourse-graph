@@ -74,6 +74,7 @@ const SPACE_ANONYMOUS_PASSWORD = "abcdefgh";
 const EVERYONE_UID = "00000000-0000-0000-0000-000000000000";
 
 Given("the database is blank", async () => {
+  world.mcpSessions = {};
   const client = getServiceClient();
   let r = await client.from("Content").delete().neq("id", -1);
   assert.equal(r.error, null);
