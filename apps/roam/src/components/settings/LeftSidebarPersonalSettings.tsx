@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import AutocompleteInput from "roamjs-components/components/AutocompleteInput";
 import getAllPageNames from "roamjs-components/queries/getAllPageNames";
+import getBasicTreeByParentUid from "roamjs-components/queries/getBasicTreeByParentUid";
 import {
   Button,
   ButtonGroup,
@@ -630,7 +631,13 @@ const SectionItem = memo(
                               settingKeys={[]}
                               initialValue={child.alias?.value ?? ""}
                               order={0}
-                              uid={child.alias?.uid}
+                              uid={
+                                isSettingsOpen
+                                  ? getBasicTreeByParentUid(child.uid).find(
+                                      (node) => node.text === "Alias",
+                                    )?.uid
+                                  : undefined
+                              }
                               parentUid={child.uid}
                               onEnter={closeChildSettings}
                               saveOnUnmount
