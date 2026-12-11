@@ -1,0 +1,17 @@
+After this task, you can modify the start script so that it can infer which app to run automatically and only ask when unsure.
+
+---
+
+Okay, start planning or implementing the task. I think this should be quite simple.
+
+---
+
+I think the label is misleading. Yeah, we might need to work for both Roam and Obsidian. How does that change your assessment?
+
+---
+
+Obsidian now, Roam later
+
+---
+
+What could be the safeguard that they're referring to?
