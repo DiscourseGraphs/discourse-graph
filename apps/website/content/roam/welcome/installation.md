@@ -5,10 +5,14 @@ author: ""
 published: true
 ---
 
-The Discourse Graphs extension available for installation via Roam Depot.
+1. In your Roam graph, open **Settings → Roam Depot** and click **Browse** beside **Community extensions**.
 
-Search for Discourse Graph in Roam Depot
+   ![Browse community extensions in Roam Depot](/docs/roam/browse-roam-depot.png)
 
-![](/docs/roam/browse-roam-depot.png)
-![](/docs/roam/find-in-roam-depot.png)
-![](/docs/roam/install-instruction-roam-depot.png)
+2. Search for **Discourse Graph** and select the extension by **The Discourse Graphs Project**.
+
+   ![Discourse Graph in the search results](/docs/roam/find-in-roam-depot.png)
+
+3. Click **Install**. Once the extension is enabled, follow the [getting started guide](/docs/roam/welcome/getting-started).
+
+   ![Install button on the extension listing](/docs/roam/install-instruction-roam-depot.png)

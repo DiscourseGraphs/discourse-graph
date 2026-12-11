@@ -18,7 +18,7 @@ To create a relationship between discourse nodes:
 
 3. Click "Add a new relation"
 
-4. Choose a relationship type from the dropdown. The dropdown shows all available relations that you have defined in the settings, and indicates what node types you can link with.
+4. Choose a relationship type from the dropdown. The dropdown lists relations configured for the active node type. After you choose one, **You can link with** shows the allowed node types for the other end.
    ![add relation](https://firebasestorage.googleapis.com/v0/b/firescript-577a2.appspot.com/o/imgs%2Fapp%2Fdiscourse-graphs%2FXQsgznWuV2.png?alt=media&token=9442b9fa-0904-4847-8eb8-a5791705c4c5)
 
 5. Search for the target node by its title

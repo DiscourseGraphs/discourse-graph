@@ -27,11 +27,6 @@ This setting controls whether links to discourse nodes carry an inline badge sho
 
 ## Discourse nodes folder path
 
-This setting determines where new discourse nodes will be created in your vault.
+Use **Default discourse nodes folder path** to choose a folder for new nodes, or leave the path empty to use the vault root. A **Folder path** set on an individual node type takes precedence.
 
-- Specify a folder path where you want all new discourse nodes to be stored
-- Leave the field empty to create nodes in the root folder of your vault
-- You can use the folder suggester to easily navigate and select existing folders
-- Example format: `folder1/folder2`
-
-Changes to these settings will only take effect after clicking the "Save Changes" button. The interface will indicate when you have unsaved changes pending.
+Changes on the **General** tab save automatically.
