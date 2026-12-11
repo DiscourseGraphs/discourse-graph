@@ -1,0 +1,35 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M9JR91JV9CP42F54CNW4N8F5",
+  "strategy": "manual-commit",
+  "branch": "eng-2010-canvas-rendering-in-link-references-causes",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "apps/roam/src/components/canvas/CanvasEmbed.tsx",
+    "apps/roam/src/utils/__tests__/isDeferredCanvasEmbedLocation.test.ts",
+    "apps/roam/src/utils/isDeferredCanvasEmbedLocation.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 42,
+    "cache_creation_tokens": 92115,
+    "cache_read_tokens": 2867545,
+    "output_tokens": 8708,
+    "api_call_count": 20,
+    "subagent_tokens": {
+      "input_tokens": 0,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 0,
+      "output_tokens": 0,
+      "api_call_count": 0
+    }
+  }
+}
