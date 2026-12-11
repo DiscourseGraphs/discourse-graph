@@ -200,3 +200,33 @@ Comment 5 — comment_id=4875826713, inline thread; truncated — full text: `gh
 > Roam redraws the block after an edit, so the new embed reads the remembered load state on mount. [DeferredCanvasEmbed](https://github.com/discoursegraphs/discourse-graph/blob/4c4dac56866fa08bee1aedcc0b4fa981ab1def12/apps/roam/src/components/canvas/CanvasEmbed.tsx#L77-L99 "apps/roam/src/components/canvas/CanvasEmbed.tsx:77-99") checks a key built from the main page and block location. [renderCanvasEmbed](https://github.com/discoursegraphs/discourse-graph/blob/4c4dac56866fa08bee1aedcc0b4fa981ab1def12/apps/roam/src/components/canvas/CanvasEmbed.tsx#L121-L145 "apps/roam/src/components/canvas/CanvasEmbed.tsx:121-145") resolves the canvas page separately and passes the current title to the …
 (End of quoted GitHub text.)
 </ci-monitor-event>
+
+---
+
+my review:
+
+* shouldn't hard-code style like this:
+
+  <div className="relative w-full" style={{ height: "400px" }}>
+
+* remove this comment: // Roam remounts the embed whenever it redraws the block, so a click to load must outlive the component.
+// Keyed by main-window page and canvas title, so other pages or a re-pointed embed need their own click.
+
+leave it as a Github inline comment instead
+
+* you created type EmbedLocation then not use it in getEmbedKey
+* because apps/roam/src/utils/isDeferredCanvasEmbedLocation.ts is only used in one location and a small file, shouldn't be creating a new file just add these utils at the top of apps/roam/src/components/canvas/CanvasEmbed.tsx
+
+---
+
+is there a tailwind css variable u can use instead? use the default tailwind variable
+
+---
+
+<task-notification>
+<task-id>bxls0mtro</task-id>
+<tool-use-id>toolu_01Gv9bkCMuWRwQJuDDMUNwNo</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-trang-doan-Desktop-code-discourse-graph/9827d456-72cc-4303-975d-108fa2d855aa/tasks/bxls0mtro.output</output-file>
+<status>completed</status>
+<summary>Background command "cd /Users/trang.doan/Desktop/code/discourse-graph/.claude/worktrees/eng-2010-canvas-rendering-in-link-references-causes &amp;&amp; pnpm ci:validate &gt; /private/tmp/claude-501/s/555932926473/scratchpad/civ.log 2&gt;&amp;1; echo exit $?; tail -5 /private/tmp/claude-501/s/555932926473/scratchpad/civ.log; pgrep -fl "user-data-dir=.*playwright-1" | head -2" completed (exit code 0)</summary>
+</task-notification>
