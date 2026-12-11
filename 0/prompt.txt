@@ -118,3 +118,11 @@ Comment 4 — PR comment, no inline thread
 ---
 
 probably can delete docs/obsidian/sync-setting.png if it's not used elsewhere? =)
+
+---
+
+the edits on ### What sync mode uploads is redundant too. simply move content that relates to the location of the setting everything else don't touch if not asked
+
+---
+
+which vault can i test this in?
