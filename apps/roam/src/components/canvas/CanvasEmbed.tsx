@@ -8,10 +8,13 @@ import getBlockUidFromTarget from "roamjs-components/dom/getBlockUidFromTarget";
 import getUids from "roamjs-components/dom/getUids";
 import getTextByBlockUid from "roamjs-components/queries/getTextByBlockUid";
 import getPageUidByPageTitle from "roamjs-components/queries/getPageUidByPageTitle";
-import { isDeferredCanvasEmbedLocation } from "~/utils/isDeferredCanvasEmbedLocation";
 import { TldrawCanvas } from "./Tldraw";
 
 const BLOCK_TEXT_REGEX = /\{\{dg-canvas:\s*\[\[(.+?)\]\]\s*\}\}/i;
+
+// Linked references (main window and sidebar) and Query Builder results can repeat one canvas many times.
+const DEFERRED_CANVAS_EMBED_SELECTOR =
+  ".rm-reference-main, .roamjs-query-results-view";
 
 const extractCanvasTitle = (button: HTMLElement): string | null => {
   const blockUid = getBlockUidFromTarget(button);
@@ -28,26 +31,18 @@ const CanvasEmbedPlaceholder = ({
 }: {
   children: React.ReactNode;
 }) => (
-  <div
-    className="flex items-center justify-center gap-2 rounded-md border border-dashed border-gray-300 px-2 text-sm"
-    style={{ height: "100px" }}
-  >
+  <div className="flex h-24 items-center justify-center gap-2 rounded-md border border-dashed border-gray-300 px-2 text-sm">
     {children}
   </div>
 );
 
 type EmbedLocation = { blockUid: string; windowId: string };
 
-// Roam remounts the embed whenever it redraws the block, so a click to load must outlive the component.
-// Keyed by main-window page and canvas title, so other pages or a re-pointed embed need their own click.
 const loadedEmbeds = new Set<string>();
-const getEmbedKey = ({
-  location: { blockUid, windowId },
-  title,
-}: {
-  location: EmbedLocation;
-  title: string;
-}): string | null =>
+const getEmbedKey = (
+  { blockUid, windowId }: EmbedLocation,
+  title: string,
+): string | null =>
   windowId ? `${window.location.hash}|${windowId}|${blockUid}|${title}` : null;
 
 const handleEditBlock = (location: EmbedLocation) => {
@@ -67,7 +62,7 @@ const CanvasEmbedChrome = ({
   title: string;
   location: EmbedLocation;
 }) => (
-  <div className="relative w-full" style={{ height: "400px" }}>
+  <div className="relative h-96 w-full">
     <TldrawCanvas title={title} />
     <Button
       className="absolute bottom-2 right-8 z-20"
@@ -87,7 +82,7 @@ const DeferredCanvasEmbed = ({
   title: string;
   location: EmbedLocation;
 }) => {
-  const embedKey = getEmbedKey({ location, title });
+  const embedKey = getEmbedKey(location, title);
   const [loaded, setLoaded] = useState(
     () => !!embedKey && loadedEmbeds.has(embedKey),
   );
@@ -147,7 +142,7 @@ export const renderCanvasEmbed = (
 
   renderWithUnmount(
     <ExtensionApiContextProvider {...onloadArgs}>
-      {isDeferredCanvasEmbedLocation(button) ? (
+      {button.closest(DEFERRED_CANVAS_EMBED_SELECTOR) ? (
         <DeferredCanvasEmbed title={title} location={location} />
       ) : (
         <CanvasEmbedChrome title={title} location={location} />
