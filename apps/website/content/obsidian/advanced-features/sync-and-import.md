@@ -35,17 +35,6 @@ Open the Discourse Graph plugin settings:
 
 Once enabled, your discourse nodes will begin syncing automatically to the Discourse Graph database. The plugin monitors file changes in your vault (with a short delay) and syncs them in the background.
 
-### What sync mode uploads
-
-- The titles and content of your discourse nodes, and their frontmatter
-- The relations between your discourse nodes
-- Your node types and relation types
-- Attachments (such as images) embedded in nodes, only for nodes you publish
-
-Node titles are also sent to OpenAI to create embeddings. Notes that are not discourse nodes are never uploaded.
-
-Once sync mode is on, the **Username** and **Group management** settings appear below the toggle.
-
 ## Publishing a discourse node
 
 Publishing makes a synced discourse node available to other members of your group. This is how you share your work with collaborators.
