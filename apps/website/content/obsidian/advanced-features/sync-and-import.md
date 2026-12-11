@@ -27,22 +27,11 @@ Open the Discourse Graph plugin settings:
 2. Scroll down in the left sidebar to **community plugins**
 3. Find **Discourse Graph**
 
-### Step 2: Reveal the admin panel
+### Step 2: Enable sync mode
 
-The sync feature is located in a hidden **admin panel** tab that is not visible by default.
-
-1. While on the Discourse Graph settings page, press `Cmd + Shift + A` (Mac) or `Ctrl + Shift + A` (Windows/Linux)
-2. A new **admin panel** tab will appear in the settings tab bar
-
-![Admin panel tab revealed](/docs/obsidian/sync-setting.png)
-
-### Step 3: Enable sync mode
-
-1. In the **admin panel** tab, find the **(BETA) Sync mode enable** toggle
+1. In the **General** tab, find the **(BETA) Sync mode** toggle
 2. Click the toggle to enable sync mode
-3. Click **Save changes**
-4. A confirmation notice will appear: "Admin panel settings saved"
-5. The sync mode will initialize automatically, and you will see a notice: "Sync mode initialized successfully"
+3. The sync mode will initialize automatically, and you will see a notice: "Sync mode initialized successfully"
 
 Once enabled, your discourse nodes will begin syncing automatically to the Discourse Graph database. The plugin monitors file changes in your vault (with a short delay) and syncs them in the background.
 
@@ -137,7 +126,7 @@ Alternatively, you can click the "Refresh" button in the Discourse Context panel
 
 ## Troubleshooting
 
-- **"Sync mode is not enabled"** — You need to enable sync mode in the admin panel first (see [Enabling sync mode](#enabling-sync-mode) above)
+- **"Sync mode is not enabled"** — You need to enable sync mode in the General settings tab first (see [Enabling sync mode](#enabling-sync-mode) above)
 - **"Please sync the node first"** — The node hasn't been synced yet. Wait for automatic sync or trigger a manual sync via the command palette using **"Discourse Graph: Sync discourse nodes to Supabase"**.
 
 ![Sync command](/docs/obsidian/sync-command.png)
