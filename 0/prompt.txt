@@ -114,3 +114,7 @@ Comment 4 — PR comment, no inline thread
 > Learn more about [Supabase Branching ↗](https://supabase.com/docs/guides/platform/branching).
 (End of quoted GitHub text.)
 </ci-monitor-event>
+
+---
+
+probably can delete docs/obsidian/sync-setting.png if it's not used elsewhere? =)
