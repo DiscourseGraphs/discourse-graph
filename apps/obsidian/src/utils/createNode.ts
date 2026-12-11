@@ -1,6 +1,10 @@
 import { Editor, Notice, TFile } from "obsidian";
 import { DiscourseNode } from "~/types";
-import { getDiscourseNodeFormatExpression } from "@repo/database/lib/getDiscourseNodeFormatExpression";
+import {
+  CONTENT_PLACEHOLDER,
+  FORMAT_PLACEHOLDER,
+  decorateTitle,
+} from "@repo/database/lib/decorateTitle";
 import { checkInvalidChars } from "./validateNodeType";
 import { applyTemplate } from "./templates";
 import type DiscourseGraphPlugin from "~/index";
@@ -12,15 +16,11 @@ export const formatNodeName = (
 ): string | null => {
   const normalizedText = text.replace(/\s*\n\s*/g, " ").trim();
 
-  const regex = getDiscourseNodeFormatExpression(nodeType.format);
-  const nodeFormat = regex.source.match(/^\^(.*?)\(\.\*\?\)(.*?)\$$/);
-
-  if (!nodeFormat) return null;
-
-  return (
-    nodeFormat[1]?.replace(/\\/g, "") +
-    normalizedText +
-    nodeFormat[2]?.replace(/\\/g, "")
+  return decorateTitle(
+    nodeType.format.replace(FORMAT_PLACEHOLDER, (placeholder) =>
+      placeholder.toLowerCase() === CONTENT_PLACEHOLDER ? placeholder : "",
+    ),
+    normalizedText,
   );
 };
 

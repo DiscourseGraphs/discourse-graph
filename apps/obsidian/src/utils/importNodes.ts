@@ -35,7 +35,7 @@ import {
   type ImportedNodeContent,
   resolveImportedNodeContent,
 } from "./importedNodeContent";
-import { decorateTitle } from "@repo/database/lib/decorateTitle";
+import { formatNodeName } from "./createNode";
 import { buildSchemaRid, findLocalNodeTypeMatch } from "./schemaMatching";
 import { splitFrontmatter } from "~/utils/splitFrontmatter";
 import { resolveSchemaFormat } from "@repo/utils/resolveSchemaFormat";
@@ -1773,7 +1773,7 @@ const importNodes = async ({
         const coreTitle = nodeImportInfo?.coreTitle;
         const decoratedTitle =
           coreTitle !== undefined && localNodeType
-            ? decorateTitle(localNodeType.format, coreTitle)
+            ? formatNodeName(coreTitle, localNodeType)
             : null;
         const sanitizedFileName = sanitizeFileName(decoratedTitle ?? fileName);
         let finalFilePath: string;
