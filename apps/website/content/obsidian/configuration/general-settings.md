@@ -25,6 +25,14 @@ This setting controls whether links to discourse nodes carry an inline badge sho
 - Links to notes that are not discourse nodes never show a badge
 - When disabled, the badges are removed immediately; the [discourse context view](/docs/obsidian/core-features/discourse-context) remains available from the sidebar
 
+## Sync mode (beta)
+
+This setting uploads your discourse nodes to the Discourse Graph database so you can publish them to a group and import nodes others have published.
+
+- When enabled, the plugin uploads your discourse nodes, their relations, and your node and relation types, and keeps them in sync as you edit
+- Once enabled, the **Username** and **Group management** settings appear below the toggle
+- See [Sync and import](/docs/obsidian/advanced-features/sync-and-import) for exactly what is uploaded and how to publish and import nodes
+
 ## Discourse nodes folder path
 
 This setting determines where new discourse nodes will be created in your vault.

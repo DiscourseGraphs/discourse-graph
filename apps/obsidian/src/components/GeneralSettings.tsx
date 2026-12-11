@@ -1,6 +1,9 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, type ReactNode } from "react";
 import { usePlugin } from "./PluginContext";
-import { setIcon } from "obsidian";
+import { Notice, setIcon } from "obsidian";
+import { getLoggedInClient, updateUsername } from "~/utils/supabaseContext";
+import { initializeSupabaseSync } from "~/utils/syncDgNodesToSupabase";
+import { nextRoot } from "@repo/utils/execContext";
 import SuggestInput from "./SuggestInput";
 import { DiscourseGraphLogoIcon, SlackLogoIcon } from "./Icons";
 import { openExportSpecsModal } from "./ExportSpecsModal";
@@ -19,7 +22,7 @@ const ToggleSetting = ({
   onChange,
 }: {
   name: string;
-  description: string;
+  description: ReactNode;
   checked: boolean;
   onChange: (newValue: boolean) => void;
 }) => (
@@ -43,6 +46,133 @@ const ToggleSetting = ({
     </div>
   </div>
 );
+
+const SyncAndPublishSettings = () => {
+  const plugin = usePlugin();
+  const [syncModeEnabled, setSyncModeEnabled] = useState<boolean>(
+    plugin.settings.syncModeEnabled ?? false,
+  );
+  const [username, setUsername] = useState<string>(
+    plugin.settings.username || "",
+  );
+
+  const handleSyncModeToggle = async (newValue: boolean) => {
+    setSyncModeEnabled(newValue);
+    plugin.settings.syncModeEnabled = newValue;
+    await plugin.saveSettings();
+
+    if (newValue) {
+      try {
+        await initializeSupabaseSync(plugin);
+        new Notice("Sync mode initialized successfully");
+      } catch (error) {
+        new Notice(
+          `Failed to initialize sync mode: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+  };
+
+  const handleSetUsername = async (newValue: string) => {
+    setUsername(newValue);
+    plugin.settings.username = newValue;
+    await plugin.saveSettings();
+    await updateUsername(plugin, newValue);
+  };
+
+  const handleLoginHandoff = async () => {
+    const client = await getLoggedInClient(plugin);
+    if (!client) {
+      new Notice("Failed to connect to the database", 3000);
+      return;
+    }
+    const sessionData = await client.auth.getSession();
+    if (!sessionData.data.session) {
+      new Notice("Failed to connect to the database", 3000);
+      return;
+    }
+    const { access_token, refresh_token } = sessionData.data.session;
+    const { data, error } = await client.rpc("create_secret_token", {
+      v_payload: JSON.stringify({ access_token, refresh_token }),
+      expiry_interval: "45s",
+    });
+    if (error || typeof data !== "string") {
+      new Notice("Failed to connect to the database", 3000);
+      return;
+    }
+    if (data)
+      window.open(
+        `${nextRoot()}auth/token?t=${encodeURIComponent(data)}&url=/auth/group`,
+        "_blank",
+      );
+  };
+
+  return (
+    <>
+      <ToggleSetting
+        name="(BETA) Sync mode"
+        description={
+          <>
+            Uploads your discourse nodes&apos; titles and content, their
+            relations, and your node and relation types to the Discourse Graph
+            database. Node titles are also sent to OpenAI to create embeddings.
+            Attachments are uploaded only for nodes you publish. Required to
+            publish and import nodes.{" "}
+            <a
+              href={`${DOCS_URL}/advanced-features/sync-and-import`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Learn more
+            </a>
+          </>
+        }
+        checked={syncModeEnabled}
+        onChange={(newValue) => void handleSyncModeToggle(newValue)}
+      />
+      {syncModeEnabled && (
+        <>
+          <div className="setting-item">
+            <div className="setting-item-info">
+              <div className="setting-item-name">Username</div>
+              <div className="setting-item-description">
+                A username that will be associated with your vault if you share
+                data.
+              </div>
+            </div>
+            <div className="setting-item-control">
+              <input
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                onBlur={(e) => void handleSetUsername(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="setting-item">
+            <div className="setting-item-info">
+              <div className="setting-item-name">Group management</div>
+              <div className="setting-item-description">
+                This will allow you to view and manage your sharing groups
+              </div>
+            </div>
+            <div className="setting-item-control">
+              <button onClick={() => void handleLoginHandoff()}>
+                Manage groups
+                <span
+                  className="icon"
+                  ref={(el) =>
+                    (el && setIcon(el, "arrow-up-right")) || undefined
+                  }
+                />
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  );
+};
 
 const InfoSection = () => {
   const plugin = usePlugin();
@@ -434,6 +564,8 @@ const GeneralSettings = () => {
         checked={showHelpMenuStatusBarIcon}
         onChange={handleHelpMenuStatusBarIconToggleChange}
       />
+
+      <SyncAndPublishSettings />
 
       <InfoSection />
     </div>
