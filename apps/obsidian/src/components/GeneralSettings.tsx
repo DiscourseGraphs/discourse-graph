@@ -41,7 +41,6 @@ const ToggleSetting = ({
           checked={checked}
           aria-label={name}
           onChange={(e) => onChange(e.target.checked)}
-          // Obsidian overlays this invisible input on the switch; without this the container's onClick fires onChange again.
           onClick={(e) => e.stopPropagation()}
         />
       </div>
