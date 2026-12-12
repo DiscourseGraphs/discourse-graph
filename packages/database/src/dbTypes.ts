@@ -790,6 +790,28 @@ export type Database = {
           },
         ];
       };
+      mcp_session: {
+        Row: {
+          account_id: string;
+          created: string;
+          label: string;
+          session_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          account_id: string;
+          created?: string;
+          label: string;
+          session_id: string;
+        };
+        Update: {
+          account_id?: string;
+          created?: string;
+          label?: string;
+          session_id?: string;
+        };
+        Relationships: [];
+      };
       PlatformAccount: {
         Row: {
           account_local_id: string;
@@ -2203,6 +2225,7 @@ export type Database = {
         };
         Returns: string;
       };
+      register_mcp_session: { Args: { label: string }; Returns: undefined };
       rid_or_local_id_to_concept_db_id: {
         Args: { default_space_id: number; rid: string };
         Returns: number;
