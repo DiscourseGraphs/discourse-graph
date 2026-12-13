@@ -10,7 +10,6 @@ import type {
 import {
   crossAppNodeSchemaToDbConcept,
   crossAppNodeToDbConcept,
-  crossAppNodeToDbContent,
   crossAppRelationToDbConcept,
   crossAppRelationTripleSchemaToDbConcept,
   crossAppRelationTypeSchemaToDbConcept,
@@ -232,10 +231,6 @@ describe("an item without modifiedAt", () => {
       convert: () => crossAppNodeSchemaToDbConcept(baseSchema),
     },
     {
-      converter: "crossAppNodeToDbConcept",
-      convert: () => crossAppNodeToDbConcept(baseNode),
-    },
-    {
       converter: "crossAppRelationTypeSchemaToDbConcept",
       convert: () => crossAppRelationTypeSchemaToDbConcept(relationType),
     },
@@ -251,25 +246,6 @@ describe("an item without modifiedAt", () => {
     expect(convert()).toMatchObject({
       created: CREATED,
       last_modified: CREATED,
-    });
-  });
-
-  it("crossAppNodeToDbContent writes the content's own createdAt as last_modified", () => {
-    const content = crossAppNodeToDbContent(
-      {
-        ...baseNode,
-        content: {
-          direct: {
-            value: "EVD - REM sleep and recall",
-            createdAt: new Date("2026-06-15T09:00:00Z"),
-          },
-        },
-      },
-      "direct",
-    );
-    expect(content).toMatchObject({
-      created: "2026-06-15T09:00:00.000Z",
-      last_modified: "2026-06-15T09:00:00.000Z",
     });
   });
 });

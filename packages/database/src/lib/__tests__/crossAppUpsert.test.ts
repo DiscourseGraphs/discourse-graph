@@ -62,6 +62,7 @@ const node = (
   slots?: Record<string, string>,
 ): CrossAppNode => ({
   ...base(localId),
+  modifiedAt: new Date("2026-06-14T12:00:00Z"),
   nodeType,
   coreTitle: localId,
   content: { direct: { value: localId } },
@@ -502,18 +503,26 @@ describe("toOrderedEntries", () => {
     },
   );
 
-  it("writes a last_modified on every row of a body whose items omit modifiedAt", () => {
-    expect(JSON.stringify(graph)).not.toContain("modifiedAt");
+  it("writes createdAt as last_modified for every schema and relation that omits modifiedAt", () => {
+    expect(JSON.stringify({ ...graph, nodes: [] })).not.toContain("modifiedAt");
     const parsed = parse(toJson(graph));
     if (!parsed.success) throw new Error("The graph did not parse");
-    const rows = toOrderedEntries({
+    const entries = toOrderedEntries({
       data: parsed.data,
       storedSchemas: [],
       spaceUrl: SPACE_URL,
-    }).flatMap(({ concept }) => [concept, ...(concept.contents_inline ?? [])]);
-    expect(rows.map((row) => row.last_modified)).toEqual(
-      new Array<string>(12).fill("2026-06-14T11:00:00.000Z"),
-    );
+    });
+    expect(
+      entries
+        .filter(({ kind }) => kind !== "nodes")
+        .map(({ concept }) => concept.last_modified),
+    ).toEqual(new Array<string>(6).fill("2026-06-14T11:00:00.000Z"));
+    expect(
+      entries
+        .filter(({ kind }) => kind === "nodes")
+        .flatMap(({ concept }) => [concept, ...(concept.contents_inline ?? [])])
+        .map((row) => row.last_modified),
+    ).toEqual(new Array<string>(6).fill("2026-06-14T12:00:00.000Z"));
   });
 
   it("throws for a triple whose relation type was not found", () => {

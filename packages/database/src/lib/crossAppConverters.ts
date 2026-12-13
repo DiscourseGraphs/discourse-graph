@@ -44,7 +44,7 @@ const inlineCrossAppContentToDbContent = (
     content_type: content.contentType || "text/plain",
     variant,
     created: content.createdAt?.toISOString(),
-    last_modified: (content.modifiedAt ?? content.createdAt)?.toISOString(),
+    last_modified: content.modifiedAt?.toISOString(),
     author_local_id: content.authorId,
     embedding_inline: crossAppEmbeddingToDbEmbedding(content.embedding),
   });
@@ -95,7 +95,7 @@ export const crossAppNodeToDbConcept = (
       crossAppNodeToDbContent(node, "full"),
     ]),
     created: node.createdAt?.toISOString(),
-    last_modified: (node.modifiedAt ?? node.createdAt)?.toISOString(),
+    last_modified: node.modifiedAt?.toISOString(),
     local_reference_content: node.slots,
   });
 };
