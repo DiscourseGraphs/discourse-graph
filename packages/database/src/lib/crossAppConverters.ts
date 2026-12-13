@@ -13,6 +13,9 @@ import { Enums, CompositeTypes } from "../dbTypes";
 
 type InlineEmbeddingInput = CompositeTypes<"inline_embedding_input">;
 
+export const DEFAULT_EMBEDDING_NAME: Enums<"EmbeddingName"> =
+  "openai_text_embedding_3_small_1536";
+
 const crossAppEmbeddingToDbEmbedding = (
   embedding: CrossAppEmbedding | undefined,
 ): InlineEmbeddingInput | undefined =>
@@ -20,7 +23,7 @@ const crossAppEmbeddingToDbEmbedding = (
     ? undefined
     : {
         vector: embedding.value,
-        model: embedding.embedding || "openai_text_embedding_3_small_1536",
+        model: embedding.embedding || DEFAULT_EMBEDDING_NAME,
       };
 
 const filterUndefined = <T extends Record<string, unknown>>(data: T): T => {

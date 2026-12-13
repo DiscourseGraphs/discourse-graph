@@ -14,6 +14,7 @@ import {
   crossAppRelationToDbConcept,
   crossAppRelationTripleSchemaToDbConcept,
   crossAppRelationTypeSchemaToDbConcept,
+  DEFAULT_EMBEDDING_NAME,
 } from "./crossAppConverters";
 import { isRid, ridToSpaceUriAndLocalId } from "./rid";
 
@@ -48,7 +49,7 @@ type UpsertFailure = Omit<UpsertEntry, "concept"> & {
 
 export type StoredSchema = Pick<
   Tables<"my_concepts">,
-  "source_local_id" | "literal_content"
+  "source_local_id" | "literal_content" | "is_relation"
 >;
 
 type RelationLabels = Pick<CrossAppRelationTypeSchema, "label" | "complement">;
@@ -90,15 +91,19 @@ const findItemIssues = ({
         message: "Another item in the body has this local id",
       });
     seen.add(item.localId);
+    const ridParts =
+      item.rid === undefined ? undefined : ridToSpaceUriAndLocalId(item.rid);
     // An item's own rid sets the space its row is written to, so it must name
     // the space in the path. A RID used as a reference may name any space.
-    if (
-      item.rid !== undefined &&
-      ridToSpaceUriAndLocalId(item.rid).spaceUri !== spaceUrl
-    )
+    if (ridParts !== undefined && ridParts.spaceUri !== spaceUrl)
       issues.push({
         path: [kind, index, "rid"],
         message: "The rid names a space other than the one in the path",
+      });
+    else if (ridParts !== undefined && ridParts.sourceLocalId !== item.localId)
+      issues.push({
+        path: [kind, index, "rid"],
+        message: "The rid names a local id other than the item's localId",
       });
     if (unwritten !== undefined && unwritten in item)
       issues.push({
@@ -139,6 +144,34 @@ const findContentRidIssues = (data: CrossAppUpsertData): UpsertIssue[] =>
             },
           ],
     ),
+  );
+
+const STORED_EMBEDDING_LENGTH = 1536;
+
+const findContentEmbeddingIssues = (data: CrossAppUpsertData): UpsertIssue[] =>
+  (data.nodes ?? []).flatMap((node, index) =>
+    Object.entries(node.content).flatMap(([variant, { embedding }]) => {
+      if (embedding === undefined) return [];
+      const path = ["nodes", index, "content", variant, "embedding"];
+      if (
+        (embedding.embedding ?? DEFAULT_EMBEDDING_NAME) !==
+        DEFAULT_EMBEDDING_NAME
+      )
+        return [
+          {
+            path: [...path, "embedding"],
+            message: `The database stores only ${DEFAULT_EMBEDDING_NAME} embeddings`,
+          },
+        ];
+      return embedding.value.length === STORED_EMBEDDING_LENGTH
+        ? []
+        : [
+            {
+              path: [...path, "value"],
+              message: `The database stores only embeddings of ${STORED_EMBEDDING_LENGTH} values`,
+            },
+          ];
+    }),
   );
 
 // upsert_concepts stores a node or relation whose RID type names no concept with
@@ -192,6 +225,7 @@ export const parseUpsertData = ({
     ...findItemIssues({ data: result.data, spaceUrl }),
     ...findContentScaleIssues(result.data),
     ...findContentRidIssues(result.data),
+    ...findContentEmbeddingIssues(result.data),
     ...findRidTypeIssues(result.data),
   ];
   if (issues.length > 0) return refuse(issues);
@@ -265,6 +299,49 @@ export const findMissingSchemas = ({
   return schemaReferences(data).filter((id) =>
     tripleRelations.has(id) ? !relationLabels.has(id) : !storedIds.has(id),
   );
+};
+
+export const findSchemaKindIssues = ({
+  data,
+  storedSchemas,
+}: {
+  data: CrossAppUpsertData;
+  storedSchemas: StoredSchema[];
+}): UpsertIssue[] => {
+  const isRelationSchemaById = new Map<LocalId, boolean>([
+    ...storedSchemas.flatMap((schema) =>
+      schema.source_local_id === null || schema.is_relation === null
+        ? []
+        : [[schema.source_local_id, schema.is_relation] as const],
+    ),
+    ...(data.nodeSchemas ?? []).map((s) => [s.localId, false] as const),
+    ...(data.relationTypeSchemas ?? []).map((s) => [s.localId, true] as const),
+    ...(data.relationTripleSchemas ?? []).map(
+      (s) => [s.localId, true] as const,
+    ),
+  ]);
+  return [
+    ...(data.nodes ?? []).flatMap((node, index) =>
+      isRelationSchemaById.get(node.nodeType) === true
+        ? [
+            {
+              path: ["nodes", index, "nodeType"],
+              message: "A node's type can't be a relation schema",
+            },
+          ]
+        : [],
+    ),
+    ...(data.relations ?? []).flatMap((relation, index) =>
+      isRelationSchemaById.get(relation.relationType) === false
+        ? [
+            {
+              path: ["relations", index, "relationType"],
+              message: "A relation's type can't be a node schema",
+            },
+          ]
+        : [],
+    ),
+  ];
 };
 
 const relatedConcepts = (concept: LocalConceptDataInput): string[] =>
