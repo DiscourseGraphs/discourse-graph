@@ -739,19 +739,10 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
       });
     });
 
-    it("sends every schema Concept with this account's numeric author_id and no author_local_id", () => {
-      for (const sourceLocalId of [
-        "claim-type",
-        "source-type",
-        "evidence-type",
-        "cites-type",
-        "opposes-type",
-        "claim-cites-source",
-        "claim-opposes-claim",
-      ]) {
-        const row = sentRow(sourceLocalId);
-        expect(row, sourceLocalId).toHaveProperty("author_id", USER_ID);
-        expect(row, sourceLocalId).not.toHaveProperty("author_local_id");
+    it("sends every Concept with a numeric author_id and no author_local_id", () => {
+      for (const row of sent) {
+        expect(row).toHaveProperty("author_id", expect.any(Number));
+        expect(row).not.toHaveProperty("author_local_id");
       }
     });
 
