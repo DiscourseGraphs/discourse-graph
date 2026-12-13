@@ -110,6 +110,7 @@ describe("discourseNodeSchemaToLocalConcept format", () => {
     expect(
       discourseNodeSchemaToLocalConcept({
         accountLocalId: "account-1",
+        userId: CONTEXT.userId,
         node: NODE_TYPE,
       }),
     ).toMatchObject({ literal_content: { format: "CLM - {content}" } });
@@ -119,6 +120,7 @@ describe("discourseNodeSchemaToLocalConcept format", () => {
     expect(
       discourseNodeSchemaToLocalConcept({
         accountLocalId: "account-1",
+        userId: CONTEXT.userId,
         node: NODE_TYPE,
       }),
     ).toHaveProperty("literal_content.source_data", {

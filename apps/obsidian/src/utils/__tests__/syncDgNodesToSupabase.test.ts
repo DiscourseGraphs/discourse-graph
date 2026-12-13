@@ -523,10 +523,9 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
   // What supabase-js sends to upsert_concepts: JSON, so undefined fields drop out.
   // upsert_concepts stores these alike, so changing only these changes no stored
   // value: a row's space_id (it sets every row's space_id from v_space_id), a
-  // missing literal_content (it defaults to {}), ".000" or a trailing "Z" in a UTC
+  // missing literal_content (it defaults to {}), and ".000" or a trailing "Z" in a UTC
   // timestamp (Concept and Content timestamps are timestamp without time zone,
-  // which ignores the zone), and author_id versus an author_local_id naming the
-  // same account (_local_concept_to_db_concept resolves it).
+  // which ignores the zone).
   const sentConcepts = (
     upsertConcepts: UpsertConcepts,
   ): LocalConceptDataInput[] =>
@@ -605,7 +604,7 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
       expect(sentRow("claim-type")).toStrictEqual({
         source_local_id: "claim-type",
         is_schema: true,
-        author_local_id: ACCOUNT_LOCAL_ID,
+        author_id: USER_ID,
         name: "Claim",
         description: "An assertion that evidence can support",
         created: SCHEMA_CREATED,
@@ -630,7 +629,7 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
       expect(sentRow("source-type")).toStrictEqual({
         source_local_id: "source-type",
         is_schema: true,
-        author_local_id: ACCOUNT_LOCAL_ID,
+        author_id: USER_ID,
         name: "Source",
         created: SCHEMA_CREATED,
         last_modified: SCHEMA_MODIFIED,
@@ -647,7 +646,7 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
       expect(sentRow("evidence-type")).toStrictEqual({
         source_local_id: "evidence-type",
         is_schema: true,
-        author_local_id: ACCOUNT_LOCAL_ID,
+        author_id: USER_ID,
         name: "Evidence",
         created: SCHEMA_CREATED,
         last_modified: SCHEMA_MODIFIED,
@@ -665,7 +664,7 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
       expect(sentRow("cites-type")).toStrictEqual({
         source_local_id: "cites-type",
         is_schema: true,
-        author_local_id: ACCOUNT_LOCAL_ID,
+        author_id: USER_ID,
         name: "cites",
         created: SCHEMA_CREATED,
         last_modified: SCHEMA_MODIFIED,
@@ -682,7 +681,7 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
       expect(sentRow("opposes-type")).toStrictEqual({
         source_local_id: "opposes-type",
         is_schema: true,
-        author_local_id: ACCOUNT_LOCAL_ID,
+        author_id: USER_ID,
         name: "opposes",
         created: SCHEMA_CREATED,
         last_modified: SCHEMA_MODIFIED,
@@ -700,7 +699,7 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
       expect(sentRow("claim-cites-source")).toStrictEqual({
         source_local_id: "claim-cites-source",
         is_schema: true,
-        author_local_id: ACCOUNT_LOCAL_ID,
+        author_id: USER_ID,
         name: "Claim -cites-> Source",
         created: SCHEMA_CREATED,
         last_modified: SCHEMA_MODIFIED,
@@ -721,7 +720,7 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
       expect(sentRow("claim-opposes-claim")).toStrictEqual({
         source_local_id: "claim-opposes-claim",
         is_schema: true,
-        author_local_id: ACCOUNT_LOCAL_ID,
+        author_id: USER_ID,
         name: "Claim -opposes-> Claim",
         created: SCHEMA_CREATED,
         last_modified: SCHEMA_MODIFIED,
@@ -738,6 +737,22 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
           destination: "claim-type",
         },
       });
+    });
+
+    it("sends every schema Concept with this account's numeric author_id and no author_local_id", () => {
+      for (const sourceLocalId of [
+        "claim-type",
+        "source-type",
+        "evidence-type",
+        "cites-type",
+        "opposes-type",
+        "claim-cites-source",
+        "claim-opposes-claim",
+      ]) {
+        const row = sentRow(sourceLocalId);
+        expect(row, sourceLocalId).toHaveProperty("author_id", USER_ID);
+        expect(row, sourceLocalId).not.toHaveProperty("author_local_id");
+      }
     });
 
     it("sends a new note as a Concept named by its file path, with its title as direct Content and its text as full Content", () => {

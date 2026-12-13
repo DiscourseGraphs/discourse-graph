@@ -41,15 +41,26 @@ const getNodeExtraData = (
   };
 };
 
+const withAuthorId = (
+  concept: LocalConceptDataInput,
+  authorId: number,
+): LocalConceptDataInput => {
+  const authored = { ...concept, author_id: authorId };
+  delete authored.author_local_id;
+  return authored;
+};
+
 // The shared converters build each schema row from its CrossApp type. The values
 // set after them have no CrossApp field, so each one needs a field, or has to stop
 // being stored, before sync can send CrossApp objects instead of rows.
 export const discourseNodeSchemaToLocalConcept = ({
   accountLocalId,
+  userId,
   node,
   templateContent,
 }: {
   accountLocalId: string;
+  userId: number;
   node: DiscourseNode;
   templateContent?: string;
 }): LocalConceptDataInput => {
@@ -72,7 +83,7 @@ export const discourseNodeSchemaToLocalConcept = ({
     }),
   );
   return {
-    ...concept,
+    ...withAuthorId(concept, userId),
     description,
     literal_content: {
       ...(concept.literal_content as Record<string, Json>),
@@ -85,9 +96,11 @@ export const discourseNodeSchemaToLocalConcept = ({
 
 export const discourseRelationTypeToLocalConcept = ({
   accountLocalId,
+  userId,
   relationType,
 }: {
   accountLocalId: string;
+  userId: number;
   relationType: DiscourseRelationType;
 }): LocalConceptDataInput => {
   const {
@@ -108,7 +121,7 @@ export const discourseRelationTypeToLocalConcept = ({
     }),
   );
   return {
-    ...concept,
+    ...withAuthorId(concept, userId),
     literal_content: {
       ...(concept.literal_content as Record<string, Json>),
       source_data: otherData,
@@ -119,11 +132,13 @@ export const discourseRelationTypeToLocalConcept = ({
 
 export const discourseRelationTripleSchemaToLocalConcept = ({
   accountLocalId,
+  userId,
   relation,
   nodeTypesById,
   relationTypesById,
 }: {
   accountLocalId: string;
+  userId: number;
   relation: DiscourseRelation;
   nodeTypesById: Record<string, DiscourseNode>;
   relationTypesById: Record<string, DiscourseRelationType>;
@@ -140,7 +155,7 @@ export const discourseRelationTripleSchemaToLocalConcept = ({
   );
   if (concept === undefined) return null;
   return {
-    ...concept,
+    ...withAuthorId(concept, userId),
     name: `${sourceName} -${relationType.label}-> ${destinationName}`,
     literal_content: {
       ...(concept.literal_content as Record<string, Json>),
