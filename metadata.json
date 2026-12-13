@@ -2,8 +2,8 @@
   "cli_version": "0.10.6",
   "checkpoint_id": "01M9GBPZKKZE5HK7QGM7F5V37Y",
   "strategy": "manual-commit",
-  "branch": "eng-2566-add-the-mcp_session-registry-of-handed-over-mcp",
-  "checkpoints_count": 26,
+  "branch": "eng-2528-give-handed-over-mcp-sessions-the-read-only",
+  "checkpoints_count": 36,
   "files_touched": [
     "packages/database/doc/security_model.md",
     "packages/database/features/mcpSession.feature",
@@ -27,20 +27,27 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 74,
-    "cache_creation_tokens": 136252,
-    "cache_read_tokens": 4856839,
-    "output_tokens": 13345,
-    "api_call_count": 32,
+    "input_tokens": 204,
+    "cache_creation_tokens": 458864,
+    "cache_read_tokens": 12762694,
+    "output_tokens": 57953,
+    "api_call_count": 85,
     "subagent_tokens": {
-      "input_tokens": 0,
-      "cache_creation_tokens": 0,
-      "cache_read_tokens": 0,
-      "output_tokens": 0,
-      "api_call_count": 0
+      "input_tokens": 56,
+      "cache_creation_tokens": 271256,
+      "cache_read_tokens": 1846257,
+      "output_tokens": 21097,
+      "api_call_count": 26
     }
   },
   "combined_attribution": {
