@@ -195,7 +195,6 @@ export const migrateGraphLevel = async (
   }
 
   if (hasGraphMigrationMarker(blockUids)) {
-    console.log(`${LOG_PREFIX} graph-level: skipped (already migrated)`);
     return true;
   }
 
@@ -293,7 +292,6 @@ export const migratePersonalSettings = async (
   blockUids: Record<string, string>,
 ): Promise<boolean> => {
   if (getSetting<boolean>(PERSONAL_MIGRATION_MARKER, false)) {
-    console.log(`${LOG_PREFIX} personal: skipped (already migrated)`);
     return true;
   }
 

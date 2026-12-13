@@ -13,6 +13,7 @@ import getDiscourseNodes from "./getDiscourseNodes";
 import fireQuery from "./fireQuery";
 import { excludeDefaultNodes } from "~/utils/getDiscourseNodes";
 import { render as renderSettings } from "~/components/settings/Settings";
+import { SETTINGS_TAB_IDS } from "~/components/settings/utils/settingsTabs";
 import { renderModifyNodeDialog } from "~/components/ModifyNodeDialog";
 import getTextByBlockUid from "roamjs-components/queries/getTextByBlockUid";
 import {
@@ -29,6 +30,7 @@ import {
   getFeatureFlag,
   getPersonalSetting,
   setPersonalSetting,
+  setPersonalSettingAsync,
   setGlobalSetting,
   isSyncEnabled,
   isNodeSharingEnabled,
@@ -53,6 +55,7 @@ import { renderAdvancedNodeSearchDialog } from "~/components/AdvancedNodeSearchD
 import {
   getBlockSelection,
   insertPageRefAtRange,
+  type InsertTarget,
 } from "./advancedSearchFooterUtils";
 import { renderDiscoverSharedNodesDialog } from "~/components/DiscoverSharedNodesDialog";
 import { refreshAllImportedNodes } from "~/utils/refreshAllImportedNodes";
@@ -62,17 +65,46 @@ import internalError from "~/utils/internalError";
 const REFRESH_ALL_TOAST_ID = "refresh-imported-nodes";
 let isRefreshAllInFlight = false;
 
-export const createDiscourseNodeFromCommand = (
-  extensionAPI: OnloadArgs["extensionAPI"],
-) => {
-  posthog.capture("Discourse Node: Create Command Triggered");
+type CreateNodeInsertState = {
+  uid: string | undefined;
+  windowId: string;
+  selectionStart: number;
+  selectionEnd: number;
+  selectedText: string;
+};
+
+const getFocusedBlockInsertState = (): CreateNodeInsertState => {
   const focusedBlock = window.roamAlphaAPI.ui.getFocusedBlock();
   const uid = focusedBlock?.["block-uid"];
   const windowId = focusedBlock?.["window-id"] || "main-window";
-
   const { selectionStart, selectionEnd, selectedText } = uid
     ? getBlockSelection(uid)
     : { selectionStart: 0, selectionEnd: 0, selectedText: "" };
+  return { uid, windowId, selectionStart, selectionEnd, selectedText };
+};
+
+/**
+ * Pass `insertTarget` when the caller already knows where the ref belongs. Otherwise the
+ * focused block's current selection is used, and its selected text seeds the dialog.
+ */
+export const createDiscourseNodeFromCommand = ({
+  extensionAPI,
+  insertTarget,
+}: {
+  extensionAPI: OnloadArgs["extensionAPI"];
+  insertTarget?: InsertTarget;
+}): void => {
+  posthog.capture("Discourse Node: Create Command Triggered");
+  const { uid, windowId, selectionStart, selectionEnd, selectedText } =
+    insertTarget
+      ? {
+          uid: insertTarget.blockUid,
+          windowId: insertTarget.windowId,
+          selectionStart: insertTarget.selectionStart,
+          selectionEnd: insertTarget.selectionEnd,
+          selectedText: "",
+        }
+      : getFocusedBlockInsertState();
 
   renderModifyNodeDialog({
     mode: "create",
@@ -480,14 +512,11 @@ export const registerCommandPaletteCommands = (onloadArgs: OnloadArgs) => {
     convertPageToNodeFromCommand(extensionAPI),
   );
   void addCommand("DG: Create/Insert discourse node", () =>
-    createDiscourseNodeFromCommand(extensionAPI),
+    createDiscourseNodeFromCommand({ extensionAPI }),
   );
   void addCommand("DG: Export - Current page", exportCurrentPage);
   void addCommand("DG: Export - Discourse graph", exportDiscourseGraph);
   void addCommand("DG: Open - Discourse settings", renderSettingsPopup);
-  if (isSyncEnabled()) {
-    void addCommand("DG: Import shared nodes", discoverSharedNodes);
-  }
   if (isSyncEnabled() || isNodeSharingEnabled()) {
     void addCommand(
       "DG: Refresh all imported nodes",
@@ -495,6 +524,7 @@ export const registerCommandPaletteCommands = (onloadArgs: OnloadArgs) => {
     );
   }
   if (isNodeSharingEnabled()) {
+    void addCommand("DG: Import shared nodes", discoverSharedNodes);
     void addCommand("DG: Share current node", shareCurrentNode);
   }
   if (getFeatureFlag("Advanced node search enabled")) {
@@ -609,11 +639,14 @@ const addBlockToPersonalSection = async ({
         : s,
     );
 
-    setPersonalSetting(["Left sidebar"], sectionsToBlockProps(updatedSections));
+    await setPersonalSettingAsync(
+      ["Left sidebar"],
+      sectionsToBlockProps(updatedSections),
+    );
     refreshAndNotify();
     renderSettings({
       onloadArgs,
-      selectedTabId: "left-sidebar-personal-settings",
+      selectedTabId: SETTINGS_TAB_IDS.featuresLeftSidebar,
       expandedSectionUid: sectionUid,
     });
   } catch {

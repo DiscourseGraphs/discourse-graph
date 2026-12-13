@@ -118,11 +118,13 @@ export const DEFAULT_SETTINGS: Settings = {
   canvasFolderPath: "",
   canvasAttachmentsFolderPath: "attachments",
   nodeTagHotkey: "\\",
+  nodeSearchTrigger: "@",
   showHelpMenuStatusBarIcon: false,
   showDiscourseContextOverlay: true,
   spacePassword: undefined,
   accountLocalId: undefined,
   syncModeEnabled: false,
+  webPublishingEnabled: false,
   spaceNames: {},
 };
 
