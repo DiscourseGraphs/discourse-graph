@@ -203,11 +203,13 @@ export const discourseNodeInstanceToLocalConcept = ({
 
 export const relationInstanceToLocalConcept = ({
   accountLocalId,
+  userId,
   relationTypesById,
   allNodesById,
   relationInstanceData,
 }: {
   accountLocalId: string;
+  userId: number;
   relationTypesById: Record<string, DiscourseRelationType>;
   allNodesById: Record<string, DiscourseNodeInVault>;
   relationInstanceData: RelationInstance;
@@ -226,7 +228,7 @@ export const relationInstanceToLocalConcept = ({
     return null;
   }
 
-  const { author_local_id, ...concept } = crossAppRelationToDbConcept(
+  const concept = crossAppRelationToDbConcept(
     relationInstanceToCrossApp({
       relation: relationInstanceData,
       sourceNode,
@@ -235,10 +237,7 @@ export const relationInstanceToLocalConcept = ({
     }),
   );
   return {
-    ...concept,
-    ...(typeof authorId === "number"
-      ? { author_id: authorId }
-      : { author_local_id }),
+    ...withAuthorId(concept, authorId ?? userId),
     name: `[[${sourceNode.file.basename}]] -${relationType.label}-> [[${destinationNode.file.basename}]]`,
   };
 };

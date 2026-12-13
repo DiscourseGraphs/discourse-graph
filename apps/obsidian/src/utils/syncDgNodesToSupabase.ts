@@ -889,6 +889,7 @@ const convertDgToSupabaseConcepts = async ({
     .map((relationInstanceData) =>
       relationInstanceToLocalConcept({
         accountLocalId,
+        userId: context.userId,
         relationTypesById,
         allNodesById,
         relationInstanceData,

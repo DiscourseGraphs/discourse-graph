@@ -823,7 +823,7 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
       expect(sentRow("rel-cites")).toStrictEqual({
         source_local_id: "rel-cites",
         schema_represented_by_local_id: "cites-type",
-        author_local_id: ACCOUNT_LOCAL_ID,
+        author_id: USER_ID,
         name: "[[CLM - Sleep consolidates memory]] -cites-> [[SRC - Walker 2017]]",
         created: RELATION_CREATED,
         last_modified: RELATION_CREATED,
@@ -838,7 +838,7 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
       expect(sentRow("rel-imported-opposes")).toStrictEqual({
         source_local_id: "rel-imported-opposes",
         schema_represented_by_local_id: "opposes-type",
-        author_local_id: ACCOUNT_LOCAL_ID,
+        author_id: USER_ID,
         name: "[[CLM - Dreams replay the day]] -opposes-> [[CLM - Sleep consolidates memory]]",
         created: RELATION_CREATED,
         last_modified: RELATION_MODIFIED,
@@ -850,7 +850,7 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
       expect(sentRow("rel-supports-imported")).toStrictEqual({
         source_local_id: "rel-supports-imported",
         schema_represented_by_local_id: "supports-type",
-        author_local_id: ACCOUNT_LOCAL_ID,
+        author_id: USER_ID,
         name: "[[CLM - Sleep consolidates memory]] -supports-> [[CLM - Dreams replay the day]]",
         created: RELATION_CREATED,
         last_modified: RELATION_MODIFIED,

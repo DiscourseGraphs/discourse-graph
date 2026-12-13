@@ -151,6 +151,7 @@ describe("relationInstanceToLocalConcept author", () => {
   ): LocalConceptDataInput | null =>
     relationInstanceToLocalConcept({
       accountLocalId: "account-1",
+      userId: USER_ID,
       relationTypesById: {
         "supports-type": {
           id: "supports-type",
@@ -178,6 +179,12 @@ describe("relationInstanceToLocalConcept author", () => {
   it("keeps a relation's numeric authorId as author_id, without an author_local_id", () => {
     const concept = relationConceptFor({ authorId: 9 });
     expect(concept).toHaveProperty("author_id", 9);
+    expect(concept).not.toHaveProperty("author_local_id");
+  });
+
+  it("sends this account's numeric id as author_id for a relation with no authorId, without an author_local_id", () => {
+    const concept = relationConceptFor({});
+    expect(concept).toHaveProperty("author_id", USER_ID);
     expect(concept).not.toHaveProperty("author_local_id");
   });
 });
