@@ -205,3 +205,8 @@ the edge functions here are create-space and create-group right?? what do you me
 so the plan to refuse request when hook is off is even stronger than just refusing the token refresh right?
 
 i think it makes sense to add the security to the storage policy. just need to add the scope and explanation
+
+---
+
+1. write a comment to update instead so we have provenance
+2. approve your updated plan. you can start implementation
