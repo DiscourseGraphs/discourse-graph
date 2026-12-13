@@ -867,6 +867,7 @@ const convertDgToSupabaseConcepts = async ({
   const nodeInstanceToLocalConcepts = nodesSince.map((node) =>
     discourseNodeInstanceToLocalConcept({
       accountLocalId,
+      userId: context.userId,
       nodeData: {
         ...node,
         sourceDocument: sourceSlotByNodeId[node.nodeInstanceId],

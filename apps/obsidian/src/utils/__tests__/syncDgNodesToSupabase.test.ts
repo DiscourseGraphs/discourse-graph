@@ -353,7 +353,7 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
   const CLAIM_CONCEPT: LocalConceptDataInput = {
     source_local_id: "claim-node",
     schema_represented_by_local_id: "claim-type",
-    author_local_id: ACCOUNT_LOCAL_ID,
+    author_id: USER_ID,
     name: CLAIM_PATH,
     created: NOTE_CREATED,
     last_modified: NOTE_MODIFIED,
@@ -756,7 +756,7 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
       expect(sentRow("source-node")).toStrictEqual({
         source_local_id: "source-node",
         schema_represented_by_local_id: "source-type",
-        author_local_id: ACCOUNT_LOCAL_ID,
+        author_id: USER_ID,
         name: "Sources/SRC - Walker 2017.md",
         created: NOTE_CREATED,
         last_modified: NOTE_MODIFIED,

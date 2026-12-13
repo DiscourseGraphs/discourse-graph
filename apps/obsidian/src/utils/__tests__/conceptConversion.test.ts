@@ -23,6 +23,7 @@ const conceptFor = ({
   file.path = `${basename}.md`;
   return discourseNodeInstanceToLocalConcept({
     accountLocalId: "account-1",
+    userId: USER_ID,
     nodeData: {
       file,
       frontmatter: { nodeInstanceId: "node-1", nodeTypeId: "type-1" },

@@ -153,11 +153,13 @@ export const discourseRelationTripleSchemaToLocalConcept = ({
  */
 export const discourseNodeInstanceToLocalConcept = ({
   accountLocalId,
+  userId,
   nodeData,
   nodeTypesById,
   changedContent,
 }: {
   accountLocalId: string;
+  userId: number;
   nodeData: ObsidianDiscourseNodeData;
   nodeTypesById: Record<string, DiscourseNode>;
   changedContent?: ChangedNodeContent;
@@ -187,7 +189,7 @@ export const discourseNodeInstanceToLocalConcept = ({
           : (nodeData.frontmatter as Json),
     }));
   return {
-    ...concept,
+    ...withAuthorId(concept, userId),
     name: nodeData.file.path,
     literal_content: {
       ...(concept.literal_content as Record<string, Json>),
