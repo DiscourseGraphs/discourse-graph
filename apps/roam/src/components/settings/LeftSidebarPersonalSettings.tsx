@@ -8,7 +8,6 @@ import React, {
 } from "react";
 import AutocompleteInput from "roamjs-components/components/AutocompleteInput";
 import getAllPageNames from "roamjs-components/queries/getAllPageNames";
-import getBasicTreeByParentUid from "roamjs-components/queries/getBasicTreeByParentUid";
 import {
   Button,
   ButtonGroup,
@@ -38,6 +37,7 @@ import {
   PersonalSectionChild,
 } from "~/utils/getLeftSidebarSettings";
 import { extractRef, getSubTree } from "roamjs-components/util";
+import setInputSetting from "roamjs-components/util/setInputSetting";
 import getTextByBlockUid from "roamjs-components/queries/getTextByBlockUid";
 import getPageUidByPageTitle from "roamjs-components/queries/getPageUidByPageTitle";
 import { DISCOURSE_CONFIG_PAGE_TITLE } from "~/data/constants";
@@ -117,6 +117,7 @@ const SectionItem = memo(
     const [childSettingsUid, setChildSettingsUid] = useState<string | null>(
       null,
     );
+    const childAliasSaveRef = useRef<Promise<void>>(Promise.resolve());
 
     useEffect(() => {
       return () => {
@@ -630,15 +631,6 @@ const SectionItem = memo(
                               description="Display name for this item"
                               settingKeys={[]}
                               initialValue={child.alias?.value ?? ""}
-                              order={0}
-                              uid={
-                                isSettingsOpen
-                                  ? getBasicTreeByParentUid(child.uid).find(
-                                      (node) => node.text === "Alias",
-                                    )?.uid
-                                  : undefined
-                              }
-                              parentUid={child.uid}
                               onEnter={closeChildSettings}
                               saveOnUnmount
                               setter={(_keys, value) => {
@@ -662,7 +654,26 @@ const SectionItem = memo(
                                       : s,
                                 );
                                 setSections(updatedSections);
-                                syncAllSectionsToBlockProps(updatedSections);
+                                childAliasSaveRef.current =
+                                  childAliasSaveRef.current.then(async () => {
+                                    try {
+                                      await setInputSetting({
+                                        blockUid: child.uid,
+                                        key: "Alias",
+                                        value,
+                                      });
+                                      refreshAndNotify();
+                                      syncAllSectionsToBlockProps(
+                                        updatedSections,
+                                      );
+                                    } catch {
+                                      renderToast({
+                                        content: "Failed to save alias",
+                                        intent: "danger",
+                                        id: "save-child-alias-error",
+                                      });
+                                    }
+                                  });
                               }}
                             />
                           </div>
