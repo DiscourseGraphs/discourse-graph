@@ -179,7 +179,7 @@ Auth's "Secure password change" setting asks for reauthentication only from sess
 `config.toml` sets both (`secure_password_change` and `require_current_password` under `[auth.email]`), but the CLI passes `require_current_password` to the local auth server only from version 3.1. The hosted project needs both set by hand, once:
 
 1. Turn on secure password change and require current password, in the dashboard's email auth settings or through the Management API (`security_update_password_require_reauthentication` and `security_update_password_require_current_password`).
-2. Check it with `supabase/snippets/eng-2527-require-current-password.sql` in the SQL editor: every row must show `pass = true`. It creates and deletes one throwaway user.
+2. Check it with `supabase/snippets/eng-2527-require-current-password.sql` in the SQL editor: every row must show `pass = true`. It creates and deletes one throwaway user, and removes the `http` extension afterwards unless it was already installed.
 
 ### Grants made for public access
 

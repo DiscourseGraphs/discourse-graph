@@ -7,6 +7,10 @@
 -- Pass on every row needs "require current password" on in the auth server; on CLI 2.122 locally rows 2-5 fail.
 
 -- Setup 1: the http extension lets SQL call the Auth API, the same endpoints the plugins and an MCP client use.
+-- Remember whether it was already installed, so the cleanup at the end removes it only if this script added it.
+drop table if exists pg_temp.eng2527_http_preinstalled;
+create temp table eng2527_http_preinstalled as
+  select exists (select 1 from pg_extension where extname = 'http') as preinstalled;
 create extension if not exists http with schema extensions;
 
 -- Setup 2: one helper per Auth API call. `apikey` gets the request past the gateway;
@@ -88,13 +92,24 @@ begin
     insert into eng2527_result values (5, 'owner with current password can change it', '200',
       r.status || ' ' || coalesce(r.content::jsonb ->> 'error_code', ''), r.status = 200);
   exception when others then
-    -- On any error, still remove the test user, then report the error.
-    delete from auth.users where id = test_user_id;
+    -- On any error, still remove the test user, then report the error. Through the API, because
+    -- the error rolls back this transaction, and a SQL delete with it.
+    perform pg_temp.auth_call('DELETE', api_url || '/auth/v1/admin/users/' || test_user_id, service_key, service_key, null);
     raise;
   end;
 
   -- Cleanup: deleting the user also deletes its sessions.
-  delete from auth.users where id = test_user_id;
+  perform pg_temp.auth_call('DELETE', api_url || '/auth/v1/admin/users/' || test_user_id, service_key, service_key, null);
+end
+$$;
+
+-- Cleanup: drop the helper, then the http extension unless it was there before.
+drop function pg_temp.auth_call;
+do $$
+begin
+  if not (select preinstalled from eng2527_http_preinstalled) then
+    drop extension http;
+  end if;
 end
 $$;
 
