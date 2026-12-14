@@ -254,6 +254,7 @@ export const listReadableNodeTypes = async ({
       .select()
       .eq("is_schema", true)
       .eq("is_relation", false)
+      .not("source_local_id", "is", null)
       .order("id"),
     1000,
   );
