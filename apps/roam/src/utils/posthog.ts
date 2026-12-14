@@ -14,10 +14,13 @@ const getLocalStorage = (): Storage | undefined => {
   }
 };
 
+const cannotStart = (): boolean =>
+  window.roamAlphaAPI.graph.isEncrypted ||
+  window.roamAlphaAPI.graph.type === "offline";
+
 export const initPostHog = (): void => {
   if (initialized) return;
-  if (window.roamAlphaAPI.graph.isEncrypted) return;
-  if (window.roamAlphaAPI.graph.type === "offline") return;
+  if (cannotStart()) return;
   const propertyDenylist = new Set([
     "$ip",
     "$device_id",
@@ -86,5 +89,5 @@ export const captureException = (
     posthog.captureException(...args);
     return;
   }
-  heldExceptions.push(args);
+  if (!cannotStart()) heldExceptions.push(args);
 };
