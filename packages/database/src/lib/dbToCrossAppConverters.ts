@@ -1,6 +1,6 @@
 import {
   CrossAppNodeWithRid,
-  CrossAppNodeSchema,
+  CrossAppNodeSchemaWithRid,
   CrossAppRelationTypeSchema,
   CrossAppRelationTripleSchema,
   CrossAppRelation,
@@ -183,7 +183,7 @@ export const dbNodeSchemaToCrossApp = ({
   spaceMap: Record<number, string>;
   accountMap: Record<number, string>;
   schemaMap: Record<number, string>;
-}): CrossAppNodeSchema => {
+}): CrossAppNodeSchemaWithRid => {
   const referenceContent = (schema.reference_content ?? {}) as Record<
     string,
     number
@@ -231,7 +231,7 @@ export const dbNodeSchemasToCrossApp = async ({
   schemas: Concept[];
   spaceMap?: Record<number, string>;
   accountMap?: Record<number, string>;
-}): Promise<CrossAppNodeSchema[]> => {
+}): Promise<CrossAppNodeSchemaWithRid[]> => {
   if (spaceMap === undefined) spaceMap = await getSpaceMap(client);
   if (accountMap === undefined) {
     const authorIds = new Set<number>(
