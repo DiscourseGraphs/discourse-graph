@@ -67,9 +67,12 @@ describe("getDiscourseRelations store selection", () => {
   });
 
   it("reads block props once the graph is migrated", () => {
-    mocks.bulkReadSettings.mockReturnValue({ graphSettingsMigrated: true });
+    const settings = { graphSettingsMigrated: true };
+    mocks.bulkReadSettings.mockReturnValue(settings);
 
     expect(getDiscourseRelations()).toEqual([PROPS_RELATION]);
+    expect(mocks.bulkReadSettings).toHaveBeenCalledOnce();
+    expect(mocks.getAllRelations).toHaveBeenCalledWith(settings);
   });
 
   it.each([

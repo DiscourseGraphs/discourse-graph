@@ -27,6 +27,7 @@ import {
 } from "~/components/settings/utils/settingKeys";
 
 const NODE_PAGE_UID = "node-page-uid";
+const REMOVED_STORE_FLAG = "Use new settings store";
 
 const legacySetting = (text: string, value: string): RoamBasicNode => ({
   text,
@@ -87,8 +88,8 @@ describe("graph settings migration readiness", () => {
 
   it.each([
     ["is missing", {}],
-    ["is stored as false", { "Use new settings store": false }],
-    ["is stored as true", { "Use new settings store": true }],
+    ["is stored as false", { [REMOVED_STORE_FLAG]: false }],
+    ["is stored as true", { [REMOVED_STORE_FLAG]: true }],
   ])(
     "reads block props on a migrated graph when the removed store flag %s",
     (_state, featureFlags) => {
@@ -97,9 +98,7 @@ describe("graph settings migration readiness", () => {
       const settings = bulkReadSettings();
 
       expect(settings.graphSettingsMigrated).toBe(true);
-      expect(settings.featureFlags).not.toHaveProperty(
-        "Use new settings store",
-      );
+      expect(settings.featureFlags).not.toHaveProperty(REMOVED_STORE_FLAG);
       expect(settings.globalSettings.Trigger).toBe("props-trigger");
       expect(
         settings.personalSettings[PERSONAL_KEYS.disableProductDiagnostics],
@@ -112,7 +111,7 @@ describe("graph settings migration readiness", () => {
 
   it.each([
     ["is missing", {}],
-    ["is stored as true", { "Use new settings store": true }],
+    ["is stored as true", { [REMOVED_STORE_FLAG]: true }],
   ])(
     "reads the legacy store until the graph migration marker exists when the removed store flag %s",
     (_state, featureFlags) => {

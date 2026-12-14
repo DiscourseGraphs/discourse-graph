@@ -87,8 +87,6 @@ describe("settings initialization before migration", () => {
     };
     mocks.getBlockProps.mockImplementation((uid: string) => props[uid]);
     mocks.setBlockPropsAsync.mockResolvedValue({});
-    mocks.migrateGraphLevel.mockResolvedValue(true);
-    mocks.migratePersonalSettings.mockResolvedValue(true);
   });
 
   it.each(["Feature Flags", "Global", "user-uid", "relation reconciliation"])(
@@ -111,7 +109,7 @@ describe("settings initialization before migration", () => {
       );
       mocks.migrateGraphLevel.mockImplementation(() => {
         expect(pendingWrite).toBe(false);
-        return Promise.resolve(true);
+        return Promise.resolve();
       });
 
       const initialization = initSchema();

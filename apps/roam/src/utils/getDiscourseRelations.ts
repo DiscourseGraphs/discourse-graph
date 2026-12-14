@@ -38,9 +38,9 @@ export const getRelationsNode = (grammarNode = getGrammarNode()) => {
 };
 
 const getDiscourseRelations = (snapshot?: SettingsSnapshot) => {
-  const { graphSettingsMigrated } = snapshot ?? bulkReadSettings();
-  if (graphSettingsMigrated) {
-    return getAllRelations(snapshot);
+  const settings = snapshot ?? bulkReadSettings();
+  if (settings.graphSettingsMigrated) {
+    return getAllRelations(settings);
   }
 
   const grammarNode = getGrammarNode();
