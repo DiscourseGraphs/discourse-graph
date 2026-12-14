@@ -4,6 +4,7 @@ import posthog from "posthog-js";
 import type { CaptureResult } from "posthog-js";
 
 let initialized = false;
+const heldExceptions: Parameters<typeof posthog.captureException>[] = [];
 
 const getLocalStorage = (): Storage | undefined => {
   try {
@@ -61,6 +62,9 @@ export const initPostHog = (): void => {
       posthog.register_for_session(sessionTelemetry);
       posthog.capture("Extension Loaded", sessionTelemetry);
       initialized = true;
+      heldExceptions
+        .splice(0)
+        .forEach((args) => posthog.captureException(...args));
     },
   });
   /* eslint-enable @typescript-eslint/naming-convention  */
@@ -73,4 +77,14 @@ export const enablePostHog = (): void => {
 
 export const disablePostHog = (): void => {
   if (initialized) posthog.opt_out_capturing();
+};
+
+export const captureException = (
+  ...args: Parameters<typeof posthog.captureException>
+): void => {
+  if (initialized) {
+    posthog.captureException(...args);
+    return;
+  }
+  heldExceptions.push(args);
 };
