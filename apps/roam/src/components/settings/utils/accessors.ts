@@ -12,7 +12,10 @@ import internalError from "~/utils/internalError";
 import { getSetting } from "~/utils/extensionSettings";
 import { getStoredRelationsEnabled } from "~/utils/storedRelations";
 import { getRoamMarkdownApi } from "~/utils/materializeSharedNode";
-import { PERSONAL_MIGRATION_MARKER } from "./migrationMarkers";
+import {
+  GRAPH_MIGRATION_MARKER,
+  PERSONAL_MIGRATION_MARKER,
+} from "./migrationMarkers";
 
 import type { RoamBasicNode } from "roamjs-components/types";
 import discourseConfigRef from "~/utils/discourseConfigRef";
@@ -51,12 +54,7 @@ import {
   type DiscourseNodeSettings,
   type Condition as SchemaCondition,
 } from "./zodSchema";
-import {
-  FEATURE_FLAG_KEYS,
-  PERSONAL_KEYS,
-  QUERY_KEYS,
-  GLOBAL_KEYS,
-} from "./settingKeys";
+import { PERSONAL_KEYS, QUERY_KEYS, GLOBAL_KEYS } from "./settingKeys";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -723,16 +721,11 @@ export const getFeatureFlag = (key: keyof FeatureFlags): boolean => {
   return bulkReadSettings().featureFlags[key];
 };
 
-export const isNewSettingsStoreEnabled = (): boolean => {
-  return getFeatureFlag(FEATURE_FLAG_KEYS.useNewSettingsStore);
-};
-
 export const readAllLegacyFeatureFlags = (): Partial<FeatureFlags> => {
   const flags: Partial<FeatureFlags> = {};
   for (const [key, reader] of Object.entries(FEATURE_FLAG_LEGACY_MAP)) {
     flags[key as keyof FeatureFlags] = reader();
   }
-  flags[FEATURE_FLAG_KEYS.useNewSettingsStore] = false;
   return flags;
 };
 
@@ -777,10 +770,6 @@ export const setFeatureFlag = (
     keys: [STATIC_TOP_LEVEL_ENTRIES.featureFlags.key, key],
     value: validatedValue,
   });
-
-  if (key === FEATURE_FLAG_KEYS.useNewSettingsStore) {
-    invalidateDiscourseNodeTypeCaches();
-  }
 };
 
 export const getGlobalSettings = (): GlobalSettings => {
@@ -861,6 +850,7 @@ export type SettingsSnapshot = {
   featureFlags: FeatureFlags;
   globalSettings: GlobalSettings;
   personalSettings: PersonalSettings;
+  graphSettingsMigrated: boolean;
 };
 
 export const bulkReadSettings = (): SettingsSnapshot => {
@@ -877,6 +867,7 @@ export const bulkReadSettings = (): SettingsSnapshot => {
   let featureFlagsProps: json = {};
   let globalProps: json = {};
   let personalProps: json = {};
+  let graphSettingsMigrated = false;
 
   for (const child of children) {
     const text = child[":block/string"];
@@ -892,28 +883,34 @@ export const bulkReadSettings = (): SettingsSnapshot => {
       globalProps = blockProps;
     } else if (text === personalKey) {
       personalProps = blockProps;
+    } else if (text === GRAPH_MIGRATION_MARKER) {
+      graphSettingsMigrated = true;
     }
   }
 
   const featureFlags = FeatureFlagsSchema.parse(featureFlagsProps || {});
 
-  if (!featureFlags[FEATURE_FLAG_KEYS.useNewSettingsStore]) {
+  // Startup reads run before initSchema migrates the graph. Until the marker
+  // exists, its settings are only in the legacy store.
+  if (!graphSettingsMigrated) {
     return {
       featureFlags,
       globalSettings: readAllLegacyGlobalSettings() as GlobalSettings,
       personalSettings: readAllLegacyPersonalSettings() as PersonalSettings,
+      graphSettingsMigrated,
     };
   }
 
   return {
     featureFlags,
     globalSettings: GlobalSettingsSchema.parse(globalProps || {}),
-    // Another user can enable the graph-wide flag before this user's migration.
+    // Another user can migrate the graph before this user's personal migration.
     // Startup reads (including the diagnostics opt-out) must wait for their data.
     personalSettings:
       getSetting<boolean>(PERSONAL_MIGRATION_MARKER, false) === true
         ? PersonalSettingsSchema.parse(personalProps || {})
         : (readAllLegacyPersonalSettings() as PersonalSettings),
+    graphSettingsMigrated,
   };
 };
 
@@ -996,7 +993,7 @@ export const getDiscourseNodeSetting = <T = unknown>(
   nodeType: string,
   keys: string[],
 ): T | undefined => {
-  if (!bulkReadSettings().featureFlags[FEATURE_FLAG_KEYS.useNewSettingsStore]) {
+  if (!bulkReadSettings().graphSettingsMigrated) {
     return getLegacyDiscourseNodeSetting(nodeType, keys) as T | undefined;
   }
 

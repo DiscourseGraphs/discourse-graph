@@ -86,6 +86,7 @@ describe("legacy settings migration", () => {
 
     expect(migrated).toBe(false);
     expect(mocks.createBlock).not.toHaveBeenCalled();
+    expect(mocks.invalidateDiscourseNodeTypeCaches).not.toHaveBeenCalled();
     expect(mocks.internalError).toHaveBeenCalledWith(
       expect.objectContaining({ type: "DG Block Props Migration" }),
     );
@@ -103,6 +104,7 @@ describe("legacy settings migration", () => {
       parentUid: "settings-page-uid",
       node: { text: "Block props migrated v2" },
     });
+    expect(mocks.invalidateDiscourseNodeTypeCaches).toHaveBeenCalledOnce();
   });
 
   it("rejects malformed legacy data even when current props are valid", async () => {
