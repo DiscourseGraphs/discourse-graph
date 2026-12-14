@@ -1,7 +1,7 @@
-import posthog from "posthog-js";
 import type { Properties } from "posthog-js";
 import renderToast from "roamjs-components/components/Toast";
 import sendErrorEmail from "~/utils/sendErrorEmail";
+import { captureException } from "~/utils/posthog";
 import { getPersonalSetting } from "~/components/settings/utils/accessors";
 import { PERSONAL_KEYS } from "~/components/settings/utils/settingKeys";
 
@@ -45,7 +45,7 @@ const internalError = ({
         error = new Error(typeof error);
       }
     }
-    posthog.captureException(error, { ...context, type: slugType });
+    captureException(error, { ...context, type: slugType });
     if (sendEmail !== false) {
       sendErrorEmail({
         // by now error is an Error but TS did not figure it out
