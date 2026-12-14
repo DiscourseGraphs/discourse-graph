@@ -68,7 +68,7 @@ CREATE POLICY "mcp_session_auth_admin_select_policy" ON "public"."mcp_session"
 CREATE POLICY "storage_delete_assets_noref" ON "storage"."objects"
   FOR DELETE
   TO "authenticated"
-  USING (((bucket_id = 'assets'::text) AND (NOT public.is_mcp_session()) AND (NOT (EXISTS ( SELECT true
+  USING (((bucket_id = 'assets'::text) AND (NOT (SELECT public.is_mcp_session())) AND (NOT (EXISTS ( SELECT true
    FROM public."FileReference"
   WHERE (("FileReference".filehash)::text = objects.name)
  LIMIT 1)))));
@@ -76,12 +76,12 @@ CREATE POLICY "storage_delete_assets_noref" ON "storage"."objects"
 CREATE POLICY "storage_insert_assets_authenticated" ON "storage"."objects"
   FOR INSERT
   TO "authenticated"
-  WITH CHECK (((bucket_id = 'assets'::text) AND (NOT public.is_mcp_session())));
+  WITH CHECK (((bucket_id = 'assets'::text) AND (NOT (SELECT public.is_mcp_session()))));
 
 CREATE POLICY "storage_update_assets_authenticated" ON "storage"."objects"
   FOR UPDATE
   TO "authenticated"
-  USING (((bucket_id = 'assets'::text) AND (NOT public.is_mcp_session())));
+  USING (((bucket_id = 'assets'::text) AND (NOT (SELECT public.is_mcp_session()))));
 
 GRANT EXECUTE ON FUNCTION "public"."is_mcp_session"() TO "authenticated";
 
@@ -106,8 +106,6 @@ REVOKE ALL ON FUNCTION "public"."mcp_guard"() FROM "postgres";
 GRANT EXECUTE ON FUNCTION "public"."mcp_guard"() TO "postgres";
 
 GRANT EXECUTE ON FUNCTION "public"."mcp_guard"() TO "service_role";
-
-REVOKE ALL ON SCHEMA "public" FROM "supabase_auth_admin";
 
 GRANT USAGE ON SCHEMA "public" TO "supabase_auth_admin";
 

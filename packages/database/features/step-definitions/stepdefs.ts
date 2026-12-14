@@ -2629,9 +2629,8 @@ Then(
 const ASSET_PROBE = "mcp-session-probe";
 const MCP_READER_UPLOAD_REFUSAL = /row-level security|permission denied/;
 
-// Storage skips mcp_guard, so these check the storage write policies themselves; the probe never lands.
-// No upsert, as the plugins upload: an upsert also needs the select policy, which hides unreferenced files.
-// Removes a probe that landed before asserting, so one regression doesn't fail later scenarios.
+// Storage skips mcp_guard, so these check its write policies. No upsert, as the plugins upload:
+// an upsert also needs the select policy, which hides unreferenced files.
 const expectUploadRefused = async (
   client: SupabaseClient,
   reason: RegExp,
@@ -2641,6 +2640,8 @@ const expectUploadRefused = async (
     .upload(ASSET_PROBE, new Blob(["probe"]));
   const service = getServiceClient().storage.from("assets");
   const listed = await service.list("", { search: ASSET_PROBE });
+  assert.equal(listed.error, null);
+  // A probe that landed is removed before asserting, so one regression doesn't fail later scenarios.
   if (listed.data?.length) await service.remove([ASSET_PROBE]);
   assert.match(upload.error?.message ?? "uploaded", reason);
   assert.deepEqual(listed.data, []);
