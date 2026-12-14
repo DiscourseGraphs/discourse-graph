@@ -3,6 +3,9 @@ import { createPage } from "roamjs-components/writes";
 import INITIAL_NODE_VALUES from "~/data/defaultDiscourseNodes";
 import getDiscourseNodes, { excludeDefaultNodes } from "./getDiscourseNodes";
 import type { SettingsSnapshot } from "~/components/settings/utils/accessors";
+import { DiscourseNodeSchema } from "~/components/settings/utils/zodSchema";
+import { setBlockPropsAsync } from "./setBlockProps";
+import { invalidateDiscourseNodeTypeCaches } from "./discourseNodeTypeCache";
 
 const initializeDiscourseNodes = async (
   snapshot: SettingsSnapshot,
@@ -31,9 +34,12 @@ const initializeDiscourseNodes = async (
                 ],
               },
             ],
-          }),
+          }).then((uid) =>
+            setBlockPropsAsync(uid, DiscourseNodeSchema.parse(n)),
+          ),
       ),
     );
+    invalidateDiscourseNodeTypeCaches();
     return true;
   }
   return false;
