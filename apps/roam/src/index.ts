@@ -34,6 +34,7 @@ import {
 } from "./utils/syncDgNodesToSupabase";
 import { initPluginTimer } from "./utils/pluginTimer";
 import { initPostHog } from "./utils/posthog";
+import internalError from "./utils/internalError";
 import { initSchema } from "./components/settings/utils/init";
 import {
   bulkReadSettings,
@@ -53,14 +54,6 @@ import { getVersionWithDate } from "./utils/getVersion";
 export const DEFAULT_CANVAS_PAGE_FORMAT = "Canvas/*";
 
 export default runExtension(async (onloadArgs) => {
-  refreshConfigTree();
-
-  const settings = bulkReadSettings();
-
-  if (!settings.personalSettings[PERSONAL_KEYS.disableProductDiagnostics]) {
-    initPostHog();
-  }
-
   initFeedbackWidget();
 
   if (window?.roamjs?.loaded?.has("query-builder")) {
@@ -71,6 +64,19 @@ export default runExtension(async (onloadArgs) => {
       intent: "danger",
     });
     return;
+  }
+
+  const { blockUids } = await initSchema().catch((error: unknown) => {
+    internalError({ error, type: "DG Block Props Initialization" });
+    return { blockUids: {} };
+  });
+
+  refreshConfigTree();
+
+  const settings = bulkReadSettings();
+
+  if (!settings.personalSettings[PERSONAL_KEYS.disableProductDiagnostics]) {
+    initPostHog();
   }
 
   if (process.env.NODE_ENV === "development") {
@@ -192,8 +198,6 @@ export default runExtension(async (onloadArgs) => {
       }
     },
   );
-
-  const { blockUids } = await initSchema();
 
   const cleanupPullWatchers = setupPullWatchOnSettingsPage(blockUids);
   const cleanupDockedSearchSidebar = initDockedSearchSidebarPersistence();
