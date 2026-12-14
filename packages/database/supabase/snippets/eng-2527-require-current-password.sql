@@ -4,6 +4,8 @@
 --     native stack  http://127.0.0.1:54321
 --     Docker stack  http://supabase_kong_discourse-graphs:8000
 --   anon_key / service_key are the publishable and secret (or anon / service_role) keys from `supabase status`.
+-- Studio saves edits back to this file, so don't commit it with keys filled in. On the hosted
+-- project, paste the script into a new unsaved query instead, so the secret key isn't kept in saved snippets.
 -- Pass on every row needs "require current password" on in the auth server; on CLI 2.122 locally rows 2-5 fail.
 
 -- Setup 1: the http extension lets SQL call the Auth API, the same endpoints the plugins and an MCP client use.
