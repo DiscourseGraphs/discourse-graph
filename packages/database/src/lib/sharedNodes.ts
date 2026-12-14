@@ -5,8 +5,11 @@ import type {
 import type { DGSupabaseClient } from "./client";
 import { ridToSpaceUriAndLocalId, spaceUriAndLocalIdToRid } from "./rid";
 import {
-  dbNodeSchemasToCrossApp,
+  dbNodeSchemaToCrossApp,
   dbNodesToCrossApp,
+  getAccountMap,
+  getConceptMap,
+  getSpaceMap,
   type DbNodeConcept,
   type DbNodeRows,
 } from "./dbToCrossAppConverters";
@@ -255,5 +258,31 @@ export const listReadableNodeTypes = async ({
     1000,
   );
   if (!Array.isArray(schemas)) throw schemas;
-  return dbNodeSchemasToCrossApp({ client, schemas });
+  const spaceMap = await getSpaceMap(client, [
+    ...new Set(schemas.map((schema) => schema.space_id)),
+  ]);
+  const authorIds = schemas
+    .map((schema) => schema.author_id)
+    .filter((id) => typeof id === "number");
+  const [accountMap, schemaMap] = await Promise.all([
+    getAccountMap(client, [...new Set(authorIds)]),
+    getConceptMap(
+      client,
+      [...new Set(schemas.flatMap((schema) => schema.refs))],
+      spaceMap,
+    ),
+  ]);
+  return schemas.flatMap((schema) => {
+    try {
+      return [
+        dbNodeSchemaToCrossApp({ schema, spaceMap, accountMap, schemaMap }),
+      ];
+    } catch (error) {
+      console.warn(
+        `Skipped node type ${schema.source_local_id} of space ${schema.space_id}:`,
+        error,
+      );
+      return [];
+    }
+  });
 };

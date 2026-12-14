@@ -7,6 +7,7 @@ Feature: Node type discovery
   Acceptance criteria:
   * Every node type readable in my_concepts is listed, including types with no nodes
   * Relation types and node types of spaces I cannot read are not listed
+  * A node type that cannot be converted, such as one without an author, is skipped without hiding the others
   * Same-named node types of different spaces are separate entries
   * A listed node type's rid matches the node type rid of a node read by rid
 
@@ -16,12 +17,13 @@ Feature: Node type discovery
     And the user user2 opens the Roam plugin in space s2
     And the user user3 opens the Roam plugin in space s3
     And Concept are added to the database:
-      | $id | name     | _space_id | _author_id | source_local_id | created    | last_modified | @is_schema | _schema_id | @literal_content                      | @reference_content |
-      | k1  | Claim    | s1        | user1      | lk1             | 2025/01/01 | 2025/01/01    | true       |            | {}                                    | {}                 |
-      | k2  | Claim    | s2        | user2      | lk2             | 2025/01/01 | 2025/01/01    | true       |            | {}                                    | {}                 |
-      | k3  | Evidence | s1        | user1      | lk3             | 2025/01/01 | 2025/01/01    | true       |            | {}                                    | {}                 |
-      | k4  | Question | s3        | user3      | lk4             | 2025/01/01 | 2025/01/01    | true       |            | {}                                    | {}                 |
-      | r1  | Supports | s1        | user1      | lr1             | 2025/01/01 | 2025/01/01    | true       |            | {"roles":["source","destination"]}    | {}                 |
+      | $id | name     | _space_id | _author_id | source_local_id | created    | last_modified | @is_schema | _schema_id | @literal_content                   | @reference_content |
+      | k1  | Claim    | s1        | user1      | lk1             | 2025/01/01 | 2025/01/01    | true       |            | {}                                 | {}                 |
+      | k2  | Claim    | s2        | user2      | lk2             | 2025/01/01 | 2025/01/01    | true       |            | {}                                 | {}                 |
+      | k3  | Evidence | s1        | user1      | lk3             | 2025/01/01 | 2025/01/01    | true       |            | {}                                 | {}                 |
+      | k4  | Question | s3        | user3      | lk4             | 2025/01/01 | 2025/01/01    | true       |            | {}                                 | {}                 |
+      | r1  | Supports | s1        | user1      | lr1             | 2025/01/01 | 2025/01/01    | true       |            | {"roles":["source","destination"]} | {}                 |
+      | k5  | Orphan   | s1        |            | lk5             | 2025/01/01 | 2025/01/01    | true       |            | {}                                 | {}                 |
     And Concept are added to the database:
       | $id | name    | _space_id | _author_id | source_local_id | created    | last_modified | @is_schema | _schema_id | @literal_content | @reference_content |
       | n1  | claim 1 | s1        | user1      | ln1             | 2025/01/01 | 2025/01/01    | false      | k1         | {}               | {}                 |
