@@ -2529,17 +2529,28 @@ Then(
   },
 );
 
-// Both of the session's tokens are refused: mcp_reader can't execute it, and mcp_guard stops the older one.
+const UNIQUE_VIOLATION = "23505";
+
+// Both of the session's tokens are refused before the insert: mcp_reader can't execute it, and mcp_guard stops the older one.
+// So the service role inserts the duplicate, to check the primary key itself.
 Then(
   "the session registered as {string} fails to register again as {string}",
   async (label: string, newLabel: string) => {
-    const { client, preRegisterToken } = mcpSessionNamed(label);
+    const { client, preRegisterToken, sessionId } = mcpSessionNamed(label);
     for (const caller of [client, tokenClient(preRegisterToken)]) {
       const response = await caller.rpc("register_mcp_session", {
         label: newLabel,
       });
       assert.equal(response.error?.code, INSUFFICIENT_PRIVILEGE);
     }
+    const user = await client.auth.getUser();
+    assert.equal(user.error, null);
+    const duplicate = await getServiceClient().from("mcp_session").insert({
+      session_id: sessionId,
+      account_id: user.data.user!.id,
+      label: newLabel,
+    });
+    assert.equal(duplicate.error?.code, UNIQUE_VIOLATION);
   },
 );
 
