@@ -553,3 +553,7 @@ add this as a rule: delete all comments that merely re-explain the code/ pseudo 
 ---
 
 optimize what i said earlier to edit in claude.md file. im sure my language isn't agent-optimized
+
+---
+
+commit and push
