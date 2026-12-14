@@ -126,6 +126,9 @@ const toSharedNodeListing = async ({
     ...rows,
     nodes: concepts.map(({ core_title: coreTitle, ...concept }) => ({
       ...concept,
+      // CONCEPT_COLUMNS_WITH_SLOTS selects only core_title from literal_content.
+      // Any other literal_content field the converter reads has to be added
+      // there and here.
       literal_content: { core_title: coreTitle },
     })),
     spaceMap: Object.fromEntries(spaces.map(({ id, url }) => [id, url])),
