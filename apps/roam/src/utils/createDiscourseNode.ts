@@ -10,6 +10,7 @@ import getDiscourseNodes from "./getDiscourseNodes";
 import resolveQueryBuilderRef from "./resolveQueryBuilderRef";
 import { InputTextNode, OnloadArgs } from "roamjs-components/types";
 import runQuery from "./runQuery";
+import internalError from "./internalError";
 import updateBlock from "roamjs-components/writes/updateBlock";
 import posthog from "posthog-js";
 import {
@@ -45,14 +46,16 @@ const SMARTBLOCK_WAIT_MS = 5000;
 const TEMPORARY_SMARTBLOCK_SOURCE_TEXT = "Temporary SmartBlock template";
 
 const triggerSmartBlockFromPropsTemplate = async ({
+  smartblocks,
   templateChildren,
   configPageUid,
   pageUid,
 }: {
+  smartblocks: NonNullable<Window["roamjs"]["extension"]["smartblocks"]>;
   templateChildren: InputTextNode[];
   configPageUid: string;
   pageUid: string;
-}): Promise<unknown> => {
+}): Promise<void> => {
   const srcUid = await createBlock({
     node: {
       text: TEMPORARY_SMARTBLOCK_SOURCE_TEXT,
@@ -60,14 +63,20 @@ const triggerSmartBlockFromPropsTemplate = async ({
     },
     parentUid: configPageUid,
     order: "last",
-  });
-  try {
-    return await window.roamjs?.extension?.smartblocks?.triggerSmartblock({
-      srcUid,
-      targetUid: pageUid,
+  }).catch((error: unknown) => {
+    internalError({
+      error,
+      type: "SmartBlock template failed",
+      userMessage: "Could not apply the SmartBlock template.",
     });
+  });
+  if (!srcUid) return;
+  try {
+    await smartblocks.triggerSmartblock({ srcUid, targetUid: pageUid });
   } finally {
-    await deleteBlock(srcUid);
+    await deleteBlock(srcUid).catch((error: unknown) => {
+      internalError({ error, type: "SmartBlock template cleanup failed" });
+    });
   }
 };
 
@@ -195,8 +204,9 @@ export const createBlocksFromTemplate = async ({
     key: "template",
   });
   const canUseLegacySmartBlock = legacyTemplateNode.children.length > 0;
+  const smartblocks = window.roamjs?.extension?.smartblocks;
 
-  if (useSmartBlocks && !window.roamjs?.extension?.smartblocks) {
+  if (useSmartBlocks && !smartblocks) {
     renderToast({
       content:
         "This template requires SmartBlocks. Enable SmartBlocks in Roam Depot to use this template.",
@@ -204,16 +214,17 @@ export const createBlocksFromTemplate = async ({
       intent: "warning",
     });
     await createBlocks();
-  } else if (useSmartBlocks && window.roamjs?.extension?.smartblocks) {
+  } else if (useSmartBlocks && smartblocks) {
     // SmartBlock errors must not block node creation.
     const templateReady = Promise.resolve()
       .then(() =>
         canUseLegacySmartBlock
-          ? window.roamjs?.extension?.smartblocks?.triggerSmartblock({
+          ? smartblocks.triggerSmartblock({
               srcUid: legacyTemplateNode.uid,
               targetUid: pageUid,
             })
           : triggerSmartBlockFromPropsTemplate({
+              smartblocks,
               templateChildren,
               configPageUid,
               pageUid,

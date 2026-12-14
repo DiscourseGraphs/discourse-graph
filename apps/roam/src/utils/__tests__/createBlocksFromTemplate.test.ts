@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InputTextNode, OnloadArgs } from "roamjs-components/types";
+import toFlexRegex from "roamjs-components/util/toFlexRegex";
 
 const mocks = vi.hoisted(() => ({
   events: [] as string[],
@@ -7,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   updateBlock: vi.fn(),
   createBlock: vi.fn(),
   deleteBlock: vi.fn(),
+  internalError: vi.fn(),
   legacyTemplate: {
     uid: "legacy-template",
     children: [{ text: "<%DATE:today%>" }],
@@ -42,6 +44,7 @@ vi.mock("~/components/settings/utils/accessors", () => ({
   getPersonalSetting: vi.fn(),
 }));
 vi.mock("~/utils/getDiscourseNodes", () => ({ default: vi.fn() }));
+vi.mock("~/utils/internalError", () => ({ default: mocks.internalError }));
 vi.mock("~/utils/resolveQueryBuilderRef", () => ({ default: () => "qb" }));
 vi.mock("~/utils/runQuery", () => ({ default: mocks.runQuery }));
 
@@ -82,6 +85,8 @@ describe("createBlocksFromTemplate with a SmartBlock template", () => {
       return Promise.resolve({ allProcessedResults: [{ uid: "placeholder" }] });
     });
     mocks.updateBlock.mockReset().mockResolvedValue(undefined);
+    mocks.createBlock.mockReset();
+    mocks.deleteBlock.mockReset();
   });
 
   afterEach(() => {
@@ -132,8 +137,6 @@ describe("createBlocksFromTemplate with a SmartBlock template", () => {
   });
 
   it("runs the SmartBlock from the legacy Template block when it has content", async () => {
-    mocks.createBlock.mockClear();
-    mocks.deleteBlock.mockClear();
     const triggerSmartblock = vi.fn(() => Promise.resolve());
 
     await run(triggerSmartblock);
@@ -166,6 +169,7 @@ describe("createBlocksFromTemplate with a SmartBlock template and no legacy Temp
       mocks.events.push("source deleted");
       return Promise.resolve("temporary-source");
     });
+    mocks.internalError.mockReset();
   });
 
   afterEach(() => {
@@ -211,14 +215,11 @@ describe("createBlocksFromTemplate with a SmartBlock template and no legacy Temp
   it("names the temporary block so the legacy Template lookup cannot match it", async () => {
     await run(() => Promise.resolve());
 
-    expect(mocks.createBlock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        parentUid: "node-type",
-        node: expect.objectContaining({
-          text: expect.not.stringMatching(/^\s*template\s*$/i) as string,
-        }) as InputTextNode,
-      }),
-    );
+    const [{ node, parentUid }] = mocks.createBlock.mock.calls[0] as [
+      { node: InputTextNode; parentUid: string },
+    ];
+    expect(parentUid).toBe("node-type");
+    expect(toFlexRegex("template").test(node.text)).toBe(false);
   });
 
   it("uses the props template when the legacy Template block is empty", async () => {
@@ -233,11 +234,12 @@ describe("createBlocksFromTemplate with a SmartBlock template and no legacy Temp
     });
   });
 
-  it("deletes the temporary block when the SmartBlock fails", async () => {
+  it("deletes the temporary block without reporting when the SmartBlock fails", async () => {
     await expect(
       run(() => Promise.reject(new Error("boom"))),
     ).resolves.toBeUndefined();
     expect(mocks.deleteBlock).toHaveBeenCalledWith("temporary-source");
+    expect(mocks.internalError).not.toHaveBeenCalled();
     expect(mocks.updateBlock).toHaveBeenCalled();
   });
 
@@ -250,14 +252,33 @@ describe("createBlocksFromTemplate with a SmartBlock template and no legacy Temp
     expect(mocks.deleteBlock).toHaveBeenCalledWith("temporary-source");
   });
 
-  it("still places the image when the temporary block cannot be created", async () => {
-    mocks.createBlock.mockReset().mockRejectedValue(new Error("boom"));
+  it("reports to the user and skips the SmartBlock when the temporary block cannot be created", async () => {
+    const error = new Error("boom");
+    mocks.createBlock.mockReset().mockRejectedValue(error);
     const triggerSmartblock = vi.fn(() => Promise.resolve());
 
     await expect(run(triggerSmartblock)).resolves.toBeUndefined();
 
+    expect(mocks.internalError).toHaveBeenCalledWith({
+      error,
+      type: "SmartBlock template failed",
+      userMessage: "Could not apply the SmartBlock template.",
+    });
     expect(triggerSmartblock).not.toHaveBeenCalled();
     expect(mocks.deleteBlock).not.toHaveBeenCalled();
+    expect(mocks.updateBlock).toHaveBeenCalled();
+  });
+
+  it("reports without a user message when the temporary block cannot be deleted", async () => {
+    const error = new Error("boom");
+    mocks.deleteBlock.mockReset().mockRejectedValue(error);
+
+    await expect(run(() => Promise.resolve())).resolves.toBeUndefined();
+
+    expect(mocks.internalError).toHaveBeenCalledWith({
+      error,
+      type: "SmartBlock template cleanup failed",
+    });
     expect(mocks.updateBlock).toHaveBeenCalled();
   });
 });
