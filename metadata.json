@@ -1,0 +1,40 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M9VF613B4E4C2XKC0DA07ZD0",
+  "strategy": "manual-commit",
+  "branch": "eng-2566-add-the-mcp_session-registry-of-handed-over-mcp",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "apps/obsidian/src/components/AdminPanelSettings.tsx",
+    "apps/obsidian/src/components/GeneralSettings.tsx",
+    "apps/website/content/obsidian/advanced-features/sync-and-import.md",
+    "apps/website/content/obsidian/configuration/general-settings.md",
+    "apps/website/content/obsidian/use-cases/share-your-ideas-and-research.mdx",
+    "apps/website/public/docs/roam/dg-schema02.PNG",
+    "packages/database/supabase/.gitignore",
+    "packages/database/supabase/config.toml"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 8,
+    "cache_creation_tokens": 1378,
+    "cache_read_tokens": 1025648,
+    "output_tokens": 1040,
+    "api_call_count": 3,
+    "subagent_tokens": {
+      "input_tokens": 6,
+      "cache_creation_tokens": 3425,
+      "cache_read_tokens": 226886,
+      "output_tokens": 2324,
+      "api_call_count": 3
+    }
+  }
+}
