@@ -6,14 +6,8 @@ import {
   discourseNodeInstanceToLocalConcept,
   discourseNodeSchemaToLocalConcept,
 } from "~/utils/conceptConversion";
-import type { SupabaseContext } from "~/utils/supabaseContext";
 
-const CONTEXT: SupabaseContext = {
-  platform: "Obsidian",
-  spaceId: 1,
-  userId: 2,
-  spacePassword: "",
-};
+const USER_ID = 2;
 
 const conceptFor = ({
   format,
@@ -28,14 +22,15 @@ const conceptFor = ({
   file.basename = basename;
   file.path = `${basename}.md`;
   return discourseNodeInstanceToLocalConcept({
-    context: CONTEXT,
+    accountLocalId: "account-1",
+    userId: USER_ID,
     nodeData: {
       file,
       frontmatter: { nodeInstanceId: "node-1", nodeTypeId: "type-1" },
       nodeTypeId: "type-1",
       nodeInstanceId: "node-1",
-      created: "",
-      last_modified: "",
+      created: "2026-10-01T00:00:00.000Z",
+      last_modified: "2026-10-02T00:00:00.000Z",
       changeTypes: [],
       sourceDocument,
     },
@@ -91,6 +86,14 @@ describe("discourseNodeInstanceToLocalConcept source", () => {
   });
 });
 
+describe("discourseNodeInstanceToLocalConcept Content", () => {
+  it("sends no Content for a node whose title and text are unchanged", () => {
+    expect(
+      conceptFor({ format: "CLM - {content}", basename: "CLM - sleep" }),
+    ).not.toHaveProperty("contents_inline");
+  });
+});
+
 const NODE_TYPE: DiscourseNode = {
   id: "type-1",
   name: "Claim",
@@ -110,7 +113,7 @@ describe("discourseNodeSchemaToLocalConcept format", () => {
     expect(
       discourseNodeSchemaToLocalConcept({
         accountLocalId: "account-1",
-        userId: CONTEXT.userId,
+        userId: USER_ID,
         node: NODE_TYPE,
       }),
     ).toMatchObject({ literal_content: { format: "CLM - {content}" } });
@@ -120,7 +123,7 @@ describe("discourseNodeSchemaToLocalConcept format", () => {
     expect(
       discourseNodeSchemaToLocalConcept({
         accountLocalId: "account-1",
-        userId: CONTEXT.userId,
+        userId: USER_ID,
         node: NODE_TYPE,
       }),
     ).toHaveProperty("literal_content.source_data", {
