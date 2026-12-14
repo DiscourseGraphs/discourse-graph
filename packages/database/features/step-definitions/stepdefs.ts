@@ -14,7 +14,12 @@ import {
   type Json,
 } from "@repo/database/dbTypes";
 import { getVariant, config } from "@repo/database/dbDotEnv";
-import { getConcepts, initNodeSchemaCache } from "@repo/database/lib/queries";
+import {
+  getConcepts,
+  getDiscourseContext,
+  initNodeSchemaCache,
+  type DiscourseContextEntry,
+} from "@repo/database/lib/queries";
 import {
   crossAppNodeSchemaToDbConcept,
   crossAppNodeToDbConcept,
@@ -1745,6 +1750,32 @@ Given(
     world.queryResults = nodes;
   },
 );
+
+When(
+  "a user logged in space {word} calls getDiscourseContext for node {word}",
+  async (spaceName: string, nodeName: string) => {
+    const localRefs = (world.localRefs || {}) as LocalRefsType;
+    const spaceId = localRefs[spaceName];
+    const nodeId = localRefs[nodeName];
+    if (typeof spaceId !== "number") assert.fail("spaceId not a number");
+    if (typeof nodeId !== "number") assert.fail("nodeId not a number");
+    const supabase = await getLoggedinDatabase(spaceId);
+    world.discourseContext = await getDiscourseContext({ supabase, nodeId });
+  },
+);
+
+Then("the discourse context should be:", (table: DataTable) => {
+  const localRefs = (world.localRefs || {}) as LocalRefsType;
+  const entries = (world.discourseContext || []) as DiscourseContextEntry[];
+  const actual = entries
+    .map((e) => `${e.relation.localId} ${e.direction} ${e.node.id}`)
+    .sort();
+  const expected = table
+    .hashes()
+    .map((r) => `${r.relation} ${r.direction} ${localRefs[r.node!]}`)
+    .sort();
+  assert.deepEqual(actual, expected);
+});
 
 type ObjectWithId = object & { id: number };
 

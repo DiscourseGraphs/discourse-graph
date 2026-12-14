@@ -1,6 +1,13 @@
 import { PostgrestResponse } from "@supabase/supabase-js";
-import type { Tables } from "../dbTypes";
+import type { CrossAppRelation } from "../crossAppContracts";
+import type { Json, Tables } from "../dbTypes";
 import { DGSupabaseClient } from "./client";
+import {
+  dbRelationsToCrossApp,
+  getAccountMap,
+  getConceptMap,
+  getSpaceMap,
+} from "./dbToCrossAppConverters";
 
 // Query API Overview:
 //
@@ -21,10 +28,8 @@ import { DGSupabaseClient } from "./client";
 //   supabase, spaceId, ofTypes: ["claim"], relationTypes: ["cites", "references"]
 // });
 //
-// // Get discourse context (all nodes connected to a node or set of nodes)
-// const context = await getDiscourseContext({
-//   supabase, spaceId, nodeIds: ["node-123"]
-// });
+// // Get discourse context (readable relations touching one node, with direction)
+// const context = await getDiscourseContext({ supabase, nodeId: 123 });
 //
 // // Use the main getConcepts function for complex queries
 // const results = await getConcepts({
@@ -789,57 +794,122 @@ export const getNodesOfTypeWithRelations = async ({
   });
 };
 
+export type DiscourseContextEntry = {
+  relation: CrossAppRelation;
+  direction: "incoming" | "outgoing";
+  node: {
+    id: number;
+    rid: string;
+    name: string | null;
+    nodeType: string | undefined;
+  };
+};
+
+const singleReference = (value: Json | undefined): number | undefined => {
+  const ids = Array.isArray(value) ? value : [value];
+  return ids.length === 1 && typeof ids[0] === "number" ? ids[0] : undefined;
+};
+
 /**
- * Retrieves the discourse context of a set of nodes - all nodes and relations connected to it.
- * This is useful for understanding the full context around a specific concept.
- *
- * @param params - Query parameters
- * @param params.supabase - Authenticated Supabase client
- * @param params.spaceId - Space ID to query (optional)
- * @param params.nodeIds - Local ID of the nodes to get context for
- * @param params.fields - Fields to return (defaults to full concept + content + minimal relations)
- * @param params.pagination - Pagination options (defaults to limit 100)
- * @returns Promise resolving to array of concept objects including relations
- *
- * @example
- * ```typescript
- * // Get full context around a node
- * const context = await getDiscourseContext({
- *   supabase,
- *   spaceId: 123,
- *   nodeIds: ["node-123"]
- * });
- *
- * // The result will include:
- * // - The target node itself
- * // - All nodes connected to it via relations
- * // - The relation information connecting them
- * ```
+ * Returns the readable discourse relations that touch one node, with their direction and the node at the other end.
+ * A self-link yields one incoming and one outgoing entry; relations with any unreadable part are left out.
  */
 export const getDiscourseContext = async ({
   supabase,
-  spaceId,
-  nodeIds,
-  fields = {
-    concepts: CONCEPT_FIELDS,
-    content: CONTENT_FIELDS,
-    relations: CONCEPT_FIELDS_MINIMAL,
-    relationNodes: CONCEPT_FIELDS_MINIMAL,
-  },
-  pagination,
+  nodeId,
 }: {
   supabase: DGSupabaseClient;
-  spaceId?: number;
-  nodeIds: string[];
-  fields?: FieldSelection;
-  pagination?: PaginationOptions;
-}): Promise<PConceptFull[]> => {
-  return getConcepts({
+  nodeId: number;
+}): Promise<DiscourseContextEntry[]> => {
+  const relationsResponse = await supabase
+    .from("my_concepts")
+    .select("*")
+    .contains("refs", [nodeId])
+    .eq("is_relation", true)
+    .eq("is_schema", false);
+  if (relationsResponse.error) throw relationsResponse.error;
+  const candidates = relationsResponse.data.flatMap((row) => {
+    const references = (row.reference_content ?? {}) as Record<string, Json>;
+    const source = singleReference(references["source"]);
+    const destination = singleReference(references["destination"]);
+    if (
+      source === undefined ||
+      destination === undefined ||
+      row.schema_id === null
+    )
+      return [];
+    return [
+      {
+        relation: row as Concept,
+        source,
+        destination,
+        schemaId: row.schema_id,
+      },
+    ];
+  });
+  if (candidates.length === 0) return [];
+
+  const endpointIds = candidates.flatMap((c) => [c.source, c.destination]);
+  const schemaIds = candidates.map((c) => c.schemaId);
+  const linkedResponse = await supabase
+    .from("my_concepts")
+    .select("id, name, schema_id, space_id")
+    .in("id", [...new Set([...endpointIds, ...schemaIds])]);
+  if (linkedResponse.error) throw linkedResponse.error;
+  const linked = new Map(linkedResponse.data.map((row) => [row.id, row]));
+  const nodeTypeIds = endpointIds
+    .map((id) => linked.get(id)?.schema_id)
+    .filter((id): id is number => typeof id === "number");
+
+  const spaceMap = await getSpaceMap(supabase);
+  const accountMap = await getAccountMap(supabase, [
+    ...new Set(
+      candidates
+        .map((c) => c.relation.author_id)
+        .filter((id): id is number => typeof id === "number"),
+    ),
+  ]);
+  const conceptMap = await getConceptMap(
     supabase,
-    spaceId,
-    scope: { type: "all", nodeIds },
-    fields,
-    pagination,
+    [...new Set([...endpointIds, ...schemaIds, ...nodeTypeIds])],
+    spaceMap,
+  );
+
+  // dbRelationsToCrossApp throws on any missing id, author or space, and on a relation type from another space.
+  const convertible = candidates.filter(
+    ({ relation, source, destination, schemaId }) =>
+      [source, destination, schemaId].every(
+        (id) => conceptMap[id] !== undefined,
+      ) &&
+      accountMap[relation.author_id ?? 0] !== undefined &&
+      spaceMap[relation.space_id] !== undefined &&
+      linked.get(schemaId)?.space_id === relation.space_id,
+  );
+  const converted = await dbRelationsToCrossApp({
+    client: supabase,
+    relations: convertible.map((c) => c.relation),
+    spaceMap,
+    accountMap,
+    conceptMap,
+  });
+
+  return convertible.flatMap(({ source, destination }, index) => {
+    const ends: [DiscourseContextEntry["direction"], number][] = [];
+    if (source === nodeId) ends.push(["outgoing", destination]);
+    if (destination === nodeId) ends.push(["incoming", source]);
+    return ends.map(([direction, otherId]) => {
+      const other = linked.get(otherId);
+      return {
+        relation: converted[index]!,
+        direction,
+        node: {
+          id: otherId,
+          rid: conceptMap[otherId]!,
+          name: other?.name ?? null,
+          nodeType: conceptMap[other?.schema_id ?? 0],
+        },
+      };
+    });
   });
 };
 
