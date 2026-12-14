@@ -45,6 +45,8 @@ const withAuthorId = (
   concept: LocalConceptDataInput,
   authorId: number,
 ): LocalConceptDataInput => {
+  // Sends the numeric author, as main does: the database resolves
+  // author_local_id without the platform (ENG-2577).
   const authored = { ...concept, author_id: authorId };
   delete authored.author_local_id;
   return authored;
