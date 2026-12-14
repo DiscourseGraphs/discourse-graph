@@ -1,0 +1,86 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M9TJZBS6Y694SVYS5815TAWR",
+  "session_id": "4978eee6-54c6-4e3c-8e78-490f8b2e6140",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-14T15:33:10.653504Z",
+  "branch": "eng-2527-stop-handed-over-sessions-from-changing-the-space",
+  "checkpoints_count": 2,
+  "save_step_count": 2,
+  "files_touched": [
+    "packages/database/supabase/config.toml"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "dea5062bbf76",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 14,
+    "cache_creation_tokens": 55677,
+    "cache_read_tokens": 639687,
+    "output_tokens": 2586,
+    "api_call_count": 7
+  },
+  "session_metrics": {
+    "turn_count": 2
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-12-14T15:33:10.620479Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 115,
+    "human_modified": 10,
+    "human_removed": 0,
+    "total_committed": 115,
+    "total_lines_changed": 126,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 1332,
+      "user_lines_removed": 1,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        "Default/Cache/No_Vary_Search/journal.baj": 1,
+        "Default/IndexedDB/https_roamresearch.com_0.indexeddb.leveldb/CURRENT": 1,
+        "Default/IndexedDB/https_roamresearch.com_0.indexeddb.leveldb/LOG": 6,
+        "Default/Local Storage/leveldb/CURRENT": 1,
+        "Default/Local Storage/leveldb/LOG": 2,
+        "Default/Service Worker/Database/CURRENT": 1,
+        "Default/Service Worker/Database/LOG": 2,
+        "Default/Session Storage/CURRENT": 1,
+        "Default/Session Storage/LOG": 2,
+        "Default/shared_proto_db/CURRENT": 1,
+        "Default/shared_proto_db/LOG": 2,
+        "Default/shared_proto_db/metadata/CURRENT": 1,
+        "Default/shared_proto_db/metadata/LOG": 2,
+        "openspec/changes/headless-mcp-retrieval/.openspec.yaml": 2,
+        "openspec/changes/headless-mcp-retrieval/README.md": 3,
+        "openspec/changes/headless-mcp-retrieval/design.md": 348,
+        "openspec/changes/headless-mcp-retrieval/proposal.md": 59,
+        "openspec/changes/headless-mcp-retrieval/specs/agent-read-access/spec.md": 89,
+        "openspec/changes/headless-mcp-retrieval/specs/discourse-mcp/spec.md": 77,
+        "openspec/changes/headless-mcp-retrieval/specs/discourse-retrieval/spec.md": 171,
+        "openspec/changes/headless-mcp-retrieval/specs/headless-retrieval-api/spec.md": 56,
+        "openspec/changes/headless-mcp-retrieval/tasks.md": 168,
+        "openspec/config.yaml": 32,
+        "packages/database/supabase/.gitignore": 4,
+        "packages/database/supabase/config.toml": 4,
+        "packages/database/supabase/supabase.lock": 296
+      },
+      "user_removed_per_file": {
+        "packages/database/supabase/config.toml": 1
+      }
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 1332,
+      "agent_lines_removed": 1
+    }
+  ]
+}

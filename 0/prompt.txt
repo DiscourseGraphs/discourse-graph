@@ -1,0 +1,5 @@
+what's the new planning skill i developed with params for exploration or not?
+
+---
+
+what does /create-pr skill do?
