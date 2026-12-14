@@ -1,5 +1,6 @@
 import { render as renderToast } from "roamjs-components/components/Toast";
 import createBlock from "roamjs-components/writes/createBlock";
+import deleteBlock from "roamjs-components/writes/deleteBlock";
 import getPageUidByPageTitle from "roamjs-components/queries/getPageUidByPageTitle";
 import createPage from "roamjs-components/writes/createPage";
 import getFullTreeByParentUid from "roamjs-components/queries/getFullTreeByParentUid";
@@ -41,6 +42,34 @@ const stripTemplateUids = (nodes: InputTextNode[]): InputTextNode[] =>
   });
 
 const SMARTBLOCK_WAIT_MS = 5000;
+const TEMPORARY_SMARTBLOCK_SOURCE_TEXT = "Temporary SmartBlock template";
+
+const triggerSmartBlockFromPropsTemplate = async ({
+  templateChildren,
+  configPageUid,
+  pageUid,
+}: {
+  templateChildren: InputTextNode[];
+  configPageUid: string;
+  pageUid: string;
+}): Promise<unknown> => {
+  const srcUid = await createBlock({
+    node: {
+      text: TEMPORARY_SMARTBLOCK_SOURCE_TEXT,
+      children: stripTemplateUids(templateChildren),
+    },
+    parentUid: configPageUid,
+    order: "last",
+  });
+  try {
+    return await window.roamjs?.extension?.smartblocks?.triggerSmartblock({
+      srcUid,
+      targetUid: pageUid,
+    });
+  } finally {
+    await deleteBlock(srcUid);
+  }
+};
 
 const handleImageCreation = async ({
   pageUid,
@@ -165,7 +194,7 @@ export const createBlocksFromTemplate = async ({
     tree: getFullTreeByParentUid(configPageUid).children,
     key: "template",
   });
-  const canUseLegacySmartBlock = !!legacyTemplateNode.uid;
+  const canUseLegacySmartBlock = legacyTemplateNode.children.length > 0;
 
   if (useSmartBlocks && !window.roamjs?.extension?.smartblocks) {
     renderToast({
@@ -175,18 +204,20 @@ export const createBlocksFromTemplate = async ({
       intent: "warning",
     });
     await createBlocks();
-  } else if (
-    useSmartBlocks &&
-    canUseLegacySmartBlock &&
-    window.roamjs?.extension?.smartblocks
-  ) {
+  } else if (useSmartBlocks && window.roamjs?.extension?.smartblocks) {
     // SmartBlock errors must not block node creation.
     const templateReady = Promise.resolve()
       .then(() =>
-        window.roamjs?.extension?.smartblocks?.triggerSmartblock({
-          srcUid: legacyTemplateNode.uid,
-          targetUid: pageUid,
-        }),
+        canUseLegacySmartBlock
+          ? window.roamjs?.extension?.smartblocks?.triggerSmartblock({
+              srcUid: legacyTemplateNode.uid,
+              targetUid: pageUid,
+            })
+          : triggerSmartBlockFromPropsTemplate({
+              templateChildren,
+              configPageUid,
+              pageUid,
+            }),
       )
       .catch(() => undefined);
     await handleImageCreation({
