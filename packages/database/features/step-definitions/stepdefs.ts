@@ -2325,6 +2325,12 @@ const handOverSession = async (
   return session;
 };
 
+const spaceIdOf = (spaceName: string): number => {
+  const spaceId = ((world.localRefs || {}) as LocalRefsType)[spaceName];
+  if (typeof spaceId !== "number") assert.fail("spaceId not a number");
+  return spaceId;
+};
+
 // One handed-over session per space and scenario, reused by the steps that need any MCP session.
 const getMcpSessionClient = async (
   spaceName: string,
@@ -2332,8 +2338,7 @@ const getMcpSessionClient = async (
   const label = `MCP of ${spaceName}`;
   const sessions = (world.mcpSessions || {}) as Record<string, McpSession>;
   if (sessions[label]) return sessions[label];
-  const { spaceId } = await getSpaceClient(spaceName);
-  return handOverSession(spaceId, label);
+  return handOverSession(spaceIdOf(spaceName), label);
 };
 
 const sortedRows = (rows: unknown[] | null): string[] =>
@@ -2503,8 +2508,7 @@ Then("mcp_reader has no privilege on sequences", () => {
 When(
   "a new session of space {word} registers itself as {string}",
   async (spaceName: string, label: string) => {
-    const { spaceId } = await getSpaceClient(spaceName);
-    await handOverSession(spaceId, label);
+    await handOverSession(spaceIdOf(spaceName), label);
   },
 );
 
@@ -2623,29 +2627,42 @@ Then(
 );
 
 const ASSET_PROBE = "mcp-session-probe";
+const MCP_READER_UPLOAD_REFUSAL = /row-level security|permission denied/;
 
 // Storage skips mcp_guard, so these check the storage write policies themselves; the probe never lands.
 // No upsert, as the plugins upload: an upsert also needs the select policy, which hides unreferenced files.
-const expectUploadRefused = async (client: SupabaseClient): Promise<void> => {
+// Removes a probe that landed before asserting, so one regression doesn't fail later scenarios.
+const expectUploadRefused = async (
+  client: SupabaseClient,
+  reason: RegExp,
+): Promise<void> => {
   const upload = await client.storage
     .from("assets")
     .upload(ASSET_PROBE, new Blob(["probe"]));
-  assert.notEqual(upload.error, null);
-  const listed = await getServiceClient()
-    .storage.from("assets")
-    .list("", { search: ASSET_PROBE });
+  const service = getServiceClient().storage.from("assets");
+  const listed = await service.list("", { search: ASSET_PROBE });
+  if (listed.data?.length) await service.remove([ASSET_PROBE]);
+  assert.match(upload.error?.message ?? "uploaded", reason);
   assert.deepEqual(listed.data, []);
 };
 
 Then(
   "the session registered as {string} is refused uploading a file",
-  (label: string) => expectUploadRefused(mcpSessionNamed(label).client),
+  // The write policies name authenticated only, so mcp_reader has no policy to pass.
+  (label: string) =>
+    expectUploadRefused(
+      mcpSessionNamed(label).client,
+      MCP_READER_UPLOAD_REFUSAL,
+    ),
 );
 
 Then(
   "the pre-registration token of {string} is refused uploading a file",
   (label: string) =>
-    expectUploadRefused(tokenClient(mcpSessionNamed(label).preRegisterToken)),
+    expectUploadRefused(
+      tokenClient(mcpSessionNamed(label).preRegisterToken),
+      /row-level security/,
+    ),
 );
 
 // Removes the file again, so the bucket holds nothing between scenarios.
