@@ -918,8 +918,8 @@ export const bulkReadSettings = (): SettingsSnapshot => {
 
   const featureFlags = FeatureFlagsSchema.parse(featureFlagsProps || {});
 
-  // Startup reads run before initSchema migrates the graph. Until the marker
-  // exists, its settings are only in the legacy store.
+  // Until a migration completes and writes the marker, the graph's settings are
+  // only in the legacy store.
   if (!graphSettingsMigrated) {
     return {
       featureFlags,
