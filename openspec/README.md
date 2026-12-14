@@ -2,15 +2,7 @@
 
 **We review drafts in Roam. GitHub records what we agreed to at the start. Linear tells us what to build now.**
 
-For each project, **only the dated snapshot goes into `main`**. OpenSpec calls a proposed set of requirements a “change.” The `changes/` directory is part of its standard layout.
-
-| Path                                                 | Purpose                                                                                 |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `openspec/changes/<change-name>/`                    | Temporary local folder for validation and archiving. Leave it out of commits.           |
-| `openspec/changes/archive/YYYY-MM-DD-<change-name>/` | The agreed starting scope. Merge it once and leave it unchanged.                        |
-| `openspec/specs/`                                    | OpenSpec’s live specs. We leave this empty apart from the placeholder during the pilot. |
-
-Archiving means we agreed on the scope. Work may still be underway. Check the Linear tickets for progress, even if the archived tasks are unchecked.
+We save one dated snapshot per project in `openspec/snapshots/`. We leave it unchanged so we can compare the original plan with later decisions. Check Linear for current requirements and progress. The task checkboxes in a snapshot reflect the starting plan.
 
 ## Review the draft in Roam
 
@@ -20,16 +12,21 @@ Tailor the review to the audience. For example, show the pilot team a walkthroug
 
 ## Merge the agreed snapshot
 
-Once the team agrees, prepare the proposal, design, tasks and capability specs locally. Include the agreement date and links to the reviewed Roam draft and Linear project in the proposal.
+Once the team agrees, copy the proposal, design, tasks and capability specs into `openspec/snapshots/<project-name>/`. Keep earlier drafts in Roam. In `proposal.md`, record the agreement date and product version, then link to the agreed Roam draft and the Linear project.
 
-For example, for the Headless DG retrieval API and MCP v0, put the agreed files in `openspec/changes/headless-mcp-retrieval/`. From the repo root, validate the change and resolve any errors before archiving.
+For example, the Headless DG retrieval API and MCP v0 snapshot would look like this.
 
-```sh
-openspec validate headless-mcp-retrieval --strict
-openspec archive headless-mcp-retrieval --skip-specs
+```text
+openspec/snapshots/headless-mcp-retrieval/
+  proposal.md
+  design.md
+  tasks.md
+  specs/
+    headless-retrieval-api/spec.md
+    discourse-retrieval/spec.md
+    agent-read-access/spec.md
+    discourse-mcp/spec.md
 ```
-
-Expect a warning if tasks are unfinished. Confirm the archive and check that OpenSpec moved the files into `openspec/changes/archive/YYYY-MM-DD-headless-mcp-retrieval/`. The date is the archive date. Verify that `openspec/specs/` is unchanged, then commit only the dated folder.
 
 ## Track decisions in Linear
 
