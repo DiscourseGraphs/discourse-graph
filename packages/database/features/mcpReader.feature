@@ -100,6 +100,7 @@ Feature: MCP reader role
       | my_file_references | SELECT     |
       | my_spaces          | SELECT     |
     And mcp_reader has no privilege on sequences
+    And mcp_reader passes mcp_guard on a new database connection
 
   Scenario: The database refuses writes from an MCP session
     Then an MCP session of space s1 is refused insert, update and delete on Concept

@@ -49,8 +49,12 @@ CREATE OR REPLACE FUNCTION public.mcp_guard()
   SET search_path TO ''
   AS $function$
 BEGIN
+    -- A separate statement, so mcp_reader returns before PL/pgSQL resolves auth.jwt(): it has no USAGE on schema auth.
+    IF current_user = 'mcp_reader' THEN
+        RETURN;
+    END IF;
     -- anon and service-role tokens have no session_id, and anon can't read mcp_session.
-    IF current_user = 'mcp_reader' OR auth.jwt() ->> 'session_id' IS NULL THEN
+    IF auth.jwt() ->> 'session_id' IS NULL THEN
         RETURN;
     END IF;
     IF public.is_mcp_session() THEN

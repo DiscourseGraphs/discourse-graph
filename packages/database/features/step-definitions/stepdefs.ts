@@ -2494,6 +2494,18 @@ Then(
 
 // nextval needs USAGE on a sequence, so a sequence grant would be a write path.
 // CASE keeps Postgres from testing the privilege on a relation that isn't a sequence, which raises.
+// PL/pgSQL caches a function's plans per connection, so only a new one shows mcp_reader reaching a name it can't use.
+Then("mcp_reader passes mcp_guard on a new database connection", () => {
+  const claims = JSON.stringify({
+    role: MCP_READER,
+    session_id: "00000000-0000-0000-0000-000000000000",
+  });
+  const rows = queryCatalog(
+    `SELECT set_config('role', '${MCP_READER}', true), set_config('request.jwt.claims', '${claims}', true), public.mcp_guard()::text AS guard`,
+  );
+  assert.equal(rows.length, 1);
+});
+
 Then("mcp_reader has no privilege on sequences", () => {
   const rows = queryCatalog(`
     SELECT c.relname AS sequence
