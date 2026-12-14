@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS public.sync_info (
     last_task_start timestamp with time zone NOT NULL,
     last_task_end timestamp with time zone,
     task_times_out_at timestamp with time zone,
-    last_success_start timestamp with time zone
+    last_success_start timestamp with time zone,
+    claim_id uuid
 );
 
 ALTER TABLE public.sync_info OWNER TO "postgres";
@@ -58,6 +59,7 @@ LANGUAGE plpgsql
 AS $$
 DECLARE t_id INTEGER;
 DECLARE t_worker varchar;
+DECLARE t_claim_id uuid;
 DECLARE t_status public.task_status;
 DECLARE t_failure_count SMALLINT;
 DECLARE t_last_task_start TIMESTAMP WITH TIME ZONE;
@@ -65,13 +67,13 @@ DECLARE t_last_success_start TIMESTAMP WITH TIME ZONE;
 DECLARE t_last_task_end TIMESTAMP WITH TIME ZONE;
 DECLARE t_task_times_out_at TIMESTAMP WITH TIME ZONE;
 BEGIN
-    SELECT id, worker, status, failure_count, last_task_start, last_task_end, last_success_start, task_times_out_at
-        INTO STRICT t_id, t_worker, t_status, t_failure_count, t_last_task_start, t_last_task_end, t_last_success_start, t_task_times_out_at
+    SELECT id, worker, claim_id, status, failure_count, last_task_start, last_task_end, last_success_start, task_times_out_at
+        INTO STRICT t_id, t_worker, t_claim_id, t_status, t_failure_count, t_last_task_start, t_last_task_end, t_last_success_start, t_task_times_out_at
         FROM public.sync_info WHERE sync_target = s_target AND sync_function = s_function
         FOR UPDATE;
     ASSERT s_status > 'active';
-    IF t_worker != s_worker AND COALESCE(s_started_at, t_last_task_start) < t_last_task_start THEN
-        -- we probably took too long. Let the other task have priority.
+    IF t_claim_id IS NOT NULL OR (t_worker != s_worker AND COALESCE(s_started_at, t_last_task_start) < t_last_task_start) THEN
+        -- Legacy finishes have no claim ID and cannot settle a versioned run.
         RETURN jsonb_build_object(
             'version', 1,
             'ok', false,
@@ -152,13 +154,13 @@ ALTER FUNCTION public.end_sync_task(
 ) OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION public.propose_sync_task(
+CREATE OR REPLACE FUNCTION public.propose_sync_task_v2(
     s_target bigint,
     s_function character varying,
     s_worker character varying,
     "timeout" interval,
     "task_interval" interval
-) RETURNS timestamp with time zone
+) RETURNS jsonb
 SET search_path = ''
 LANGUAGE plpgsql
 AS $$
@@ -170,18 +172,18 @@ DECLARE t_last_task_start TIMESTAMP WITH TIME ZONE;
 DECLARE t_last_task_end TIMESTAMP WITH TIME ZONE;
 DECLARE t_times_out_at TIMESTAMP WITH TIME ZONE;
 DECLARE t_last_success_start TIMESTAMP WITH TIME ZONE;
-DECLARE result TIMESTAMP WITH TIME ZONE;
+DECLARE run_id uuid := gen_random_uuid();
+DECLARE retry_at TIMESTAMP WITH TIME ZONE;
 BEGIN
     ASSERT timeout * 2 < task_interval;
     ASSERT timeout >= '1s'::interval;
     ASSERT task_interval >= '5s'::interval;
-    INSERT INTO public.sync_info (sync_target, sync_function, status, worker, last_task_start, task_times_out_at)
-        VALUES (s_target, s_function, 'active', s_worker, start_time, start_time+timeout)
+    INSERT INTO public.sync_info (sync_target, sync_function, status, worker, claim_id, last_task_start, task_times_out_at)
+        VALUES (s_target, s_function, 'active', s_worker, run_id, start_time, start_time+timeout)
         ON CONFLICT (sync_target, sync_function) DO NOTHING
         RETURNING id INTO s_id;
     IF s_id IS NOT NULL THEN
-        -- totally new_row, no previous success.
-        RETURN NULL;
+        RETURN jsonb_build_object('status', 'claimed', 'claimId', run_id, 'checkpoint', NULL);
     END IF;
     -- now we know it pre-existed. Maybe already active.
     SELECT id INTO STRICT s_id
@@ -199,28 +201,47 @@ BEGIN
     END IF;
     -- basic backoff
     task_interval := task_interval * (1+t_failure_count);
-    IF coalesce(t_last_task_end, t_last_task_start) + task_interval < now() THEN
-        -- we are ready to take on the task
-        result := t_last_success_start;
+    retry_at := coalesce(t_last_task_end, t_last_task_start) + task_interval;
+    IF retry_at < start_time AND (
+        t_status IS DISTINCT FROM 'active' OR t_times_out_at IS NULL OR t_times_out_at <= start_time
+    ) THEN
         UPDATE public.sync_info
-        SET worker=s_worker,
+        SET worker=s_worker, claim_id=run_id,
             status='active',
             task_times_out_at = now() + timeout,
             last_task_start = start_time,
             failure_count=t_failure_count,
             last_task_end = NULL
         WHERE id=s_id;
-    ELSE
-        -- the task has been tried recently enough
-        IF t_status = 'timeout' THEN
-            UPDATE public.sync_info
-            SET status=t_status, failure_count=t_failure_count
-            WHERE id=s_id;
-        END IF;
-        result := coalesce(t_last_task_end, t_last_task_start) + task_interval;
+        RETURN jsonb_build_object('status', 'claimed', 'claimId', run_id, 'checkpoint', t_last_success_start);
     END IF;
+    IF t_status = 'timeout' THEN
+        UPDATE public.sync_info SET status=t_status, failure_count=t_failure_count WHERE id=s_id;
+    ELSIF t_status = 'active' THEN
+        retry_at := greatest(retry_at, t_times_out_at);
+    END IF;
+    RETURN jsonb_build_object('status', 'deferred', 'retryAt', retry_at,
+        'retryAfterMs', greatest(0, ceil(extract(epoch FROM (retry_at - clock_timestamp())) * 1000)));
+END;
+$$;
 
-    RETURN result;
+CREATE OR REPLACE FUNCTION public.propose_sync_task(
+    s_target bigint, s_function character varying, s_worker character varying,
+    timeout interval, task_interval interval
+) RETURNS timestamp with time zone
+SET search_path = ''
+LANGUAGE plpgsql
+AS $$
+DECLARE reply jsonb;
+BEGIN
+    reply := public.propose_sync_task_v2(s_target, s_function, s_worker, timeout, task_interval);
+    IF reply->>'status' = 'deferred' THEN
+        RETURN (reply->>'retryAt')::timestamptz;
+    END IF;
+    -- Legacy workers finish by worker ID. The proposal still holds the assignment lock.
+    UPDATE public.sync_info SET claim_id = NULL
+        WHERE sync_target = s_target AND sync_function = s_function;
+    RETURN (reply->>'checkpoint')::timestamptz;
 END;
 $$;
 
@@ -232,6 +253,39 @@ ALTER FUNCTION public.propose_sync_task(
     "task_interval" interval
 ) OWNER TO "postgres";
 
+
+CREATE OR REPLACE FUNCTION public.end_sync_task_v2(
+    s_target bigint, s_function character varying, s_worker character varying,
+    s_claim_id uuid, s_status public.task_status
+) RETURNS jsonb
+SET search_path = ''
+LANGUAGE plpgsql
+AS $$
+DECLARE task public.sync_info%ROWTYPE;
+BEGIN
+    IF s_status IS NULL OR s_status NOT IN ('complete', 'failed') THEN
+        RAISE EXCEPTION 'Expected complete or failed';
+    END IF;
+    SELECT * INTO STRICT task FROM public.sync_info
+        WHERE sync_target = s_target AND sync_function = s_function FOR UPDATE;
+    IF s_claim_id IS NULL OR task.claim_id IS DISTINCT FROM s_claim_id OR task.worker IS DISTINCT FROM s_worker THEN
+        RETURN jsonb_build_object('version', 1, 'ok', false, 'stale', true, 'reason', 'superseded_claim');
+    END IF;
+    IF task.status IN ('complete', 'failed') THEN
+        RETURN jsonb_build_object('version', 1, 'ok', task.status = s_status, 'stale', task.status <> s_status,
+            'reason', 'already_finished', 'currentStatus', task.status, 'lastSuccessStart', task.last_success_start);
+    END IF;
+    UPDATE public.sync_info
+        SET status = s_status, task_times_out_at = NULL,
+            last_task_end = CASE WHEN s_status = 'complete' THEN now() ELSE last_task_end END,
+            last_success_start = CASE WHEN s_status = 'complete' THEN last_task_start ELSE last_success_start END,
+            failure_count = CASE WHEN s_status = 'complete' THEN 0 ELSE failure_count + 1 END
+        WHERE id = task.id RETURNING * INTO task;
+    RETURN jsonb_build_object('version', 1, 'ok', true, 'stale', false, 'currentWorker', task.worker,
+        'currentStatus', task.status, 'currentStartedAt', task.last_task_start, 'lastTaskEnd', task.last_task_end,
+        'lastSuccessStart', task.last_success_start, 'failureCount', task.failure_count);
+END;
+$$;
 
 CREATE OR REPLACE FUNCTION public.generic_entity_access(target_id BIGINT, target_type public."EntityType") RETURNS boolean
 STABLE SECURITY DEFINER
