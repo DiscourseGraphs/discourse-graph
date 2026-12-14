@@ -1,0 +1,6 @@
+schema: spec-driven
+
+context: |
+  During the Q1 2027 pilot, archived changes record agreed starting scope.
+  Use the linked Linear tickets for current requirements and progress.
+  Read openspec/README.md before archiving a change.
