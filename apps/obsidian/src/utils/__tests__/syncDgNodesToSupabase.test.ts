@@ -169,6 +169,7 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
     id: "source-type",
     name: "Source",
     format: "SRC - {content}",
+    template: "",
     ...schemaTimes,
   };
   const IMPORTED_EVIDENCE_TYPE: DiscourseNode = {
@@ -522,10 +523,9 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
   // What supabase-js sends to upsert_concepts: JSON, so undefined fields drop out.
   // upsert_concepts stores these alike, so changing only these changes no stored
   // value: a row's space_id (it sets every row's space_id from v_space_id), a
-  // missing literal_content (it defaults to {}), ".000" or a trailing "Z" in a UTC
+  // missing literal_content (it defaults to {}), and ".000" or a trailing "Z" in a UTC
   // timestamp (Concept and Content timestamps are timestamp without time zone,
-  // which ignores the zone), and author_id versus an author_local_id naming the
-  // same account (_local_concept_to_db_concept resolves it).
+  // which ignores the zone).
   const sentConcepts = (
     upsertConcepts: UpsertConcepts,
   ): LocalConceptDataInput[] =>
@@ -602,7 +602,6 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
 
     it("sends a node type as a schema Concept with its format, settings and template", () => {
       expect(sentRow("claim-type")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "claim-type",
         is_schema: true,
         author_id: USER_ID,
@@ -628,7 +627,6 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
 
     it("sends template_content null for a node type with no template", () => {
       expect(sentRow("source-type")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "source-type",
         is_schema: true,
         author_id: USER_ID,
@@ -646,7 +644,6 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
 
     it("sends an imported node type with its origin RID, authored by this space's user", () => {
       expect(sentRow("evidence-type")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "evidence-type",
         is_schema: true,
         author_id: USER_ID,
@@ -665,7 +662,6 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
 
     it("sends a relation type as a schema Concept named by its label", () => {
       expect(sentRow("cites-type")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "cites-type",
         is_schema: true,
         author_id: USER_ID,
@@ -683,7 +679,6 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
 
     it("sends an accepted imported relation type with its origin RID and without its status", () => {
       expect(sentRow("opposes-type")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "opposes-type",
         is_schema: true,
         author_id: USER_ID,
@@ -702,7 +697,6 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
 
     it("names a relation triple '<source type> -<label>-> <destination type>' and references its types", () => {
       expect(sentRow("claim-cites-source")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "claim-cites-source",
         is_schema: true,
         author_id: USER_ID,
@@ -724,7 +718,6 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
 
     it("sends an accepted imported relation triple with its origin RID", () => {
       expect(sentRow("claim-opposes-claim")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "claim-opposes-claim",
         is_schema: true,
         author_id: USER_ID,
@@ -744,6 +737,13 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
           destination: "claim-type",
         },
       });
+    });
+
+    it("sends every Concept with a numeric author_id and no author_local_id", () => {
+      for (const row of sent) {
+        expect(row).toHaveProperty("author_id", expect.any(Number));
+        expect(row).not.toHaveProperty("author_local_id");
+      }
     });
 
     it("sends a new note as a Concept named by its file path, with its title as direct Content and its text as full Content", () => {

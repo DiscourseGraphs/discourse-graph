@@ -784,7 +784,8 @@ const convertDgToSupabaseConcepts = async ({
           }
         }
         return discourseNodeSchemaToLocalConcept({
-          context,
+          accountLocalId,
+          userId: context.userId,
           node: nodeType,
           templateContent,
         });
@@ -802,7 +803,11 @@ const convertDgToSupabaseConcepts = async ({
         missingSchemaIds.has(relationType.id),
     )
     .map((relationType) =>
-      discourseRelationTypeToLocalConcept(context, relationType),
+      discourseRelationTypeToLocalConcept({
+        accountLocalId,
+        userId: context.userId,
+        relationType,
+      }),
     );
 
   const discourseRelationTriplesToLocalConcepts = discourseRelations
@@ -821,7 +826,8 @@ const convertDgToSupabaseConcepts = async ({
     )
     .map((relation) =>
       discourseRelationTripleSchemaToLocalConcept({
-        context,
+        accountLocalId,
+        userId: context.userId,
         relation,
         nodeTypesById,
         relationTypesById,
