@@ -71,6 +71,15 @@ const withoutValueAt = (root: unknown, path: ValuePath): unknown => {
   return copy;
 };
 
+const hasKeyAt = (root: unknown, path: ValuePath): boolean => {
+  const parent = readValueAt(root, path.slice(0, -1));
+  return (
+    typeof parent === "object" &&
+    parent !== null &&
+    path[path.length - 1] in parent
+  );
+};
+
 const isSamePath = (a: ValuePath, b: ValuePath): boolean =>
   a.length === b.length && a.every((key, index) => key === b[index]);
 
@@ -100,7 +109,7 @@ const dropInvalidValues = (
     }
     const issue = result.error.issues[result.error.issues.length - 1];
     let path = issue.path;
-    while (path.length > 0 && readValueAt(current, path) === undefined) {
+    while (path.length > 0 && !hasKeyAt(current, path)) {
       path = path.slice(0, -1);
     }
     let next = withoutValueAt(current, path);

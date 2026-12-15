@@ -216,6 +216,55 @@ describe("legacy settings migration", () => {
     ]);
   });
 
+  it("drops only the relation whose value is undefined", async () => {
+    const relation = (label: string) => ({
+      label,
+      source: "_EVD-node",
+      destination: "_CLM-node",
+      complement: "",
+      ifConditions: [],
+    });
+    mocks.readAllLegacyGlobalSettings.mockReturnValue({
+      Relations: {
+        "r1-uid": relation("Supports"),
+        "r2-uid": undefined,
+        "r3-uid": relation("Informs"),
+      },
+    });
+
+    await migrateGraphLevel(GRAPH_BLOCK_UIDS);
+
+    expect(writtenProps("global-uid")?.Relations).toEqual({
+      "r1-uid": relation("Supports"),
+      "r3-uid": relation("Informs"),
+    });
+    expect(droppedValueReports()).toEqual([
+      { label: "Global", path: "Relations > r2-uid" },
+    ]);
+  });
+
+  it("drops only the page whose value is undefined", async () => {
+    mocks.readAllLegacyGlobalSettings.mockReturnValue({
+      "Suggestive mode": {
+        "Page groups": [{ name: "Group", pages: ["x", undefined, "y"] }],
+      },
+    });
+
+    await migrateGraphLevel(GRAPH_BLOCK_UIDS);
+
+    expect(writtenProps("global-uid")?.["Suggestive mode"]).toEqual(
+      expect.objectContaining({
+        "Page groups": [{ name: "Group", pages: ["x", "y"] }],
+      }),
+    );
+    expect(droppedValueReports()).toEqual([
+      {
+        label: "Global",
+        path: "Suggestive mode > Page groups > 0 > pages > 1",
+      },
+    ]);
+  });
+
   it("keeps a node type whose query has one malformed condition", async () => {
     const clause = {
       type: "clause",
