@@ -99,4 +99,22 @@ describe("error reports raised before PostHog starts", () => {
       expect(mocks.posthog.captureException).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    ["encrypted", { isEncrypted: true }, { isEncrypted: false }],
+    ["offline", { type: "offline" }, { type: "hosted" }],
+  ])(
+    "are not held while the graph is %s, so nothing is sent if PostHog starts later",
+    async (_state, unstartable, startable) => {
+      Object.assign(window.roamAlphaAPI.graph, unstartable);
+      const { initPostHog, reportMigrationFailure } = await loadReporting();
+
+      reportMigrationFailure();
+      Object.assign(window.roamAlphaAPI.graph, startable);
+      initPostHog();
+
+      expect(mocks.posthog.init).toHaveBeenCalledOnce();
+      expect(mocks.posthog.captureException).not.toHaveBeenCalled();
+    },
+  );
 });
