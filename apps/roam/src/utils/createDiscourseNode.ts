@@ -45,6 +45,9 @@ const stripTemplateUids = (nodes: InputTextNode[]): InputTextNode[] =>
 const SMARTBLOCK_WAIT_MS = 5000;
 const TEMPORARY_SMARTBLOCK_SOURCE_TEXT = "Temporary SmartBlock template";
 
+// The temporary block stays on the node type page if the SmartBlock run never
+// settles (a prompt left open, the tab closed mid-run). Its text must not match
+// the "Template" lookup, so a leftover block is never read as the template.
 const triggerSmartBlockFromPropsTemplate = async ({
   smartblocks,
   templateChildren,
