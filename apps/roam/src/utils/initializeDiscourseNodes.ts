@@ -4,10 +4,18 @@ import { getNodeTypePages } from "~/components/settings/utils/accessors";
 import { DiscourseNodeSchema } from "~/components/settings/utils/zodSchema";
 import { setBlockPropsAsync } from "./setBlockProps";
 import { invalidateDiscourseNodeTypeCaches } from "./discourseNodeTypeCache";
+import internalError from "./internalError";
 
 const initializeDiscourseNodes = async (): Promise<boolean> => {
-  const nodeTypePages = await getNodeTypePages();
-  if (nodeTypePages.length === 0) {
+  const nodeTypePages = await getNodeTypePages().catch((error: unknown) => {
+    internalError({
+      error,
+      type: "DG Default Node Types",
+      sendEmail: false,
+    });
+    return undefined;
+  });
+  if (nodeTypePages?.length === 0) {
     await Promise.all(
       INITIAL_NODE_VALUES.map((n) =>
         createPage({
