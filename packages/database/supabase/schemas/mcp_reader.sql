@@ -33,6 +33,9 @@ GRANT EXECUTE ON FUNCTION public.my_identity_accounts TO mcp_reader;
 GRANT EXECUTE ON FUNCTION public.my_accessible_resources TO mcp_reader;
 GRANT EXECUTE ON FUNCTION public.everyone_uid TO mcp_reader;
 
+-- PostgREST runs this before every request, as the request's role.
+GRANT EXECUTE ON FUNCTION public.mcp_guard TO mcp_reader;
+
 -- Computed relationships on the views, which retrieval embeds in its selects.
 GRANT EXECUTE ON FUNCTION public.author_of_concept(public.my_concepts) TO mcp_reader;
 GRANT EXECUTE ON FUNCTION public.author_of_content(public.my_contents) TO mcp_reader;

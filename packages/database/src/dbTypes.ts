@@ -2164,6 +2164,7 @@ export type Database = {
         Args: { source_local_id_: string; space_id_: number };
         Returns: boolean;
       };
+      is_mcp_session: { Args: Record<PropertyKey, never>; Returns: boolean };
       match_content_embeddings: {
         Args: {
           current_document_id?: number;
@@ -2186,6 +2187,8 @@ export type Database = {
           text_content: string;
         }[];
       };
+      mcp_access_token_hook: { Args: { event: Json }; Returns: Json };
+      mcp_guard: { Args: Record<PropertyKey, never>; Returns: undefined };
       my_accessible_resources: {
         Args: Record<PropertyKey, never>;
         Returns: Database["public"]["CompositeTypes"]["accessible_resource"][];
