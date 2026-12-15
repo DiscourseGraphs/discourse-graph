@@ -1,6 +1,5 @@
 import getDiscourseNodes, { type DiscourseNode } from "./getDiscourseNodes";
 import matchDiscourseNode from "./matchDiscourseNode";
-import type { SettingsSnapshot } from "~/components/settings/utils/accessors";
 import { getDiscourseNodeTypeCacheVersion } from "./discourseNodeTypeCache";
 
 let discourseNodeTypeCache: Record<string, DiscourseNode | false> = {};
@@ -10,12 +9,10 @@ const findDiscourseNode = ({
   uid,
   title,
   nodes,
-  snapshot,
 }: {
   uid: string;
   title?: string;
   nodes?: DiscourseNode[];
-  snapshot?: SettingsSnapshot;
 }): DiscourseNode | false => {
   const currentCacheVersion = getDiscourseNodeTypeCacheVersion();
   if (discourseNodeTypeCacheVersion !== currentCacheVersion) {
@@ -27,7 +24,7 @@ const findDiscourseNode = ({
     return discourseNodeTypeCache[uid];
   }
 
-  const resolvedNodes = nodes ?? getDiscourseNodes(snapshot);
+  const resolvedNodes = nodes ?? getDiscourseNodes();
   const matchingNode =
     resolvedNodes.find((node) =>
       title === undefined
