@@ -64,6 +64,7 @@ vi.mock("roamjs-components/queries/getBasicTreeByParentUid", () => ({
 
 import INITIAL_NODE_VALUES from "~/data/defaultDiscourseNodes";
 import initializeDiscourseNodes from "~/utils/initializeDiscourseNodes";
+import internalError from "~/utils/internalError";
 import { invalidateDiscourseNodeTypeCaches } from "~/utils/discourseNodeTypeCache";
 import {
   getAllDiscourseNodes,
@@ -130,5 +131,22 @@ describe("default discourse node types", () => {
 
     expect(created).toBe(false);
     expect([...graph.pages.keys()]).toEqual(["_CLM-node"]);
+  });
+
+  it("are not created, and the load continues, when the node type page query fails", async () => {
+    const error = new Error("query failed");
+    vi.spyOn(window.roamAlphaAPI.data.async.fast, "q").mockRejectedValueOnce(
+      error,
+    );
+
+    const created = await initializeDiscourseNodes();
+
+    expect(created).toBe(false);
+    expect(graph.pages.size).toBe(0);
+    expect(internalError).toHaveBeenCalledWith({
+      error,
+      type: "DG Default Node Types",
+      sendEmail: false,
+    });
   });
 });
