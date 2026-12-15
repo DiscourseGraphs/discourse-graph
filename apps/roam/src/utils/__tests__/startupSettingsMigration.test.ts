@@ -103,20 +103,23 @@ describe("settings at extension startup", () => {
     if (!initSchemaSettled) settingsReadsBeforeInitSchemaSettled += 1;
   };
 
-  const migrationCompletes = (): Promise<unknown> => {
+  const migrationCompletes = async (): Promise<unknown> => {
+    await Promise.resolve();
     graphMigrated = true;
     personalMigrated = true;
     personalProps = { "Disable product diagnostics": legacyOptOut };
     initSchemaSettled = true;
-    return Promise.resolve({ blockUids: BLOCK_UIDS, nodePageUids: {} });
+    return { blockUids: BLOCK_UIDS, nodePageUids: {} };
   };
-  const migrationDoesNotComplete = (): Promise<unknown> => {
+  const migrationDoesNotComplete = async (): Promise<unknown> => {
+    await Promise.resolve();
     initSchemaSettled = true;
-    return Promise.resolve({ blockUids: BLOCK_UIDS, nodePageUids: {} });
+    return { blockUids: BLOCK_UIDS, nodePageUids: {} };
   };
-  const initSchemaRejects = (): Promise<unknown> => {
+  const initSchemaRejects = async (): Promise<unknown> => {
+    await Promise.resolve();
     initSchemaSettled = true;
-    return Promise.reject(INIT_SCHEMA_ERROR);
+    throw INIT_SCHEMA_ERROR;
   };
 
   const load = (): Promise<unknown> =>
