@@ -333,6 +333,43 @@ describe("legacy settings migration", () => {
     expect(mocks.createBlock).toHaveBeenCalledWith(MARKER_WRITE);
   });
 
+  it("keeps the valid props of a node type page with no legacy tree and defaults only the invalid key", async () => {
+    vi.mocked(window.roamAlphaAPI.data.async.fast.q).mockResolvedValue([
+      ["stray-uid", "discourse-graph/nodes/x"],
+    ]);
+    mocks.readAllLegacyDiscourseNodeSettings.mockReturnValue(undefined);
+    mocks.getBlockProps.mockImplementation((uid: string) => {
+      if (uid === "feature-flags-uid") return FeatureFlagsSchema.parse({});
+      if (uid === "stray-uid") {
+        return {
+          format: "[[X]] - {content}",
+          specification: [
+            {
+              type: "clause",
+              source: "node",
+              relation: "has title",
+              target: "x",
+            },
+          ],
+        };
+      }
+      return {};
+    });
+
+    await migrateGraphLevel(GRAPH_BLOCK_UIDS);
+
+    expect(writtenProps("stray-uid")).toEqual(
+      DiscourseNodeSchema.parse({
+        text: "x",
+        type: "stray-uid",
+        format: "[[X]] - {content}",
+      }),
+    );
+    expect(droppedValueReports()).toEqual([
+      { label: "Discourse Node (x)", path: "specification" },
+    ]);
+  });
+
   it("writes the marker on the next load after a write failure", async () => {
     mocks.setBlockPropsAsync.mockRejectedValueOnce(new Error("write failed"));
 
