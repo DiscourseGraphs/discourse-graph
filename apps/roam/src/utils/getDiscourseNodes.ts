@@ -1,7 +1,4 @@
-import {
-  getAllDiscourseNodes,
-  type SettingsSnapshot,
-} from "~/components/settings/utils/accessors";
+import { getAllDiscourseNodes } from "~/components/settings/utils/accessors";
 import { Condition } from "./types";
 import { InputTextNode } from "roamjs-components/types";
 
@@ -75,7 +72,7 @@ const DEFAULT_NODES: DiscourseNode[] = [
   },
 ];
 
-const getDiscourseNodes = (snapshot?: SettingsSnapshot) => {
+const getDiscourseNodes = () => {
   const configuredNodes = getAllDiscourseNodes();
   const configuredNodeTexts = new Set(configuredNodes.map((n) => n.text));
   const defaultNodes = DEFAULT_NODES.filter(
