@@ -12,22 +12,14 @@ import {
   QUERY_KEYS,
 } from "~/components/settings/utils/settingKeys";
 
-// Legacy extensionAPI stored query-pages as string | string[] | Record<string, string>.
-// Coerce to string[] for backward compatibility with old stored formats.
 export const getQueryPages = (snapshot?: SettingsSnapshot): string[] => {
-  const value: string[] | string | Record<string, string> | undefined = snapshot
+  const value = snapshot
     ? snapshot.personalSettings[PERSONAL_KEYS.query][QUERY_KEYS.queryPages]
-    : getPersonalSetting<string[] | string | Record<string, string>>([
+    : getPersonalSetting<string[]>([
         PERSONAL_KEYS.query,
         QUERY_KEYS.queryPages,
       ]);
-  return typeof value === "string"
-    ? [value]
-    : Array.isArray(value)
-      ? value
-      : typeof value === "object" && value !== null
-        ? Object.keys(value)
-        : ["queries/*"];
+  return Array.isArray(value) ? value : ["queries/*"];
 };
 
 const QueryPagesPanel = ({
