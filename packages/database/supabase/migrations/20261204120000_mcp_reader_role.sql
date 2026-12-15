@@ -21,7 +21,6 @@ GRANT USAGE ON SCHEMA public TO mcp_reader;
 -- The default privileges don't cover mcp_reader, so everything it can do is listed here.
 -- features/mcpReader.feature fails when these lists and the database disagree.
 
--- The views that retrieval reads.
 GRANT SELECT ON public.my_spaces TO mcp_reader;
 GRANT SELECT ON public.my_concepts TO mcp_reader;
 GRANT SELECT ON public.my_contents TO mcp_reader;

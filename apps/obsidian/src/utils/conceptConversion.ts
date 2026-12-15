@@ -1,42 +1,51 @@
-import type { TFile } from "obsidian";
 import type {
   DiscourseNode,
   DiscourseRelation,
   DiscourseRelationType,
   RelationInstance,
 } from "~/types";
-import type { SupabaseContext } from "./supabaseContext";
 import type { DiscourseNodeInVault } from "./getDiscourseNodes";
 import type { LocalConceptDataInput } from "@repo/database/inputTypes";
 import type { ObsidianDiscourseNodeData } from "./syncDgNodesToSupabase";
 import type { Json } from "@repo/database/dbTypes";
-import { extractContentFromTitle } from "@repo/database/lib/extractContentFromTitle";
-import { SOURCE_SLOT } from "~/constants";
+import type { ChangedNodeContent } from "./upsertNodesAsContentWithEmbeddings";
+import {
+  crossAppNodeSchemaToDbConcept,
+  crossAppNodeToDbConcept,
+  crossAppRelationToDbConcept,
+  crossAppRelationTripleSchemaToDbConcept,
+  crossAppRelationTypeSchemaToDbConcept,
+} from "@repo/database/lib/crossAppConverters";
+import {
+  nodeInstanceToCrossApp,
+  nodeTypeToCrossApp,
+  relationInstanceToCrossApp,
+  relationTripleToCrossApp,
+  relationTypeToCrossApp,
+} from "./obsidianToCrossAppConverters";
 
-/**
- * Get extra data (author, timestamps) from file metadata
- */
-const getNodeExtraData = (
-  file: TFile,
-  author_id: number,
-): {
-  author_id: number;
-  created: string;
-  last_modified: string;
-} => {
-  return {
-    author_id,
-    created: new Date(file.stat.ctime).toISOString(),
-    last_modified: new Date(file.stat.mtime).toISOString(),
-  };
+const withAuthorId = (
+  concept: LocalConceptDataInput,
+  authorId: number,
+): LocalConceptDataInput => {
+  // Sends author_id instead of author_local_id: the database resolves
+  // author_local_id without the platform (ENG-2577).
+  const authored = { ...concept, author_id: authorId };
+  delete authored.author_local_id;
+  return authored;
 };
 
+// The shared converters build each row from its CrossApp type. The values set
+// after them have no CrossApp field, so each one needs a field, or has to stop
+// being stored, before sync can send CrossApp objects instead of rows.
 export const discourseNodeSchemaToLocalConcept = ({
-  context,
+  accountLocalId,
+  userId,
   node,
   templateContent,
 }: {
-  context: SupabaseContext;
+  accountLocalId: string;
+  userId: number;
   node: DiscourseNode;
   templateContent?: string;
 }): LocalConceptDataInput => {
@@ -46,42 +55,45 @@ export const discourseNodeSchemaToLocalConcept = ({
     id,
     name,
     format,
+    color,
     created,
     modified,
     importedFromRid,
     ...otherData
   } = node;
-  const literal_content: Record<string, Json> = {
-    label: name,
-    format,
-    source_data: otherData,
-  };
-  if (template) literal_content.template = template;
-  literal_content.template_content = templateContent || null;
-  if (importedFromRid) literal_content.importedFromRid = importedFromRid;
+  const concept = crossAppNodeSchemaToDbConcept(
+    nodeTypeToCrossApp({
+      nodeType: { id, name, format, color, template, created, modified },
+      templateContent,
+      accountLocalId,
+    }),
+  );
   return {
-    space_id: context.spaceId,
-    name,
-    source_local_id: id,
-    is_schema: true,
-    author_id: context.userId,
-    created: new Date(created).toISOString(),
-    last_modified: new Date(modified).toISOString(),
-    description: description,
-    literal_content,
+    ...withAuthorId(concept, userId),
+    description,
+    literal_content: {
+      ...(concept.literal_content as Record<string, Json>),
+      ...(templateContent ? {} : { template_content: null }),
+      source_data: otherData,
+      ...(importedFromRid ? { importedFromRid } : {}),
+    },
   };
 };
 
-const STANDARD_ROLES = ["source", "destination"];
-
-export const discourseRelationTypeToLocalConcept = (
-  context: SupabaseContext,
-  relationType: DiscourseRelationType,
-): LocalConceptDataInput => {
+export const discourseRelationTypeToLocalConcept = ({
+  accountLocalId,
+  userId,
+  relationType,
+}: {
+  accountLocalId: string;
+  userId: number;
+  relationType: DiscourseRelationType;
+}): LocalConceptDataInput => {
   const {
     id,
     label,
     complement,
+    color,
     created,
     modified,
     importedFromRid,
@@ -89,71 +101,52 @@ export const discourseRelationTypeToLocalConcept = (
     status, //destructuring status to not upload it to the database
     ...otherData
   } = relationType;
-  const literal_content: Record<string, Json> = {
-    roles: STANDARD_ROLES,
-    label,
-    complement,
-    source_data: otherData,
-  };
-  if (importedFromRid) literal_content.importedFromRid = importedFromRid;
-
+  const concept = crossAppRelationTypeSchemaToDbConcept(
+    relationTypeToCrossApp({
+      relationType: { id, label, complement, color, created, modified },
+      accountLocalId,
+    }),
+  );
   return {
-    space_id: context.spaceId,
-    name: label,
-    source_local_id: id,
-    is_schema: true,
-    author_id: context.userId,
-    created: new Date(created).toISOString(),
-    last_modified: new Date(modified).toISOString(),
-    literal_content,
+    ...withAuthorId(concept, userId),
+    literal_content: {
+      ...(concept.literal_content as Record<string, Json>),
+      source_data: otherData,
+      ...(importedFromRid ? { importedFromRid } : {}),
+    },
   };
 };
 
 export const discourseRelationTripleSchemaToLocalConcept = ({
-  context,
+  accountLocalId,
+  userId,
   relation,
   nodeTypesById,
   relationTypesById,
 }: {
-  context: SupabaseContext;
+  accountLocalId: string;
+  userId: number;
   relation: DiscourseRelation;
   nodeTypesById: Record<string, DiscourseNode>;
   relationTypesById: Record<string, DiscourseRelationType>;
 }): LocalConceptDataInput | null => {
-  const {
-    id,
-    relationshipTypeId,
-    sourceId,
-    destinationId,
-    created,
-    modified,
-    importedFromRid,
-  } = relation;
+  const { relationshipTypeId, sourceId, destinationId, importedFromRid } =
+    relation;
   const sourceName = nodeTypesById[sourceId]?.name ?? sourceId;
   const destinationName = nodeTypesById[destinationId]?.name ?? destinationId;
   const relationType = relationTypesById[relationshipTypeId];
   if (!relationType) return null;
-  const { label, complement } = relationType;
-  const literal_content: Record<string, Json> = {
-    roles: STANDARD_ROLES,
-    label,
-    complement,
-  };
-  if (importedFromRid) literal_content.importedFromRid = importedFromRid;
-
+  const concept = crossAppRelationTripleSchemaToDbConcept(
+    relationTripleToCrossApp({ relation, accountLocalId }),
+    relationTypeToCrossApp({ relationType, accountLocalId }),
+  );
+  if (concept === undefined) return null;
   return {
-    space_id: context.spaceId,
-    name: `${sourceName} -${label}-> ${destinationName}`,
-    source_local_id: id,
-    is_schema: true,
-    author_id: context.userId,
-    created: new Date(created).toISOString(),
-    last_modified: new Date(modified).toISOString(),
-    literal_content,
-    local_reference_content: {
-      relation_type: relationshipTypeId,
-      source: sourceId,
-      destination: destinationId,
+    ...withAuthorId(concept, userId),
+    name: `${sourceName} -${relationType.label}-> ${destinationName}`,
+    literal_content: {
+      ...(concept.literal_content as Record<string, Json>),
+      ...(importedFromRid ? { importedFromRid } : {}),
     },
   };
 };
@@ -162,55 +155,68 @@ export const discourseRelationTripleSchemaToLocalConcept = ({
  * Convert discourse node instance (file) to LocalConceptDataInput
  */
 export const discourseNodeInstanceToLocalConcept = ({
-  context,
+  accountLocalId,
+  userId,
   nodeData,
   nodeTypesById,
+  changedContent,
 }: {
-  context: SupabaseContext;
+  accountLocalId: string;
+  userId: number;
   nodeData: ObsidianDiscourseNodeData;
   nodeTypesById: Record<string, DiscourseNode>;
+  changedContent?: ChangedNodeContent;
 }): LocalConceptDataInput => {
-  const extraData = getNodeExtraData(nodeData.file, context.userId);
-  const { nodeInstanceId, nodeTypeId, importedFromRid, ...otherData } =
-    nodeData.frontmatter;
-  const literal_content: Record<string, Json> = {
-    label: nodeData.file.basename,
-    core_title: extractContentFromTitle(
-      nodeTypesById[nodeData.nodeTypeId]?.format ?? "",
-      nodeData.file.basename,
-    ),
-    source_data: otherData as unknown as Json,
-  };
-  if (importedFromRid && typeof importedFromRid === "string")
-    literal_content.importedFromRid = importedFromRid;
-  const sourceDocumentId = nodeData.sourceDocument;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- exclude the ids from source_data
+  const { nodeInstanceId, nodeTypeId, ...otherData } = nodeData.frontmatter;
+  const { contents_inline: convertedContents = [], ...concept } =
+    crossAppNodeToDbConcept(
+      nodeInstanceToCrossApp({
+        nodeData,
+        format: nodeTypesById[nodeData.nodeTypeId]?.format,
+        accountLocalId,
+        changedContent,
+      }),
+    );
+  const contents = convertedContents
+    .filter(
+      (content) =>
+        content.variant !== "direct" || nodeData.changeTypes.includes("title"),
+    )
+    .map((content) => ({
+      ...content,
+      creator_local_id: accountLocalId,
+      metadata:
+        content.variant === "direct"
+          ? { filePath: nodeData.file.path }
+          : (nodeData.frontmatter as Json),
+    }));
   return {
-    space_id: context.spaceId,
+    ...withAuthorId(concept, userId),
     name: nodeData.file.path,
-    source_local_id: nodeInstanceId as string,
-    schema_represented_by_local_id: nodeTypeId as string,
-    is_schema: false,
-    literal_content,
-    ...(sourceDocumentId
-      ? { local_reference_content: { [SOURCE_SLOT]: sourceDocumentId } }
-      : {}),
-    ...extraData,
+    literal_content: {
+      ...(concept.literal_content as Record<string, Json>),
+      label: nodeData.file.basename,
+      source_data: otherData as unknown as Json,
+    },
+    ...(contents.length > 0 ? { contents_inline: contents } : {}),
   };
 };
 
 export const relationInstanceToLocalConcept = ({
-  context,
+  accountLocalId,
+  userId,
   relationTypesById,
   allNodesById,
   relationInstanceData,
 }: {
-  context: SupabaseContext;
+  accountLocalId: string;
+  userId: number;
   relationTypesById: Record<string, DiscourseRelationType>;
   allNodesById: Record<string, DiscourseNodeInVault>;
   relationInstanceData: RelationInstance;
 }): LocalConceptDataInput | null => {
-  const { type, created, lastModified, source, destination, importedFromRid } =
-    relationInstanceData;
+  const { type, source, destination, authorId } = relationInstanceData;
   const relationType = relationTypesById[type];
 
   if (!relationType) {
@@ -224,26 +230,17 @@ export const relationInstanceToLocalConcept = ({
     return null;
   }
 
-  const literal_content: Record<string, Json> = {};
-  if (importedFromRid) literal_content.importedFromRid = importedFromRid;
+  const concept = crossAppRelationToDbConcept(
+    relationInstanceToCrossApp({
+      relation: relationInstanceData,
+      sourceNode,
+      destinationNode,
+      accountLocalId,
+    }),
+  );
   return {
-    space_id: context.spaceId,
+    ...withAuthorId(concept, authorId ?? userId),
     name: `[[${sourceNode.file.basename}]] -${relationType.label}-> [[${destinationNode.file.basename}]]`,
-    source_local_id: relationInstanceData.id,
-    author_id: relationInstanceData.authorId ?? context.userId,
-    schema_represented_by_local_id: type,
-    is_schema: false,
-    created: new Date(created).toISOString(),
-    last_modified: new Date(lastModified ?? created).toISOString(),
-    literal_content,
-    local_reference_content: {
-      source:
-        (sourceNode.frontmatter.importedFromRid as string | undefined) ??
-        source,
-      destination:
-        (destinationNode.frontmatter.importedFromRid as string | undefined) ??
-        destination,
-    },
   };
 };
 

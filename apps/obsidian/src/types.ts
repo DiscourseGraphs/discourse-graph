@@ -102,7 +102,6 @@ export type ImportableNode = {
   spaceId: number;
   spaceName: string;
   groupId: string;
-  selected: boolean;
   createdAt?: number;
   /** From shared-node discovery: the latest last_modified of the Concept and its Contents. */
   modifiedAt?: number;
