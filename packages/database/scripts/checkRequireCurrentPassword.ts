@@ -151,12 +151,18 @@ const main = async (): Promise<void> => {
     }
   } finally {
     // Deleting the user also deletes its sessions.
-    await authCall({
+    const deleted = await authCall({
       method: "DELETE",
       path: `/admin/users/${userId}`,
       apiKey: secretKey,
       bearer: secretKey,
     });
+    if (deleted.status !== 200) {
+      console.error(
+        `Deleting test user ${userId} (${email}) failed: ${describe(deleted)}`,
+      );
+      process.exitCode = 1;
+    }
   }
 };
 
