@@ -76,7 +76,6 @@ describe("personal settings migration readiness", () => {
       includePersonalBlock = hasPersonalBlock;
       const settings = bulkReadSettings();
 
-      expect(settings.graphSettingsMigrated).toBe(true);
       expect(settings.globalSettings.Trigger).toBe("props-trigger");
       expect(
         settings.personalSettings[PERSONAL_KEYS.disableProductDiagnostics],

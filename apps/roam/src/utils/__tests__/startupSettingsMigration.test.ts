@@ -3,7 +3,8 @@ import type { OnloadArgs, RoamBasicNode } from "roamjs-components/types";
 
 const mocks = vi.hoisted(() => ({
   getSetting: vi.fn(),
-  initializeDiscourseNodes: vi.fn(),
+  createPage: vi.fn(),
+  initObservers: vi.fn(),
   initPostHog: vi.fn(),
   initSchema: vi.fn(),
   internalError: vi.fn(),
@@ -23,12 +24,10 @@ vi.mock("roamjs-components/queries/getBasicTreeByParentUid", () => ({
 vi.mock("~/utils/extensionSettings", () => ({ getSetting: mocks.getSetting }));
 vi.mock("~/utils/internalError", () => ({ default: mocks.internalError }));
 vi.mock("~/utils/parseQuery", () => ({ roamNodeToCondition: vi.fn() }));
-vi.mock("~/utils/getDiscourseNodes", () => ({ default: vi.fn() }));
+vi.mock("~/utils/getDiscourseNodes", () => ({ default: () => [] }));
+vi.mock("roamjs-components/writes", () => ({ createPage: mocks.createPage }));
 vi.mock("~/utils/refreshConfigTree", () => ({
   default: mocks.refreshConfigTree,
-}));
-vi.mock("~/utils/initializeDiscourseNodes", () => ({
-  default: mocks.initializeDiscourseNodes,
 }));
 vi.mock("~/utils/posthog", () => ({ initPostHog: mocks.initPostHog }));
 vi.mock("~/components/settings/utils/init", () => ({
@@ -38,7 +37,7 @@ vi.mock("~/components/settings/utils/pullWatchers", () => ({
   setupPullWatchOnSettingsPage: mocks.setupPullWatchOnSettingsPage,
 }));
 vi.mock("~/utils/initializeObserversAndListeners", () => ({
-  initObservers: () => ({ observers: [], listeners: {}, cleanups: [] }),
+  initObservers: mocks.initObservers,
 }));
 vi.mock("~/utils/registerCommandPaletteCommands", () => ({
   registerCommandPaletteCommands: vi.fn(),
@@ -98,6 +97,7 @@ describe("settings at extension startup", () => {
   let personalProps: Record<string, unknown>;
   let initSchemaSettled: boolean;
   let settingsReadsBeforeInitSchemaSettled: number;
+  let nodeTypePages: [string, string][];
 
   const noteSettingsRead = (): void => {
     if (!initSchemaSettled) settingsReadsBeforeInitSchemaSettled += 1;
@@ -128,7 +128,8 @@ describe("settings at extension startup", () => {
     } as OnloadArgs);
 
   const startupSnapshot = (): SettingsSnapshot =>
-    mocks.initializeDiscourseNodes.mock.calls[0]?.[0] as SettingsSnapshot;
+    (mocks.initObservers.mock.calls[0]?.[0] as { settings: SettingsSnapshot })
+      .settings;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -141,7 +142,15 @@ describe("settings at extension startup", () => {
     discourseConfigRef.tree = [legacySetting("trigger", "legacy-trigger")];
     mocks.initSchema.mockImplementation(migrationCompletes);
     mocks.refreshConfigTree.mockImplementation(noteSettingsRead);
-    mocks.initializeDiscourseNodes.mockResolvedValue(false);
+    nodeTypePages = [["claim-uid", "discourse-graph/nodes/Claim"]];
+    mocks.createPage.mockImplementation(({ uid }: { uid: string }) =>
+      Promise.resolve(uid),
+    );
+    mocks.initObservers.mockReturnValue({
+      observers: [],
+      listeners: {},
+      cleanups: [],
+    });
     mocks.getSetting.mockImplementation((key: string, defaultValue) => {
       noteSettingsRead();
       if (key === PERSONAL_MIGRATION_MARKER) return personalMigrated;
@@ -157,6 +166,12 @@ describe("settings at extension startup", () => {
       roamjs: { loaded: new Set(), extension: {} },
       roamAlphaAPI: {
         user: { uid: () => "user-a" },
+        data: {
+          async: { fast: { q: () => Promise.resolve(nodeTypePages) } },
+          fast: {
+            q: () => nodeTypePages.map(([uid, title]) => [uid, title, null]),
+          },
+        },
         pull: () => {
           noteSettingsRead();
           return {
@@ -182,7 +197,6 @@ describe("settings at extension startup", () => {
 
     expect(settingsReadsBeforeInitSchemaSettled).toBe(0);
     expect(mocks.refreshConfigTree).toHaveBeenCalled();
-    expect(startupSnapshot().graphSettingsMigrated).toBe(true);
     expect(startupSnapshot().globalSettings.Trigger).toBe("props-trigger");
     expect(mocks.initPostHog).toHaveBeenCalledOnce();
     expect(mocks.setupPullWatchOnSettingsPage).toHaveBeenCalledWith(BLOCK_UIDS);
@@ -207,7 +221,7 @@ describe("settings at extension startup", () => {
       ],
     },
   ])(
-    "loads from the legacy store when initSchema $outcome",
+    "loads block props when initSchema $outcome",
     async ({ initSchema, watchedBlockUids, reports }) => {
       mocks.initSchema.mockImplementation(initSchema);
 
@@ -216,8 +230,7 @@ describe("settings at extension startup", () => {
       );
 
       expect(settingsReadsBeforeInitSchemaSettled).toBe(0);
-      expect(startupSnapshot().graphSettingsMigrated).toBe(false);
-      expect(startupSnapshot().globalSettings.Trigger).toBe("legacy-trigger");
+      expect(startupSnapshot().globalSettings.Trigger).toBe("props-trigger");
       expect(mocks.setupPullWatchOnSettingsPage).toHaveBeenCalledWith(
         watchedBlockUids,
       );
@@ -248,6 +261,14 @@ describe("settings at extension startup", () => {
       expect(mocks.initPostHog).not.toHaveBeenCalled();
     },
   );
+
+  it("creates no default node types on an unmigrated graph with legacy node type pages when initSchema fails", async () => {
+    mocks.initSchema.mockImplementation(initSchemaRejects);
+
+    await load();
+
+    expect(mocks.createPage).not.toHaveBeenCalled();
+  });
 
   it("leaves a graph with Query Builder loaded unmigrated and unread", async () => {
     (

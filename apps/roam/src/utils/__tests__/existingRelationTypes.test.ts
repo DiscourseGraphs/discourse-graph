@@ -13,7 +13,6 @@ const mocks = vi.hoisted(() => {
     relations: [] as DiscourseRelation[],
     provisional: new Set<string>(),
     createRelationSchema: vi.fn(),
-    graphSettingsMigrated: false,
     context,
   };
 });
@@ -22,11 +21,6 @@ vi.mock("~/components/canvas/Tldraw", () => ({
 }));
 vi.mock("~/components/canvas/canvasUtils", () => ({
   getAllRelations: () => Object.values(mocks.context.relations).flat(),
-}));
-vi.mock("~/components/settings/utils/accessors", () => ({
-  bulkReadSettings: () => ({
-    graphSettingsMigrated: mocks.graphSettingsMigrated,
-  }),
 }));
 vi.mock("~/utils/refreshConfigTree", () => ({
   default: () => mocks.calls.push("refreshConfigTree"),
@@ -69,7 +63,6 @@ beforeEach(() => {
   mocks.provisional = new Set();
   mocks.context.relations = {};
   mocks.createRelationSchema.mockReset();
-  mocks.graphSettingsMigrated = false;
 });
 
 describe("deriveRelationTypes", () => {
@@ -189,19 +182,19 @@ describe("createTripletForPair", () => {
     expect(mocks.calls).toContain("accept:imported");
   });
 
-  it("skips the config tree refresh while waiting when the graph is migrated", async () => {
-    mocks.graphSettingsMigrated = true;
+  it("does not refresh the config tree while waiting for the saved triplet", async () => {
     mocks.createRelationSchema.mockImplementation(() => {
       mocks.calls.push("create");
       setTimeout(() => mocks.relations.push(triplet({ id: "new-uid" })), 120);
       return Promise.resolve("new-uid");
     });
     await expect(createTripletForPair(args)).resolves.toBe("new-uid");
-    const waitCalls = mocks.calls.slice(
-      mocks.calls.indexOf("create") + 1,
-      mocks.calls.lastIndexOf("refreshConfigTree"),
-    );
-    expect(waitCalls).not.toContain("refreshConfigTree");
+    expect(mocks.calls).toEqual([
+      "refreshConfigTree",
+      "create",
+      "refreshConfigTree",
+      "notify",
+    ]);
   });
 
   it("accepts a provisional triplet stored in the mirrored reading", async () => {

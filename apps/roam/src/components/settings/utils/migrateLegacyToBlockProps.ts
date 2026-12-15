@@ -9,6 +9,7 @@ import { createBlock } from "roamjs-components/writes";
 import { getSetting, setSetting } from "~/utils/extensionSettings";
 import internalError from "~/utils/internalError";
 import {
+  getNodeTypePages,
   LEGACY_SOURCED_FEATURE_FLAG_KEYS,
   readAllLegacyFeatureFlags,
   readAllLegacyGlobalSettings,
@@ -223,13 +224,7 @@ const migrateSection = async ({
 };
 
 const migrateDiscourseNodes = async (): Promise<boolean> => {
-  const nodePages = (await window.roamAlphaAPI.data.async.fast.q(`
-    [:find ?uid ?title
-     :where
-     [?page :node/title ?title]
-     [?page :block/uid ?uid]
-     [(clojure.string/starts-with? ?title "${DISCOURSE_NODE_PAGE_PREFIX}")]]
-  `)) as [string, string][];
+  const nodePages = await getNodeTypePages();
 
   let allOk = true;
 

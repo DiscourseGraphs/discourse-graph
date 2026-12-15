@@ -42,6 +42,7 @@ vi.mock("~/utils/discourseNodeTypeCache", () => ({
   invalidateDiscourseNodeTypeCaches: mocks.invalidateDiscourseNodeTypeCaches,
 }));
 vi.mock("~/components/settings/utils/accessors", () => ({
+  getNodeTypePages: () => window.roamAlphaAPI.data.async.fast.q(""),
   LEGACY_SOURCED_FEATURE_FLAG_KEYS: ["Enable left sidebar"],
   readAllLegacyDiscourseNodeSettings: mocks.readAllLegacyDiscourseNodeSettings,
   readAllLegacyFeatureFlags: mocks.readAllLegacyFeatureFlags,

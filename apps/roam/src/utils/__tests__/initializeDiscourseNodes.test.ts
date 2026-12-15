@@ -9,6 +9,14 @@ const graph = vi.hoisted(() => {
     roamAlphaAPI: {
       util: { generateUID: () => "generated-uid" },
       data: {
+        async: {
+          fast: {
+            q: () =>
+              Promise.resolve(
+                [...pages].map(([uid, { title }]) => [uid, title]),
+              ),
+          },
+        },
         fast: {
           q: () =>
             [...props].map(([uid, pageProps]) => [
@@ -60,7 +68,6 @@ import { invalidateDiscourseNodeTypeCaches } from "~/utils/discourseNodeTypeCach
 import {
   getAllDiscourseNodes,
   readAllLegacyDiscourseNodeSettings,
-  type SettingsSnapshot,
 } from "~/components/settings/utils/accessors";
 import { DiscourseNodeSchema } from "~/components/settings/utils/zodSchema";
 
@@ -78,10 +85,8 @@ describe("default discourse node types", () => {
     invalidateDiscourseNodeTypeCaches();
   });
 
-  it("are visible on a graph whose migration finished with no node types", async () => {
-    const created = await initializeDiscourseNodes({
-      graphSettingsMigrated: true,
-    } as SettingsSnapshot);
+  it("are created and visible on a brand-new graph", async () => {
+    const created = await initializeDiscourseNodes();
 
     expect(created).toBe(true);
     expect(getAllDiscourseNodes()).toEqual(
@@ -103,9 +108,7 @@ describe("default discourse node types", () => {
   });
 
   it("store the settings a later migration reads from their legacy tree", async () => {
-    await initializeDiscourseNodes({
-      graphSettingsMigrated: false,
-    } as SettingsSnapshot);
+    await initializeDiscourseNodes();
 
     expect(graph.pages.size).toBe(INITIAL_NODE_VALUES.length);
     for (const [uid, { title }] of graph.pages) {
@@ -115,5 +118,17 @@ describe("default discourse node types", () => {
       );
       expect(graph.props.get(uid)).toEqual(DiscourseNodeSchema.parse(legacy));
     }
+  });
+
+  it("are not created when the only node type page is a renamed default", async () => {
+    graph.pages.set("_CLM-node", {
+      title: "discourse-graph/nodes/Assertion",
+      tree: [],
+    });
+
+    const created = await initializeDiscourseNodes();
+
+    expect(created).toBe(false);
+    expect([...graph.pages.keys()]).toEqual(["_CLM-node"]);
   });
 });
