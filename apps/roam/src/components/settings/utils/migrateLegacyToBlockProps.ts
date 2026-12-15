@@ -241,7 +241,6 @@ const migrateDiscourseNodes = async (): Promise<boolean> => {
         },
         sendEmail: false,
       });
-      continue;
     }
 
     if (
@@ -249,7 +248,7 @@ const migrateDiscourseNodes = async (): Promise<boolean> => {
         label: `Discourse Node (${nodeText})`,
         blockUid: nodePageUid,
         schema: DiscourseNodeSchema,
-        legacyData,
+        legacyData: legacyData ?? { text: nodeText, type: nodePageUid },
         onWrite: invalidateDiscourseNodeTypeCaches,
       }))
     ) {
