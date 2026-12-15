@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => {
     relations: [] as DiscourseRelation[],
     provisional: new Set<string>(),
     createRelationSchema: vi.fn(),
-    newSettingsStore: false,
+    graphSettingsMigrated: false,
     context,
   };
 });
@@ -24,7 +24,9 @@ vi.mock("~/components/canvas/canvasUtils", () => ({
   getAllRelations: () => Object.values(mocks.context.relations).flat(),
 }));
 vi.mock("~/components/settings/utils/accessors", () => ({
-  isNewSettingsStoreEnabled: () => mocks.newSettingsStore,
+  bulkReadSettings: () => ({
+    graphSettingsMigrated: mocks.graphSettingsMigrated,
+  }),
 }));
 vi.mock("~/utils/refreshConfigTree", () => ({
   default: () => mocks.calls.push("refreshConfigTree"),
@@ -67,7 +69,7 @@ beforeEach(() => {
   mocks.provisional = new Set();
   mocks.context.relations = {};
   mocks.createRelationSchema.mockReset();
-  mocks.newSettingsStore = false;
+  mocks.graphSettingsMigrated = false;
 });
 
 describe("deriveRelationTypes", () => {
@@ -187,8 +189,8 @@ describe("createTripletForPair", () => {
     expect(mocks.calls).toContain("accept:imported");
   });
 
-  it("skips the config tree refresh while waiting when the new settings store is on", async () => {
-    mocks.newSettingsStore = true;
+  it("skips the config tree refresh while waiting when the graph is migrated", async () => {
+    mocks.graphSettingsMigrated = true;
     mocks.createRelationSchema.mockImplementation(() => {
       mocks.calls.push("create");
       setTimeout(() => mocks.relations.push(triplet({ id: "new-uid" })), 120);
