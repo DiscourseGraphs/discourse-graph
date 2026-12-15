@@ -49,9 +49,6 @@ vi.mock("~/utils/createRelationSchema", () => ({
   createRelationSchema: vi.fn(),
 }));
 vi.mock("~/utils/refreshConfigTree", () => ({ default: vi.fn() }));
-vi.mock("~/components/settings/utils/accessors", () => ({
-  bulkReadSettings: () => ({ graphSettingsMigrated: false }),
-}));
 vi.mock("~/utils/getDiscourseRelations", () => ({
   default: () => mocks.relations,
 }));

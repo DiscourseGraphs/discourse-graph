@@ -9,7 +9,6 @@ import DEFAULT_RELATION_VALUES from "~/data/defaultDiscourseRelations";
 import DEFAULT_RELATIONS_BLOCK_PROPS from "~/components/settings/data/defaultRelationsBlockProps";
 import {
   getAllDiscourseNodes,
-  bulkReadSettings,
   deepEqual,
   getFeatureFlags,
   getGlobalSettings,
@@ -289,8 +288,6 @@ export type InitSchemaResult = {
 // invoke from the console via window.dgDualReadLog() to inspect the legacy
 // settings tree vs. the block-prop store.
 const logDualReadComparison = (): void => {
-  if (!bulkReadSettings().graphSettingsMigrated) return;
-
   const legacyFlags = readAllLegacyFeatureFlags();
   const blockFlags = getFeatureFlags();
   const legacyGlobal = readAllLegacyGlobalSettings();

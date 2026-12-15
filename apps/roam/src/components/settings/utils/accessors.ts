@@ -12,10 +12,7 @@ import internalError from "~/utils/internalError";
 import { getSetting } from "~/utils/extensionSettings";
 import { getStoredRelationsEnabled } from "~/utils/storedRelations";
 import { getRoamMarkdownApi } from "~/utils/materializeSharedNode";
-import {
-  GRAPH_MIGRATION_MARKER,
-  PERSONAL_MIGRATION_MARKER,
-} from "./migrationMarkers";
+import { PERSONAL_MIGRATION_MARKER } from "./migrationMarkers";
 
 import type { RoamBasicNode } from "roamjs-components/types";
 import discourseConfigRef from "~/utils/discourseConfigRef";
@@ -876,7 +873,6 @@ export type SettingsSnapshot = {
   featureFlags: FeatureFlags;
   globalSettings: GlobalSettings;
   personalSettings: PersonalSettings;
-  graphSettingsMigrated: boolean;
 };
 
 export const bulkReadSettings = (): SettingsSnapshot => {
@@ -893,7 +889,6 @@ export const bulkReadSettings = (): SettingsSnapshot => {
   let featureFlagsProps: json = {};
   let globalProps: json = {};
   let personalProps: json = {};
-  let graphSettingsMigrated = false;
 
   for (const child of children) {
     const text = child[":block/string"];
@@ -909,23 +904,10 @@ export const bulkReadSettings = (): SettingsSnapshot => {
       globalProps = blockProps;
     } else if (text === personalKey) {
       personalProps = blockProps;
-    } else if (text === GRAPH_MIGRATION_MARKER) {
-      graphSettingsMigrated = true;
     }
   }
 
   const featureFlags = FeatureFlagsSchema.parse(featureFlagsProps || {});
-
-  // Until a migration completes and writes the marker, the graph's settings are
-  // only in the legacy store.
-  if (!graphSettingsMigrated) {
-    return {
-      featureFlags,
-      globalSettings: readAllLegacyGlobalSettings() as GlobalSettings,
-      personalSettings: readAllLegacyPersonalSettings() as PersonalSettings,
-      graphSettingsMigrated,
-    };
-  }
 
   return {
     featureFlags,
@@ -936,7 +918,6 @@ export const bulkReadSettings = (): SettingsSnapshot => {
       getSetting<boolean>(PERSONAL_MIGRATION_MARKER, false) === true
         ? PersonalSettingsSchema.parse(personalProps || {})
         : (readAllLegacyPersonalSettings() as PersonalSettings),
-    graphSettingsMigrated,
   };
 };
 
@@ -1019,10 +1000,6 @@ export const getDiscourseNodeSetting = <T = unknown>(
   nodeType: string,
   keys: string[],
 ): T | undefined => {
-  if (!bulkReadSettings().graphSettingsMigrated) {
-    return getLegacyDiscourseNodeSetting(nodeType, keys) as T | undefined;
-  }
-
   const settings = getDiscourseNodeSettings(nodeType);
   return (settings ? readPathValue(settings, keys) : undefined) as
     | T
@@ -1258,6 +1235,15 @@ const migrateNodeBlockProps = (
 
   return migrated;
 };
+
+export const getNodeTypePages = async (): Promise<[string, string][]> =>
+  (await window.roamAlphaAPI.data.async.fast.q(`
+    [:find ?uid ?title
+     :where
+     [?page :node/title ?title]
+     [?page :block/uid ?uid]
+     [(clojure.string/starts-with? ?title "${DISCOURSE_NODE_PAGE_PREFIX}")]]
+  `)) as [string, string][];
 
 let allDiscourseNodesCache: {
   version: number;

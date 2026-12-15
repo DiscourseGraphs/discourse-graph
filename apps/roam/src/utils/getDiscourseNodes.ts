@@ -1,14 +1,9 @@
-import getSettingValueFromTree from "roamjs-components/util/getSettingValueFromTree";
-import getSubTree from "roamjs-components/util/getSubTree";
 import {
-  bulkReadSettings,
   getAllDiscourseNodes,
   type SettingsSnapshot,
 } from "~/components/settings/utils/accessors";
-import discourseConfigRef from "./discourseConfigRef";
-import { roamNodeToCondition } from "./parseQuery";
 import { Condition } from "./types";
-import { InputTextNode, RoamBasicNode } from "roamjs-components/types";
+import { InputTextNode } from "roamjs-components/types";
 
 export const excludeDefaultNodes = (node: DiscourseNode) => {
   return node.backedBy !== "default";
@@ -80,85 +75,8 @@ const DEFAULT_NODES: DiscourseNode[] = [
   },
 ];
 
-const getSpecification = (children: RoamBasicNode[] | undefined) => {
-  const spec = getSubTree({
-    tree: children,
-    key: "specification",
-  });
-  const scratchNode = getSubTree({ tree: spec.children, key: "scratch" });
-  const conditionsNode = getSubTree({
-    tree: scratchNode.children,
-    key: "conditions",
-  });
-  const specs = conditionsNode.children.map(roamNodeToCondition);
-  return specs;
-};
-
-const getUidAndBooleanSetting = ({
-  tree,
-  text,
-}: {
-  tree: RoamBasicNode[];
-  text: string;
-}) => {
-  const node = tree.find((t) => t.text === text);
-  const value = !!node?.children?.length;
-  return {
-    uid: node?.uid || "",
-    value,
-  };
-};
-
 const getDiscourseNodes = (snapshot?: SettingsSnapshot) => {
-  const { graphSettingsMigrated } = snapshot ?? bulkReadSettings();
-  const configuredNodes = graphSettingsMigrated
-    ? getAllDiscourseNodes()
-    : Object.entries(discourseConfigRef.nodes).map(
-        ([type, { text, children }]): DiscourseNode => {
-          const suggestiveRules = getSubTree({
-            tree: children,
-            key: "Suggestive Rules",
-          });
-          const embeddingBlockRef = getSubTree({
-            tree: suggestiveRules.children,
-            key: "Embedding Block Ref",
-          });
-
-          return {
-            format: getSettingValueFromTree({
-              tree: children,
-              key: "format",
-            }),
-            text,
-            shortcut: getSettingValueFromTree({
-              tree: children,
-              key: "shortcut",
-            }),
-            tag: getSettingValueFromTree({ tree: children, key: "tag" }),
-            type,
-            specification: getSpecification(children),
-            backedBy: "user",
-            canvasSettings: Object.fromEntries(
-              getSubTree({ tree: children, key: "canvas" }).children.map(
-                (c) => [c.text, c.children[0]?.text || ""] as const,
-              ),
-            ),
-            graphOverview:
-              children.filter((c) => c.text === "Graph Overview").length > 0,
-            description: getSettingValueFromTree({
-              tree: children,
-              key: "description",
-            }),
-            template: getSubTree({ tree: children, key: "template" }).children,
-            embeddingRef: embeddingBlockRef?.children?.[0]?.text,
-            embeddingRefUid: embeddingBlockRef?.uid,
-            isFirstChild: getUidAndBooleanSetting({
-              tree: suggestiveRules.children,
-              text: "First Child",
-            }),
-          };
-        },
-      );
+  const configuredNodes = getAllDiscourseNodes();
   const configuredNodeTexts = new Set(configuredNodes.map((n) => n.text));
   const defaultNodes = DEFAULT_NODES.filter(
     (n) => !configuredNodeTexts.has(n.text),
