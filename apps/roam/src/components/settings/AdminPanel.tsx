@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import {
   Button,
+  Callout,
   HTMLTable,
   Alert,
   Intent,
@@ -24,6 +25,7 @@ import {
   getLoggedInClient,
   SupabaseContext,
 } from "~/utils/supabaseContext";
+import { WEB_PUBLISHING_AVAILABLE } from "~/utils/webPublishing";
 import {
   getConcepts,
   getSchemaConcepts,
@@ -33,6 +35,10 @@ import {
 } from "@repo/database/lib/queries";
 import type { DGSupabaseClient } from "@repo/database/lib/client";
 import internalError from "~/utils/internalError";
+import {
+  canUseRoamCloud,
+  ROAM_CLOUD_UNAVAILABLE_MESSAGE,
+} from "~/utils/roamCloudAccess";
 import SuggestiveModeSettings from "./SuggestiveModeSettings";
 import { FeatureFlagPanel } from "./components/BlockPropSettingPanels";
 import type { FeatureFlags } from "./utils/zodSchema";
@@ -258,6 +264,7 @@ const NodeListTab = (): React.ReactElement => {
 };
 
 const FeatureFlagsTab = (): React.ReactElement => {
+  const canUseCloud = canUseRoamCloud();
   const [isConsentAlertOpen, setIsConsentAlertOpen] = useState(false);
   const [isInstructionAlertOpen, setIsInstructionAlertOpen] = useState(false);
   const [isFirstSyncEnable, setIsFirstSyncEnable] = useState(false);
@@ -335,10 +342,14 @@ const FeatureFlagsTab = (): React.ReactElement => {
 
   return (
     <div className="flex flex-col gap-4 p-4">
+      {!canUseCloud && (
+        <Callout icon="info-sign">{ROAM_CLOUD_UNAVAILABLE_MESSAGE}</Callout>
+      )}
       <FeatureFlagPanel
         title="Suggestive mode overlay"
         description="Overlay suggestive mode button over discourse node references."
         featureKey="Suggestive mode overlay enabled"
+        disabled={!canUseCloud}
         value={suggestiveOverlayValue}
         onBeforeEnable={() =>
           ensureSyncEnabled("Suggestive mode overlay enabled")
@@ -356,10 +367,19 @@ const FeatureFlagsTab = (): React.ReactElement => {
         onAfterChange={(checked) => setAdvancedNodeSearchValue(checked)}
       />
 
+      {WEB_PUBLISHING_AVAILABLE && (
+        <FeatureFlagPanel
+          title="Publish to the web"
+          description="Show the public publishing option in the node sharing dialog."
+          featureKey="Enable web publishing"
+        />
+      )}
+
       <FeatureFlagPanel
         title="Node sharing"
         description="This enables a user to share nodes to other discourse spaces and keeps shared nodes synced in the background. Reload the graph after toggling."
         featureKey="Enable node sharing"
+        disabled={!canUseCloud}
       />
 
       <Alert

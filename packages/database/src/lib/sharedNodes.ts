@@ -1,8 +1,8 @@
+import type { CrossAppNodeWithRid } from "../crossAppContracts";
 import type { DGSupabaseClient } from "./client";
 import { ridToSpaceUriAndLocalId, spaceUriAndLocalIdToRid } from "./rid";
 import {
   dbNodesToCrossApp,
-  type DbCrossAppNode,
   type DbNodeConcept,
   type DbNodeRows,
 } from "./dbToCrossAppConverters";
@@ -14,11 +14,16 @@ export type SharedNodeSpace = Pick<
 >;
 
 export type SharedNodeListing = {
-  nodes: DbCrossAppNode[];
+  nodes: CrossAppNodeWithRid[];
   spaces: Record<string, SharedNodeSpace>;
 };
 
-export type SharedNodeRows = DbNodeRows & {
+type SharedNodeConcept = Omit<Required<DbNodeConcept>, "literal_content"> & {
+  core_title: string | null;
+};
+
+export type SharedNodeRows = Omit<DbNodeRows, "nodes"> & {
+  nodes: SharedNodeConcept[];
   spaces: SharedNodeSpace[];
 };
 
@@ -36,7 +41,7 @@ const getAssociatedSpaces = async ({
   currentSpaceId,
 }: {
   client: DGSupabaseClient;
-  concepts: DbNodeConcept[];
+  concepts: SharedNodeConcept[];
   currentSpace?: SharedNodeSpace;
   currentSpaceId?: number;
 }): Promise<SharedNodeSpace[]> => {
@@ -111,6 +116,7 @@ const getSharedNodeRows = async ({
 const toSharedNodeListing = async ({
   client,
   spaces,
+  nodes: concepts,
   ...rows
 }: SharedNodeRows & {
   client: DGSupabaseClient;
@@ -118,6 +124,13 @@ const toSharedNodeListing = async ({
   const nodes = await dbNodesToCrossApp({
     client,
     ...rows,
+    nodes: concepts.map(({ core_title: coreTitle, ...concept }) => ({
+      ...concept,
+      // CONCEPT_COLUMNS_WITH_SLOTS selects only core_title from literal_content.
+      // Any other literal_content field the converter reads has to be added
+      // there and here.
+      literal_content: { core_title: coreTitle },
+    })),
     spaceMap: Object.fromEntries(spaces.map(({ id, url }) => [id, url])),
   });
   return {
@@ -145,7 +158,7 @@ export const getSharedNodeSpace = ({
   node,
   spaces,
 }: {
-  node: DbCrossAppNode;
+  node: CrossAppNodeWithRid;
   spaces: SharedNodeListing["spaces"];
 }): SharedNodeSpace => {
   const space = spaces[ridToSpaceUriAndLocalId(node.rid).spaceUri];
@@ -153,7 +166,7 @@ export const getSharedNodeSpace = ({
   return space;
 };
 
-export const getNodeTypeRid = (node: DbCrossAppNode): string =>
+export const getNodeTypeRid = (node: CrossAppNodeWithRid): string =>
   spaceUriAndLocalIdToRid(
     ridToSpaceUriAndLocalId(node.rid).spaceUri,
     node.nodeType,
@@ -166,7 +179,7 @@ export const getSharedNodeByRid = async ({
 }: {
   client: DGSupabaseClient;
   rid: string;
-}): Promise<{ node: DbCrossAppNode; space: SharedNodeSpace } | null> => {
+}): Promise<{ node: CrossAppNodeWithRid; space: SharedNodeSpace } | null> => {
   const { spaceUri, sourceLocalId } = ridToSpaceUriAndLocalId(rid);
   const spaceResponse = await client
     .from("my_spaces")

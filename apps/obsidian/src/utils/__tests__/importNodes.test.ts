@@ -347,6 +347,34 @@ describe("mapNodeTypeIdToLocal format import", () => {
   });
 });
 
+const IMPORTED_COLOR = "#7DA13E";
+
+describe("mapNodeTypeIdToLocal color import", () => {
+  it.each([
+    [
+      "the top-level color",
+      { color: IMPORTED_COLOR, source_data: { tag: "clm-candidate" } },
+    ],
+    [
+      "the source_data color when the top-level color is missing",
+      { source_data: { color: IMPORTED_COLOR, tag: "clm-candidate" } },
+    ],
+  ])("imports %s", async (_label, literalContent) => {
+    const { vault } = createVault();
+    const plugin = createPlugin({ vault });
+
+    await importNodeType({
+      plugin,
+      schema: {
+        name: "Claim",
+        literal_content: { label: "Claim", ...literalContent },
+      },
+    });
+
+    expect(plugin.settings.nodeTypes[0]?.color).toBe(IMPORTED_COLOR);
+  });
+});
+
 describe("fetchUserNames", () => {
   const makeClient = (result: {
     data:

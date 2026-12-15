@@ -1,4 +1,5 @@
 import {
+  Alert,
   Button,
   Checkbox,
   Classes,
@@ -9,14 +10,13 @@ import {
   ProgressBar,
   Toaster,
   Toast,
-  Tooltip,
   Tab,
   Tabs,
   RadioGroup,
   Radio,
-  FormGroup,
+  Collapse,
 } from "@blueprintjs/core";
-import React, { useState, useEffect, useMemo, FormEvent } from "react";
+import React, { useState, useEffect, useMemo, useRef, FormEvent } from "react";
 import MenuItemSelect from "roamjs-components/components/MenuItemSelect";
 import { saveAs } from "file-saver";
 import { Result } from "roamjs-components/types/query-builder";
@@ -25,7 +25,6 @@ import renderOverlay, {
 } from "roamjs-components/util/renderOverlay";
 import getExportTypes, { updateExportProgress } from "~/utils/getExportTypes";
 import nanoid from "nanoid";
-import apiPost from "roamjs-components/util/apiPost";
 import getCurrentPageUid from "roamjs-components/dom/getCurrentPageUid";
 import getPageTitleByPageUid from "roamjs-components/queries/getPageTitleByPageUid";
 import getExtensionAPI from "roamjs-components/util/extensionApiContext";
@@ -38,8 +37,7 @@ import findDiscourseNode from "../utils/findDiscourseNode";
 import { DEFAULT_CANVAS_PAGE_FORMAT } from "~/index";
 import { Column } from "~/utils/types";
 import { render as renderToast } from "roamjs-components/components/Toast";
-import { getNodeEnv } from "roamjs-components/util/env";
-import apiGet from "roamjs-components/util/apiGet";
+import { nextApiRoot } from "@repo/utils/execContext";
 import apiPut from "roamjs-components/util/apiPut";
 import { ExportGithub } from "./ExportGithub";
 import isLiveBlock from "roamjs-components/queries/isLiveBlock";
@@ -85,7 +83,15 @@ import getDiscourseRelations, {
 } from "~/utils/getDiscourseRelations";
 import { AddReferencedNodeType } from "./canvas/DiscourseRelationShape/DiscourseRelationTool";
 import posthog from "posthog-js";
-import { getMyGroups, type MyGroup } from "@repo/database/lib/groups";
+import {
+  EVERYONE_UID,
+  getMyGroups,
+  getPublicEndpointIds,
+  type MyGroup,
+} from "@repo/database/lib/groups";
+import { spaceUriAndLocalIdToRid } from "@repo/database/lib/rid";
+import { displayUrlForRid } from "@repo/utils/execContext";
+import canonicalRoamUrl from "~/utils/canonicalRoamUrl";
 import {
   getAllPublishedIdsByGroup,
   publishNodeUidsWithTypeToGroups,
@@ -93,8 +99,27 @@ import {
 } from "~/utils/publishNodesToGroups";
 import { summarizeAssetResults } from "~/utils/publishNodeAssets";
 import { getLoggedInClient, getSupabaseContext } from "~/utils/supabaseContext";
-import { isNodeSharingEnabled } from "~/components/settings/utils/accessors";
+import {
+  bulkReadSettings,
+  isNodeSharingEnabled,
+} from "~/components/settings/utils/accessors";
+import { isWebPublishingEnabled } from "~/utils/webPublishing";
 import StoredRelationsWarning from "~/components/StoredRelationsWarning";
+import refreshConfigTree from "~/utils/refreshConfigTree";
+import ExportOptions from "./ExportOptions";
+import Description from "~/components/settings/SettingsDescription";
+
+const publishTargetsLabel = ({
+  publishedToWeb,
+  okGroupCount,
+}: {
+  publishedToWeb: boolean;
+  okGroupCount: number;
+}): string => {
+  const groups = `${okGroupCount} group${okGroupCount === 1 ? "" : "s"}`;
+  if (!publishedToWeb) return groups;
+  return okGroupCount === 0 ? "the web" : `the web and ${groups}`;
+};
 
 const ExportProgress = ({ id }: { id: string }) => {
   const [progress, setProgress] = useState(0);
@@ -145,6 +170,11 @@ const EXPORT_DESTINATIONS = [
   { id: "github", label: "Send to GitHub", active: true },
 ];
 const SEND_TO_DESTINATIONS = ["page", "graph"];
+// Vercel rejects bodies over 4.5 MB without CORS headers, so the browser
+// cannot see that status; check the size before sending instead.
+const MAX_PDF_REQUEST_BYTES = 4_400_000;
+const PDF_TOO_LARGE_MESSAGE =
+  "This export is too large for PDF. Select fewer pages, or choose another format.";
 const INITIAL_PANEL_TO_TAB_ID: Record<
   NonNullable<ExportDialogProps["initialPanel"]>,
   string
@@ -221,6 +251,7 @@ const ExportDialog: ExportDialogComponent = ({
     useState<(typeof SEND_TO_DESTINATIONS)[number]>("page");
   const isSendToGraph = activeSendToDestination === "graph";
   const [livePages, setLivePages] = useState<Result[]>([]);
+  const webEnabled = isWebPublishingEnabled();
   const sharingEnabled = useMemo(() => isNodeSharingEnabled(), []);
   const [selectedTabId, setSelectedTabId] = useState("sendto");
   useEffect(() => {
@@ -228,6 +259,21 @@ const ExportDialog: ExportDialogComponent = ({
     if (initialPanel) setSelectedTabId(INITIAL_PANEL_TO_TAB_ID[initialPanel]);
   }, [initialPanel, sharingEnabled]);
   const [includeDiscourseContext, setIncludeDiscourseContext] = useState(false);
+  const [exportOptionsOpen, setExportOptionsOpen] = useState(false);
+  const exportOptionsOpened = useRef(false);
+  // Collapse unmounts the panels while closed, so each open seeds them from current values.
+  const exportGlobalSettings = useMemo(
+    () => bulkReadSettings().globalSettings,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [exportOptionsOpen],
+  );
+
+  // Option panels also write legacy config blocks, so refresh the tree as SettingsDialog
+  // does, but only if they were opened: refreshConfigTree re-reads every node page.
+  const closeDialog = (): void => {
+    if (exportOptionsOpened.current) refreshConfigTree();
+    onClose();
+  };
   const [gitHubAccessToken, setGitHubAccessToken] = useState<string | null>(
     getSetting<string | null>("oauth-github", null),
   );
@@ -240,6 +286,10 @@ const ExportDialog: ExportDialogComponent = ({
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
   const [groupsError, setGroupsError] = useState("");
   const [publishError, setPublishError] = useState("");
+  const [allNodesPublishedToWeb, setAllNodesPublishedToWeb] = useState(false);
+  const [publishToWebOverride, setPublishToWebOverride] = useState<boolean>();
+  const publishToWeb = publishToWebOverride ?? allNodesPublishedToWeb;
+  const [confirmWebOpen, setConfirmWebOpen] = useState(false);
 
   const publishableNodes = useMemo(
     () =>
@@ -759,7 +809,7 @@ const ExportDialog: ExportDialogComponent = ({
       });
     } finally {
       setLoading(false);
-      onClose();
+      closeDialog();
     }
   };
 
@@ -767,31 +817,36 @@ const ExportDialog: ExportDialogComponent = ({
     files: { title: string; content: string }[],
     filename: string,
   ) => {
-    const preparedFiles = files.map((f) => ({
-      title: JSON.stringify(f.title),
-      content: JSON.stringify(f.content),
-    }));
-    const domain =
-      getNodeEnv() === "development"
-        ? "http://localhost:3003"
-        : "https://api.samepage.network";
-
+    const reportFailure = (reason: string, userMessage: string): void => {
+      setError(userMessage);
+      posthog.capture("Export Dialog: Export Failed", {
+        exportType: "PDF",
+        destination: activeExportDestination,
+        error: reason,
+      });
+    };
+    const body = JSON.stringify({ files });
+    if (new Blob([body]).size > MAX_PDF_REQUEST_BYTES) {
+      reportFailure("request too large", PDF_TOO_LARGE_MESSAGE);
+      return;
+    }
     try {
-      const response = await apiPost({
-        domain,
-        path: "pdf",
-        data: { files: preparedFiles, filename },
+      const response = await fetch(`${nextApiRoot()}/pdf`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
       });
-      const responseData = JSON.parse(response.data);
-      const path = JSON.parse(responseData.body);
-      const download = await apiGet<ArrayBuffer>({
-        domain: "https://samepage.network",
-        path,
-        buffer: true,
-      });
-
-      if (download) {
-        const blob = new Blob([download], { type: "application/zip" });
+      if (response.status === 413) {
+        reportFailure("response too large", PDF_TOO_LARGE_MESSAGE);
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(
+          `PDF export failed: ${response.status} ${await response.text()}`,
+        );
+      }
+      const blob = await response.blob();
+      if (blob.size) {
         saveAs(blob, `${filename}.zip`);
         posthog.capture("Export Dialog: Export Completed", {
           exportType: "PDF",
@@ -799,14 +854,12 @@ const ExportDialog: ExportDialogComponent = ({
           fileCount: files.length,
         });
       }
-      onClose();
+      closeDialog();
     } catch (e) {
-      setError("Failed to export files.");
-      posthog.capture("Export Dialog: Export Failed", {
-        exportType: "PDF",
-        destination: activeExportDestination,
-        error: (e as Error).message ?? "unknown error",
-      });
+      reportFailure(
+        (e as Error).message ?? "unknown error",
+        "Failed to export files.",
+      );
     }
   };
   useEffect(() => {
@@ -814,6 +867,9 @@ const ExportDialog: ExportDialogComponent = ({
     setGroupsLoaded(false);
     setSelectedGroupIds([]);
     setGroupsError("");
+    setAllNodesPublishedToWeb(false);
+    setPublishToWebOverride(undefined);
+    setConfirmWebOpen(false);
   }, [isOpen]);
   useEffect(() => {
     if (!sharingEnabled || !isOpen || selectedTabId !== "publish") return;
@@ -828,23 +884,36 @@ const ExportDialog: ExportDialogComponent = ({
         const groups = await getMyGroups(client);
         const context = await getSupabaseContext();
         let preselectedGroupIds: string[] = [];
-        if (context && groups.length && publishableNodes.length) {
-          const publishedIdsByGroup = await getAllPublishedIdsByGroup({
-            client,
-            spaceId: context.spaceId,
-            groupIds: groups.map((g) => g.id),
-            sourceLocalIds: publishableNodes.map(({ uid }) => uid),
-          });
-          preselectedGroupIds = groups
-            .map((g) => g.id)
-            .filter((id) =>
-              publishableNodes.every(({ uid }) =>
-                publishedIdsByGroup[id].has(uid),
-              ),
-            );
+        let preselectWeb = false;
+        if (context && publishableNodes.length) {
+          const spaceId = context.spaceId;
+          const groupIds = groups.map(({ id }) => id);
+          const sourceLocalIds = publishableNodes.map(({ uid }) => uid);
+          const [publishedIdsByGroup, publicNodeIds] = await Promise.all([
+            getAllPublishedIdsByGroup({
+              client,
+              spaceId,
+              groupIds,
+              sourceLocalIds,
+            }),
+            webEnabled
+              ? getPublicEndpointIds({
+                  spaceId,
+                  endpoints: sourceLocalIds.map((id) => ({ id })),
+                }).catch((error: unknown) => {
+                  console.error("Could not load web publishing status:", error);
+                  return new Set<string>();
+                })
+              : new Set<string>(),
+          ]);
+          preselectedGroupIds = groupIds.filter((id) =>
+            sourceLocalIds.every((uid) => publishedIdsByGroup[id].has(uid)),
+          );
+          preselectWeb = sourceLocalIds.every((uid) => publicNodeIds.has(uid));
         }
         if (!active) return;
         setSelectedGroupIds(preselectedGroupIds);
+        setAllNodesPublishedToWeb(preselectWeb);
         setMyGroups(groups);
       } catch (e) {
         if (active)
@@ -859,7 +928,12 @@ const ExportDialog: ExportDialogComponent = ({
     return () => {
       active = false;
     };
-  }, [sharingEnabled, isOpen, selectedTabId, publishableNodes]);
+  }, [sharingEnabled, isOpen, selectedTabId, publishableNodes, webEnabled]);
+
+  const requestPublish = (): void => {
+    if (webEnabled && publishToWeb) setConfirmWebOpen(true);
+    else void handlePublish();
+  };
 
   const handlePublish = async () => {
     setPublishError("");
@@ -877,16 +951,24 @@ const ExportDialog: ExportDialogComponent = ({
       } = await publishNodeUidsWithTypeToGroups({
         client,
         spaceId: context.spaceId,
-        groupIds: selectedGroupIds,
+        groupIds:
+          webEnabled && publishToWeb
+            ? [...selectedGroupIds, EVERYONE_UID]
+            : selectedGroupIds,
         nodeUids: publishableNodes,
       });
+      const publishedToWeb = okGroupIds.includes(EVERYONE_UID);
+      const okGroupCount = okGroupIds.filter(
+        (id) => id !== EVERYONE_UID,
+      ).length;
       const selectedNodeUids = new Set(publishableNodes.map((n) => n.uid));
       const failedNodeCount = failedUpsertUids.filter((uid) =>
         selectedNodeUids.has(uid),
       ).length;
       const assets = summarizeAssetResults(assetResults);
       posthog.capture("Export Dialog: Publish", {
-        groupCount: okGroupIds.length,
+        groupCount: okGroupCount,
+        publishedToWeb,
         publishedNodeCount: publishedNodeUids.length,
         failedUpsertCount: failedUpsertUids.length,
         nonDiscourseCount,
@@ -902,9 +984,7 @@ const ExportDialog: ExportDialogComponent = ({
         ? [
             `Published ${publishedNodeUids.length} node${
               publishedNodeUids.length === 1 ? "" : "s"
-            } to ${okGroupIds.length} group${
-              okGroupIds.length === 1 ? "" : "s"
-            }.`,
+            } to ${publishTargetsLabel({ publishedToWeb, okGroupCount })}.`,
           ]
         : ["No nodes were published."];
       if (failedNodeCount)
@@ -930,8 +1010,32 @@ const ExportDialog: ExportDialogComponent = ({
             assets.failed.length === 1 ? "" : "s"
           } could not be copied. Publish again to retry.`,
         );
+      const [publishedUid] = publishedNodeUids;
+      const viewerUrl =
+        publishedToWeb && publishedNodeUids.length === 1 && publishedUid
+          ? displayUrlForRid(
+              spaceUriAndLocalIdToRid(
+                canonicalRoamUrl(window.roamAlphaAPI.graph.name),
+                publishedUid,
+                "note",
+              ),
+            )
+          : undefined;
       renderToast({
-        content: messages.join(" "),
+        content: (
+          <>
+            {messages.join(" ")}
+            {viewerUrl && (
+              <>
+                {" "}
+                <a href={viewerUrl} target="_blank" rel="noopener noreferrer">
+                  Open published node
+                </a>
+              </>
+            )}
+          </>
+        ),
+        timeout: viewerUrl ? 0 : undefined,
         intent:
           failedGroupIds.length ||
           failedNodeCount ||
@@ -942,7 +1046,7 @@ const ExportDialog: ExportDialogComponent = ({
             : "success",
         id: "query-builder-publish-success",
       });
-      if (hasPublishedNodes) onClose();
+      if (hasPublishedNodes) closeDialog();
     } catch (e) {
       internalError({
         error: e as Error,
@@ -1005,41 +1109,53 @@ const ExportDialog: ExportDialogComponent = ({
           />
         </Label>
 
-        <div className="flex items-end justify-between">
+        <div className="mt-2 flex items-center justify-between gap-4">
+          <Button
+            minimal={true}
+            small={true}
+            icon={exportOptionsOpen ? "chevron-down" : "chevron-right"}
+            text="Export options"
+            onClick={() => {
+              const nextOpen = !exportOptionsOpen;
+              setExportOptionsOpen(nextOpen);
+              if (nextOpen) exportOptionsOpened.current = true;
+              posthog.capture("Export Dialog: Options Toggled", {
+                open: nextOpen,
+              });
+            }}
+          />
           <span>
             {typeof results === "function"
               ? "Calculating number of results..."
               : `Exporting ${results.length} results`}
           </span>
-          <div className="flex flex-col items-end">
-            <FormGroup className={`m-0`} inline>
+        </div>
+        <Collapse isOpen={exportOptionsOpen}>
+          <div className="max-h-64 overflow-y-auto">
+            <div className="px-1 pt-1">
               <Checkbox
-                alignIndicator={"right"}
                 checked={includeDiscourseContext}
-                onChange={(e) => {
+                onChange={(e) =>
                   setIncludeDiscourseContext(
                     (e.target as HTMLInputElement).checked,
-                  );
-                }}
+                  )
+                }
                 labelElement={
-                  <Tooltip
-                    className="m-0"
-                    content={
-                      "Include the discourse context of each result in the export."
-                    }
-                  >
-                    <span>Discourse context</span>
-                  </Tooltip>
+                  <>
+                    Discourse context
+                    <Description description="Include the discourse context of each result in the export." />
+                  </>
                 }
               />
-            </FormGroup>
+            </div>
+            <ExportOptions globalSettings={exportGlobalSettings} />
           </div>
-        </div>
+        </Collapse>
       </div>
       <div className={Classes.DIALOG_FOOTER}>
         <div className={Classes.DIALOG_FOOTER_ACTIONS}>
           <span className="text-red-700">{error}</span>
-          <Button text={"Cancel"} intent={Intent.NONE} onClick={onClose} />
+          <Button text={"Cancel"} intent={Intent.NONE} onClick={closeDialog} />
           <Button
             text={"Export"}
             intent={Intent.PRIMARY}
@@ -1106,7 +1222,7 @@ const ExportDialog: ExportDialogComponent = ({
                             destination: activeExportDestination,
                             fileCount: files.length,
                           });
-                          onClose();
+                          closeDialog();
                         }
                       } catch (error) {
                         const e = error as Error;
@@ -1126,7 +1242,7 @@ const ExportDialog: ExportDialogComponent = ({
                         destination: activeExportDestination,
                         fileCount: files.length,
                       });
-                      onClose();
+                      closeDialog();
                       return;
                     }
 
@@ -1143,7 +1259,7 @@ const ExportDialog: ExportDialogComponent = ({
                         destination: activeExportDestination,
                         fileCount: files.length,
                       });
-                      onClose();
+                      closeDialog();
                     });
                   } else {
                     setError(`Unsupported export type: ${exportType}`);
@@ -1218,7 +1334,7 @@ const ExportDialog: ExportDialogComponent = ({
       </div>
       <div className={Classes.DIALOG_FOOTER}>
         <div className={Classes.DIALOG_FOOTER_ACTIONS}>
-          <Button text={"Cancel"} intent={Intent.NONE} onClick={onClose} />
+          <Button text={"Cancel"} intent={Intent.NONE} onClick={closeDialog} />
           <Button
             text={`Send ${
               isSendToGraph ? livePages.length : results.length
@@ -1242,28 +1358,49 @@ const ExportDialog: ExportDialogComponent = ({
           <div className="my-2.5">Loading groups…</div>
         ) : groupsError ? (
           <div className="my-2.5">{groupsError}</div>
-        ) : myGroups.length === 0 ? (
-          <div className="my-2.5">
-            You are not a member of any sharing group.
-          </div>
         ) : (
           <>
-            <Label>Publish to group(s)</Label>
-            {myGroups.map((group) => (
-              <Checkbox
-                key={group.id}
-                checked={selectedGroupIds.includes(group.id)}
-                label={group.name}
-                onChange={(e) => {
-                  const { checked } = e.target as HTMLInputElement;
-                  setSelectedGroupIds((prev) =>
-                    checked
-                      ? [...prev, group.id]
-                      : prev.filter((id) => id !== group.id),
-                  );
-                }}
-              />
-            ))}
+            {webEnabled && (
+              <>
+                <Checkbox
+                  checked={publishToWeb}
+                  label="Publish to the web"
+                  onChange={(e) =>
+                    setPublishToWebOverride(
+                      (e.target as HTMLInputElement).checked,
+                    )
+                  }
+                />
+                <div className="mb-2.5 text-xs opacity-75">
+                  Anyone with the link can read these nodes, their types, and
+                  their relations to other public nodes.
+                </div>
+              </>
+            )}
+            {myGroups.length === 0 ? (
+              <div className="my-2.5">
+                You are not a member of any sharing group.
+              </div>
+            ) : (
+              <>
+                <Label>Publish to group(s)</Label>
+                {myGroups.map((group) => (
+                  <Checkbox
+                    key={group.id}
+                    checked={selectedGroupIds.includes(group.id)}
+                    label={group.name}
+                    onChange={(e) => {
+                      const { checked } = e.target as HTMLInputElement;
+                      setSelectedGroupIds((prev) =>
+                        checked
+                          ? [...prev, group.id]
+                          : prev.filter((id) => id !== group.id),
+                      );
+                    }}
+                  />
+                ))}
+              </>
+            )}
             <div className="mt-2.5">
               {`Publishing ${publishableNodes.length} discourse node${
                 publishableNodes.length === 1 ? "" : "s"
@@ -1279,21 +1416,42 @@ const ExportDialog: ExportDialogComponent = ({
       <div className={Classes.DIALOG_FOOTER}>
         <div className={Classes.DIALOG_FOOTER_ACTIONS}>
           <span className="text-red-700">{publishError}</span>
-          <Button text={"Cancel"} intent={Intent.NONE} onClick={onClose} />
+          <Button text={"Cancel"} intent={Intent.NONE} onClick={closeDialog} />
           <Button
             text={"Publish"}
             intent={Intent.PRIMARY}
-            onClick={() => void handlePublish()}
+            onClick={requestPublish}
             loading={loading}
             disabled={
               loading ||
-              selectedGroupIds.length === 0 ||
+              (selectedGroupIds.length === 0 &&
+                !(webEnabled && publishToWeb)) ||
               publishableNodes.length === 0
             }
             style={{ minWidth: 64 }}
           />
         </div>
       </div>
+      <Alert
+        isOpen={confirmWebOpen}
+        cancelButtonText="Cancel"
+        confirmButtonText="Publish to the web"
+        intent={Intent.WARNING}
+        onCancel={() => setConfirmWebOpen(false)}
+        onConfirm={() => {
+          setConfirmWebOpen(false);
+          void handlePublish();
+        }}
+      >
+        <p>
+          Anyone with the link will be able to read{" "}
+          {publishableNodes.length === 1
+            ? "this node"
+            : `these ${publishableNodes.length} nodes`}
+          , their types, and their relations to other public nodes. Search
+          engines may index them.
+        </p>
+      </Alert>
     </>
   );
 

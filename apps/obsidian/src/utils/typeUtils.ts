@@ -45,6 +45,21 @@ export const getImportInfo = (
   }
 };
 
+export type ImportSourceGroups<T> = {
+  local: T[];
+  imported: T[];
+  showLocalHeading: boolean;
+};
+
+// A "Local" heading only means something next to an "Imported" section.
+export const groupByImportSource = <T extends { importedFromRid?: string }>(
+  items: T[],
+): ImportSourceGroups<T> => {
+  const local = items.filter((item) => !item.importedFromRid);
+  const imported = items.filter((item) => item.importedFromRid);
+  return { local, imported, showLocalHeading: imported.length > 0 };
+};
+
 export const formatImportSource = (
   spaceUri: string,
   spaceNames?: Record<string, string>,

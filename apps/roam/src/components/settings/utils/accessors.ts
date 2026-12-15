@@ -617,11 +617,11 @@ const getBlockPropsByUid = (
   return targetValue === null ? undefined : targetValue;
 };
 
-const setBlockPropAtPath = (
+const setBlockPropAtPath = async (
   blockUid: string,
   keys: string[],
   value: json,
-): void => {
+): Promise<void> => {
   if (!blockUid) {
     internalError({
       error: "setBlockPropAtPath called with empty blockUid",
@@ -659,16 +659,16 @@ const setBlockPropAtPath = (
     return currentContext[currentKey];
   }, updatedProps);
 
-  setBlockProps(blockUid, updatedProps, false);
+  await setBlockPropsAsync(blockUid, updatedProps, false);
 };
 
-const setBlockPropBasedSettings = ({
+const setBlockPropBasedSettings = async ({
   keys,
   value,
 }: {
   keys: string[];
   value: json;
-}): void => {
+}): Promise<void> => {
   if (keys.length === 0) {
     internalError({
       error: "setBlockPropBasedSettings called with no keys",
@@ -697,7 +697,7 @@ const setBlockPropBasedSettings = ({
     return;
   }
 
-  setBlockPropAtPath(blockUid, keys.slice(1), value);
+  await setBlockPropAtPath(blockUid, keys.slice(1), value);
 };
 
 export const getFeatureFlags = (): FeatureFlags => {
@@ -773,7 +773,7 @@ export const setFeatureFlag = (
 ): void => {
   const validatedValue = z.boolean().parse(value);
 
-  setBlockPropBasedSettings({
+  void setBlockPropBasedSettings({
     keys: [STATIC_TOP_LEVEL_ENTRIES.featureFlags.key, key],
     value: validatedValue,
   });
@@ -816,7 +816,7 @@ export const setGlobalSetting = (keys: string[], value: json): void => {
     return;
   }
 
-  setBlockPropBasedSettings({
+  void setBlockPropBasedSettings({
     keys: [STATIC_TOP_LEVEL_ENTRIES.global.key, ...keys],
     value,
   });
@@ -917,7 +917,10 @@ export const bulkReadSettings = (): SettingsSnapshot => {
   };
 };
 
-export const setPersonalSetting = (keys: string[], value: json): void => {
+export const setPersonalSettingAsync = async (
+  keys: string[],
+  value: json,
+): Promise<void> => {
   if (keys.length === 0) {
     internalError({
       error: "setPersonalSetting called with empty keys array",
@@ -939,10 +942,14 @@ export const setPersonalSetting = (keys: string[], value: json): void => {
     return;
   }
 
-  setBlockPropBasedSettings({
+  await setBlockPropBasedSettings({
     keys: [personalKey, ...keys],
     value,
   });
+};
+
+export const setPersonalSetting = (keys: string[], value: json): void => {
+  void setPersonalSettingAsync(keys, value);
 };
 
 const getRawDiscourseNodeBlockProps = (
@@ -1044,7 +1051,7 @@ export const setDiscourseNodeSetting = (
     return;
   }
 
-  setBlockPropAtPath(pageUid, keys, value);
+  void setBlockPropAtPath(pageUid, keys, value);
   invalidateDiscourseNodeTypeCaches();
 };
 

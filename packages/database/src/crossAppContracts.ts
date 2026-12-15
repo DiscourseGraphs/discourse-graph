@@ -26,6 +26,7 @@ export type CrossAppNodeSchema = CrossAppSchemaBase & {
   template?: string;
   templateTitle?: string;
   format?: string;
+  color?: string;
   slotDefinitions?: Record<string, LocalId | undefined>;
 };
 
@@ -33,7 +34,8 @@ export type CrossAppNodeSchema = CrossAppSchemaBase & {
 export type CrossAppRelationTypeSchema = CrossAppSchemaBase & {
   label: string;
   complement: string;
-  // should we add colour? format?
+  color?: string;
+  // should we add format?
 };
 
 // A relation triple schema
@@ -96,6 +98,7 @@ export type CrossAppAsset = {
 
 // A node instance
 export type CrossAppNode = CrossAppBase & {
+  modifiedAt: Date;
   nodeType: LocalId;
   // The title stripped of the node type's title format ("[[CLM]] - {content}"
   // -> the {content} part). Equals the title when the type has no format or
@@ -112,6 +115,8 @@ export type CrossAppNode = CrossAppBase & {
   // does any link that was never an asset.
   assets?: CrossAppAsset[];
 };
+
+export type CrossAppNodeWithRid = CrossAppNode & { rid: Rid };
 
 // A relation instance
 export type CrossAppRelation = CrossAppBase & {

@@ -9,7 +9,7 @@ const allowedOrigins = [
 const isVercelPreviewUrl = (origin: string): boolean =>
   /^https:\/\/.*-discourse-graph-[a-z0-9]+\.vercel\.app$/.test(origin);
 
-const isAllowedOrigin = (origin: string): boolean =>
+export const isAllowedOrigin = (origin: string): boolean =>
   allowedOrigins.includes(origin) ||
   allowedOrigins.some((allowed) => origin.startsWith(allowed)) ||
   isVercelPreviewUrl(origin);

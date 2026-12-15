@@ -177,8 +177,8 @@ export const RelationEditPanel = ({
         } else {
           setSelectedRelation({
             display: "block",
-            top: e.position.y,
-            left: e.position.x,
+            top: e.renderedPosition.y,
+            left: e.renderedPosition.x,
             relation: edge.data("relation"),
             id: edge.id(),
           });
@@ -438,14 +438,19 @@ export const RelationEditPanel = ({
       layout: {
         name: "preset",
         padding: 40,
+        fit: false,
       },
-      zoomingEnabled: false,
+      zoomingEnabled: true,
       userZoomingEnabled: false,
-      panningEnabled: false,
+      panningEnabled: true,
       userPanningEnabled: false,
+      maxZoom: 1,
       boxSelectionEnabled: false,
     });
     cyRef.current = cy;
+    const bounds = cy.elements().boundingBox({});
+    if (bounds.x2 > cy.width() || bounds.y2 > cy.height())
+      cy.fit(undefined, 40);
     cy.on("click", (e) => {
       if (blockClickRef.current) {
         return;
