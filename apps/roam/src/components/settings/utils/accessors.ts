@@ -912,14 +912,20 @@ export const bulkReadSettings = (): SettingsSnapshot => {
   return {
     featureFlags,
     globalSettings: GlobalSettingsSchema.parse(globalProps || {}),
-    // Another user can migrate the graph before this user's personal migration.
-    // Startup reads (including the diagnostics opt-out) must wait for their data.
-    personalSettings:
-      getSetting<boolean>(PERSONAL_MIGRATION_MARKER, false) === true
-        ? PersonalSettingsSchema.parse(personalProps || {})
-        : (readAllLegacyPersonalSettings() as PersonalSettings),
+    personalSettings: PersonalSettingsSchema.parse(personalProps || {}),
   };
 };
+
+export const isProductDiagnosticsDisabled = (
+  settings?: SettingsSnapshot,
+): boolean =>
+  getSetting<boolean>(PERSONAL_MIGRATION_MARKER, false) === true
+    ? (settings ?? bulkReadSettings()).personalSettings[
+        PERSONAL_KEYS.disableProductDiagnostics
+      ]
+    : Boolean(
+        getLegacyPersonalSetting([PERSONAL_KEYS.disableProductDiagnostics]),
+      );
 
 export const setPersonalSettingAsync = async (
   keys: string[],
