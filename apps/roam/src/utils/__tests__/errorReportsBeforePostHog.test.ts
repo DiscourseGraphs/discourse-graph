@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  getPersonalSetting: vi.fn(),
+  isProductDiagnosticsDisabled: vi.fn(),
   posthog: {
     capture: vi.fn(),
     captureException: vi.fn(),
@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("posthog-js", () => ({ default: mocks.posthog }));
 vi.mock("~/components/settings/utils/accessors", () => ({
-  getPersonalSetting: mocks.getPersonalSetting,
+  isProductDiagnosticsDisabled: mocks.isProductDiagnosticsDisabled,
 }));
 
 const MIGRATION_ERROR = new Error("Global: write failed");
@@ -38,7 +38,7 @@ describe("error reports raised before PostHog starts", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
-    mocks.getPersonalSetting.mockReturnValue(false);
+    mocks.isProductDiagnosticsDisabled.mockReturnValue(false);
     mocks.posthog.init.mockImplementation(
       (
         _token: string,
@@ -72,7 +72,7 @@ describe("error reports raised before PostHog starts", () => {
   });
 
   it("are never held for a user who opted out", async () => {
-    mocks.getPersonalSetting.mockReturnValue(true);
+    mocks.isProductDiagnosticsDisabled.mockReturnValue(true);
     vi.spyOn(console, "error").mockImplementationOnce(() => undefined);
     const { initPostHog, reportMigrationFailure } = await loadReporting();
 

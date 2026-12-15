@@ -39,6 +39,7 @@ import { initSchema } from "./components/settings/utils/init";
 import {
   bulkReadSettings,
   isNodeSharingEnabled,
+  isProductDiagnosticsDisabled,
   isSyncEnabled,
 } from "./components/settings/utils/accessors";
 import { PERSONAL_KEYS } from "./components/settings/utils/settingKeys";
@@ -79,7 +80,7 @@ export default runExtension(async (onloadArgs) => {
 
   const settings = bulkReadSettings();
 
-  if (!settings.personalSettings[PERSONAL_KEYS.disableProductDiagnostics]) {
+  if (!isProductDiagnosticsDisabled(settings)) {
     initPostHog();
   }
 

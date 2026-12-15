@@ -270,6 +270,44 @@ describe("settings at extension startup", () => {
     expect(mocks.createPage).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["their migration does not complete", false, migrationDoesNotComplete],
+    ["initSchema rejects", false, initSchemaRejects],
+    [
+      "another user migrated the graph and theirs does not complete",
+      true,
+      migrationDoesNotComplete,
+    ],
+  ])(
+    "starts PostHog for a user who did not opt out even when %s",
+    async (_scenario, migratedByAnotherUser, initSchema) => {
+      graphMigrated = migratedByAnotherUser;
+      mocks.initSchema.mockImplementation(initSchema);
+
+      await load();
+
+      expect(mocks.initPostHog).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([
+    [false, 1],
+    [true, 0],
+  ])(
+    "follows a collaborator's own migrated opt-out on their first load of a graph another user migrated (opted out: %s)",
+    async (optedOut, postHogStarts) => {
+      graphMigrated = true;
+      legacyOptOut = optedOut;
+
+      await load();
+
+      expect(
+        startupSnapshot().personalSettings["Disable product diagnostics"],
+      ).toBe(optedOut);
+      expect(mocks.initPostHog).toHaveBeenCalledTimes(postHogStarts);
+    },
+  );
+
   it("leaves a graph with Query Builder loaded unmigrated and unread", async () => {
     (
       window as unknown as { roamjs: { loaded: Set<string> } }
