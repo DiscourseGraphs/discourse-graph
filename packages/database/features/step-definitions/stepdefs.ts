@@ -2432,11 +2432,10 @@ const queryCatalog = (sql: string): Record<string, string>[] => {
   return JSON.parse(result.stdout) as Record<string, string>[];
 };
 
-// The schemas that config.toml's [api] exposes to the REST layer.
+// Must match [api] schemas in config.toml.
 const API_SCHEMAS = `('public', 'graphql_public')`;
 
-// Extension-owned functions count too. A function is callable only with USAGE on its schema:
-// graphql_public.graphql is executable by PUBLIC, but mcp_reader has no USAGE on graphql_public.
+// Callable also needs USAGE on the schema, which mcp_reader lacks on graphql_public.
 const MCP_READER_FUNCTIONS = `
   FROM pg_catalog.pg_proc p
   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
@@ -2445,7 +2444,6 @@ const MCP_READER_FUNCTIONS = `
     AND has_function_privilege('${MCP_READER}', p.oid, 'EXECUTE')`;
 
 Then("mcp_reader can execute only these functions:", (table: DataTable) => {
-  // Argument types without their names or schemas, so the feature table reads like a signature.
   const rows = queryCatalog(`
     SELECT p.proname || '(' || coalesce((
       SELECT string_agg(t.typname, ', ' ORDER BY a.position)

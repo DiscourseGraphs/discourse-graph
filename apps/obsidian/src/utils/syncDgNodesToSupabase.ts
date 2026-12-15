@@ -13,7 +13,7 @@ import {
 } from "./supabaseContext";
 import { default as DiscourseGraphPlugin } from "~/index";
 import { ensurePublishedRelationsAccuracy } from "./publishNode";
-import { buildNodeContentsWithEmbeddings } from "./upsertNodesAsContentWithEmbeddings";
+import { buildChangedNodeContent } from "./upsertNodesAsContentWithEmbeddings";
 import {
   orderConceptsByDependency,
   discourseNodeInstanceToLocalConcept,
@@ -784,7 +784,8 @@ const convertDgToSupabaseConcepts = async ({
           }
         }
         return discourseNodeSchemaToLocalConcept({
-          context,
+          accountLocalId,
+          userId: context.userId,
           node: nodeType,
           templateContent,
         });
@@ -802,7 +803,11 @@ const convertDgToSupabaseConcepts = async ({
         missingSchemaIds.has(relationType.id),
     )
     .map((relationType) =>
-      discourseRelationTypeToLocalConcept(context, relationType),
+      discourseRelationTypeToLocalConcept({
+        accountLocalId,
+        userId: context.userId,
+        relationType,
+      }),
     );
 
   const discourseRelationTriplesToLocalConcepts = discourseRelations
@@ -821,7 +826,8 @@ const convertDgToSupabaseConcepts = async ({
     )
     .map((relation) =>
       discourseRelationTripleSchemaToLocalConcept({
-        context,
+        accountLocalId,
+        userId: context.userId,
         relation,
         nodeTypesById,
         relationTypesById,
@@ -854,24 +860,22 @@ const convertDgToSupabaseConcepts = async ({
     spaceId: context.spaceId,
     pendingNodeIds: new Set(nodesSince.map((node) => node.nodeInstanceId)),
   });
-  const contentsByNodeId = await buildNodeContentsWithEmbeddings({
+  const contentsByNodeId = await buildChangedNodeContent({
     obsidianNodes: nodesSince,
-    accountLocalId,
     plugin,
   });
-  const nodeInstanceToLocalConcepts = nodesSince.map((node) => {
-    return {
-      ...discourseNodeInstanceToLocalConcept({
-        context,
-        nodeData: {
-          ...node,
-          sourceDocument: sourceSlotByNodeId[node.nodeInstanceId],
-        },
-        nodeTypesById,
-      }),
-      contents_inline: contentsByNodeId[node.nodeInstanceId],
-    };
-  });
+  const nodeInstanceToLocalConcepts = nodesSince.map((node) =>
+    discourseNodeInstanceToLocalConcept({
+      accountLocalId,
+      userId: context.userId,
+      nodeData: {
+        ...node,
+        sourceDocument: sourceSlotByNodeId[node.nodeInstanceId],
+      },
+      nodeTypesById,
+      changedContent: contentsByNodeId[node.nodeInstanceId],
+    }),
+  );
 
   const relationInstanceToLocalConcepts = relationInstances
     .filter(
@@ -884,7 +888,8 @@ const convertDgToSupabaseConcepts = async ({
     )
     .map((relationInstanceData) =>
       relationInstanceToLocalConcept({
-        context,
+        accountLocalId,
+        userId: context.userId,
         relationTypesById,
         allNodesById,
         relationInstanceData,

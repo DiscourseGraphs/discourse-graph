@@ -6,6 +6,7 @@ import { ConfirmationModal } from "./ConfirmationModal";
 import {
   getNodeTypeById,
   getImportInfo,
+  groupByImportSource,
   formatImportSource,
   isAcceptedSchema,
   isProvisionalSchema,
@@ -174,12 +175,11 @@ const RelationshipSettings = () => {
     new Notice("Relation deleted");
   };
 
-  const localRelations = discourseRelations.filter(
-    (relation) => !relation.importedFromRid,
-  );
-  const importedRelations = discourseRelations.filter(
-    (relation) => relation.importedFromRid,
-  );
+  const {
+    local: localRelations,
+    imported: importedRelations,
+    showLocalHeading,
+  } = groupByImportSource(discourseRelations);
 
   const renderRelationItem = (relation: DiscourseRelation, index: number) => {
     const importInfo = getImportInfo(relation.importedFromRid);
@@ -305,9 +305,11 @@ const RelationshipSettings = () => {
         <>
           {localRelations.length > 0 && (
             <div>
-              <h4 className="text-muted mb-2 text-sm font-semibold uppercase tracking-wide">
-                Local
-              </h4>
+              {showLocalHeading && (
+                <h4 className="text-muted mb-2 text-sm font-semibold uppercase tracking-wide">
+                  Local
+                </h4>
+              )}
               {localRelations.map((relation) => {
                 const index = discourseRelations.indexOf(relation);
                 return renderRelationItem(relation, index);

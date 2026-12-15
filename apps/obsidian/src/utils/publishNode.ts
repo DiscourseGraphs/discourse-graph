@@ -28,6 +28,7 @@ import { intersection, difference } from "@repo/utils/setOperations";
 
 import type { DiscourseNodeInVault } from "./getDiscourseNodes";
 import type { SupabaseContext } from "./supabaseContext";
+import { isWebPublishingEnabled } from "./webPublishing";
 import type { TablesInsert } from "@repo/database/dbTypes";
 
 export const getPublishedToGroups = (
@@ -561,7 +562,7 @@ export const publishNodeToGroup = async ({
   myGroup: string;
   skipFrontmatterUpdate?: boolean;
 }): Promise<void> => {
-  if (myGroup === EVERYONE_UID && !plugin.settings.webPublishingEnabled)
+  if (myGroup === EVERYONE_UID && !isWebPublishingEnabled(plugin))
     throw new Error("Web publishing is disabled");
   if (myGroup === EVERYONE_UID && frontmatter.importedFromRid)
     throw new Error(

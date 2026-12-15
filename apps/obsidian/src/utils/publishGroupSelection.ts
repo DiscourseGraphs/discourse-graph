@@ -17,6 +17,7 @@ import {
   publishNodeToGroup,
 } from "~/utils/publishNode";
 import { syncAllNodesAndRelations } from "~/utils/syncDgNodesToSupabase";
+import { isWebPublishingEnabled } from "~/utils/webPublishing";
 
 export type PublishGroupOption = MyGroup & {
   isPublished: boolean;
@@ -261,10 +262,7 @@ export const publishToWebWithNotice = async ({
   plugin: DiscourseGraphPlugin;
   file: TFile;
 }): Promise<void> => {
-  if (
-    !plugin.settings.webPublishingEnabled ||
-    !(await confirmWebPublish(plugin))
-  )
+  if (!isWebPublishingEnabled(plugin) || !(await confirmWebPublish(plugin)))
     return;
   const frontmatter = plugin.app.metadataCache.getFileCache(file)?.frontmatter;
   if (!frontmatter) {
@@ -311,7 +309,7 @@ export const openPublishGroupPicker = async ({
     return;
   }
 
-  const webEnabled = plugin.settings.webPublishingEnabled === true;
+  const webEnabled = isWebPublishingEnabled(plugin);
   if (!groups.length && !webEnabled) {
     new Notice("You are not a member of any groups", 5000);
     return;

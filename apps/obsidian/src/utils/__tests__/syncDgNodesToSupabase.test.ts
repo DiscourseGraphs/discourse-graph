@@ -169,6 +169,7 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
     id: "source-type",
     name: "Source",
     format: "SRC - {content}",
+    template: "",
     ...schemaTimes,
   };
   const IMPORTED_EVIDENCE_TYPE: DiscourseNode = {
@@ -350,10 +351,8 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
     [...text].map((char) => char.charCodeAt(0));
 
   const CLAIM_CONCEPT: LocalConceptDataInput = {
-    space_id: SPACE_ID,
     source_local_id: "claim-node",
     schema_represented_by_local_id: "claim-type",
-    is_schema: false,
     author_id: USER_ID,
     name: CLAIM_PATH,
     created: NOTE_CREATED,
@@ -522,10 +521,9 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
   // What supabase-js sends to upsert_concepts: JSON, so undefined fields drop out.
   // upsert_concepts stores these alike, so changing only these changes no stored
   // value: a row's space_id (it sets every row's space_id from v_space_id), a
-  // missing literal_content (it defaults to {}), ".000" or a trailing "Z" in a UTC
+  // missing literal_content (it defaults to {}), and ".000" or a trailing "Z" in a UTC
   // timestamp (Concept and Content timestamps are timestamp without time zone,
-  // which ignores the zone), and author_id versus an author_local_id naming the
-  // same account (_local_concept_to_db_concept resolves it).
+  // which ignores the zone).
   const sentConcepts = (
     upsertConcepts: UpsertConcepts,
   ): LocalConceptDataInput[] =>
@@ -602,7 +600,6 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
 
     it("sends a node type as a schema Concept with its format, settings and template", () => {
       expect(sentRow("claim-type")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "claim-type",
         is_schema: true,
         author_id: USER_ID,
@@ -615,8 +612,8 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
           format: "CLM - {content}",
           template: "Claim template",
           template_content: "## Evidence\n",
+          color: "#7DA13E",
           source_data: {
-            color: "#7DA13E",
             tag: "clm",
             shortcut: "C",
             keyImage: true,
@@ -628,7 +625,6 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
 
     it("sends template_content null for a node type with no template", () => {
       expect(sentRow("source-type")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "source-type",
         is_schema: true,
         author_id: USER_ID,
@@ -646,7 +642,6 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
 
     it("sends an imported node type with its origin RID, authored by this space's user", () => {
       expect(sentRow("evidence-type")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "evidence-type",
         is_schema: true,
         author_id: USER_ID,
@@ -665,7 +660,6 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
 
     it("sends a relation type as a schema Concept named by its label", () => {
       expect(sentRow("cites-type")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "cites-type",
         is_schema: true,
         author_id: USER_ID,
@@ -676,14 +670,14 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
           roles: ["source", "destination"],
           label: "cites",
           complement: "is cited by",
-          source_data: { color: "blue" },
+          color: "blue",
+          source_data: {},
         },
       });
     });
 
     it("sends an accepted imported relation type with its origin RID and without its status", () => {
       expect(sentRow("opposes-type")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "opposes-type",
         is_schema: true,
         author_id: USER_ID,
@@ -695,14 +689,14 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
           label: "opposes",
           complement: "is opposed by",
           importedFromRid: "orn:obsidian.schema:other-vault/opposes-type",
-          source_data: { color: "red", authorId: 9 },
+          color: "red",
+          source_data: { authorId: 9 },
         },
       });
     });
 
     it("names a relation triple '<source type> -<label>-> <destination type>' and references its types", () => {
       expect(sentRow("claim-cites-source")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "claim-cites-source",
         is_schema: true,
         author_id: USER_ID,
@@ -724,7 +718,6 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
 
     it("sends an accepted imported relation triple with its origin RID", () => {
       expect(sentRow("claim-opposes-claim")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "claim-opposes-claim",
         is_schema: true,
         author_id: USER_ID,
@@ -746,6 +739,13 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
       });
     });
 
+    it("sends every Concept with a numeric author_id and no author_local_id", () => {
+      for (const row of sent) {
+        expect(row).toHaveProperty("author_id", expect.any(Number));
+        expect(row).not.toHaveProperty("author_local_id");
+      }
+    });
+
     it("sends a new note as a Concept named by its file path, with its title as direct Content and its text as full Content", () => {
       expect(sentRow("claim-node")).toStrictEqual({
         ...CLAIM_CONCEPT,
@@ -756,10 +756,8 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
 
     it("sends a note with no Source and no extra frontmatter without a sourceDocument and with an empty source_data", () => {
       expect(sentRow("source-node")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "source-node",
         schema_represented_by_local_id: "source-type",
-        is_schema: false,
         author_id: USER_ID,
         name: "Sources/SRC - Walker 2017.md",
         created: NOTE_CREATED,
@@ -825,15 +823,12 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
 
     it("sends a relation with no lastModified as a Concept between its notes' ids, named by their titles, with its created time as last_modified", () => {
       expect(sentRow("rel-cites")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "rel-cites",
         schema_represented_by_local_id: "cites-type",
-        is_schema: false,
         author_id: USER_ID,
         name: "[[CLM - Sleep consolidates memory]] -cites-> [[SRC - Walker 2017]]",
         created: RELATION_CREATED,
         last_modified: RELATION_CREATED,
-        literal_content: {},
         local_reference_content: {
           source: "claim-node",
           destination: "source-node",
@@ -843,30 +838,24 @@ describe("what Obsidian sync sends to upsert_concepts", () => {
 
     it("points a relation at an imported note by the note's origin RID, at either end", () => {
       expect(sentRow("rel-imported-opposes")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "rel-imported-opposes",
         schema_represented_by_local_id: "opposes-type",
-        is_schema: false,
         author_id: USER_ID,
         name: "[[CLM - Dreams replay the day]] -opposes-> [[CLM - Sleep consolidates memory]]",
         created: RELATION_CREATED,
         last_modified: RELATION_MODIFIED,
-        literal_content: {},
         local_reference_content: {
           source: IMPORTED_CLAIM_RID,
           destination: "claim-node",
         },
       });
       expect(sentRow("rel-supports-imported")).toStrictEqual({
-        space_id: SPACE_ID,
         source_local_id: "rel-supports-imported",
         schema_represented_by_local_id: "supports-type",
-        is_schema: false,
         author_id: USER_ID,
         name: "[[CLM - Sleep consolidates memory]] -supports-> [[CLM - Dreams replay the day]]",
         created: RELATION_CREATED,
         last_modified: RELATION_MODIFIED,
-        literal_content: {},
         local_reference_content: {
           source: "claim-node",
           destination: IMPORTED_CLAIM_RID,

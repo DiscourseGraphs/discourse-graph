@@ -5,6 +5,7 @@ import { act } from "react-dom/test-utils";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ExportDialog from "~/components/Export";
 import { EVERYONE_UID } from "@repo/database/lib/groups";
+import { isWebPublishingEnabled } from "~/utils/webPublishing";
 
 const mocks = vi.hoisted(() => ({
   getMyGroups: vi.fn(),
@@ -32,6 +33,15 @@ vi.mock("~/components/settings/utils/accessors", () => ({
   getFeatureFlag: mocks.getFeatureFlag,
   isNodeSharingEnabled: () => true,
 }));
+// Keeps the real switch by default, so tests can opt in to web publishing being
+// turned back on.
+vi.mock("~/utils/webPublishing", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("~/utils/webPublishing")>();
+  return {
+    ...actual,
+    isWebPublishingEnabled: vi.fn(actual.isWebPublishingEnabled),
+  };
+});
 vi.mock("~/utils/findDiscourseNode", () => ({
   default: () => ({ backedBy: "user", type: "claim" }),
 }));
@@ -142,7 +152,36 @@ const click = async (selector: string, text?: string): Promise<void> => {
   await act(() => Promise.resolve().then(() => element!.click()));
 };
 
+it("hides the web option and publishes only to groups with the admin flag on", async () => {
+  mocks.getMyGroups.mockResolvedValue([
+    { id: "private", name: "Private group" },
+  ]);
+  mocks.getAllPublishedIdsByGroup.mockResolvedValue({ private: new Set() });
+  mocks.publish.mockResolvedValue({
+    publishedNodeUids: ["node"],
+    failedUpsertUids: [],
+    okGroupIds: ["private"],
+    failedGroupIds: [],
+    assetResults: [],
+  });
+
+  await showDialog(true, ["node"]);
+  expect(document.body.textContent).not.toContain("Publish to the web");
+  expect(mocks.getPublicEndpointIds).not.toHaveBeenCalled();
+
+  await act(() =>
+    Promise.resolve().then(() => checkbox("Private group").click()),
+  );
+  await click("button", "Publish");
+
+  expect(mocks.publish).toHaveBeenCalledOnce();
+  expect(mocks.publish).toHaveBeenCalledWith(
+    expect.objectContaining({ groupIds: ["private"] }),
+  );
+});
+
 it("restores the checkbox on the next open after a confirmed public publish", async () => {
+  vi.mocked(isWebPublishingEnabled).mockReturnValue(true);
   const uid = "published";
   await showDialog(true, [uid]);
   const webCheckbox = () => checkbox("Publish to the web");
@@ -191,6 +230,7 @@ it("skips the public status lookup when web publishing is disabled", async () =>
 });
 
 it("keeps private groups available when the public status lookup fails", async () => {
+  vi.mocked(isWebPublishingEnabled).mockReturnValue(true);
   const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
   mocks.getPublicEndpointIds.mockRejectedValue(new Error("Lookup failed"));
   mocks.getMyGroups.mockResolvedValue([

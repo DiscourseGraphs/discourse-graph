@@ -1,5 +1,6 @@
-import React, { useId } from "react";
+import React, { useId, useState } from "react";
 import {
+  Collapse,
   Icon,
   type IconName,
   Label,
@@ -53,6 +54,7 @@ type SettingItemRowProps = {
   error?: string;
   /** Pre-overhaul label, description and control stack, kept for the Export dialog's options. */
   inline?: boolean;
+  example?: React.ReactNode;
 };
 
 const SettingItemRow = ({
@@ -64,8 +66,10 @@ const SettingItemRow = ({
   settingKeys,
   error,
   inline = false,
+  example,
 }: SettingItemRowProps): React.ReactElement => {
   const controlId = useId();
+  const [isExampleOpen, setIsExampleOpen] = useState(false);
   const isAssociated = typeof control === "function";
   // Falls back to the catalog so the row and search read one description.
   const authored =
@@ -113,13 +117,37 @@ const SettingItemRow = ({
           {scope ? <SettingScopeIndicator scope={scope} /> : null}
           <span>{label}</span>
         </LabelTag>
-        {resolvedDescription ? (
+        {resolvedDescription || example ? (
           <div className="text-sm font-normal text-gray-500">
             {resolvedDescription}
+            {example ? (
+              <>
+                {resolvedDescription ? " · " : null}
+                <a
+                  className="cursor-pointer"
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={isExampleOpen}
+                  onClick={() => setIsExampleOpen((open) => !open)}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" && e.key !== " ") return;
+                    e.preventDefault();
+                    setIsExampleOpen((open) => !open);
+                  }}
+                >
+                  {isExampleOpen ? "Hide example" : "Show example"}
+                </a>
+              </>
+            ) : null}
           </div>
         ) : null}
         {error ? (
           <div className="text-sm font-medium text-red-700">{error}</div>
+        ) : null}
+        {example ? (
+          <Collapse isOpen={isExampleOpen}>
+            <div className="pt-2">{example}</div>
+          </Collapse>
         ) : null}
       </div>
       <div
