@@ -250,6 +250,30 @@ const PERSONAL_SCHEMA_PATH_TO_LEGACY_KEY = new Map<string, string>([
   [pathKey([PERSONAL_KEYS.canvasNodeShortcuts]), "canvas-node-shortcuts"],
 ]);
 
+const LEGACY_PERSONAL_VALUE_CONVERSIONS = new Map<
+  string,
+  (value: unknown) => unknown
+>([
+  [
+    "query-pages",
+    (value) =>
+      typeof value === "string"
+        ? [value]
+        : isRecord(value)
+          ? Object.keys(value)
+          : value,
+  ],
+  [
+    "default-page-size",
+    (value) =>
+      typeof value === "string" &&
+      value.trim() !== "" &&
+      !Number.isNaN(Number(value))
+        ? Number(value)
+        : value,
+  ],
+]);
+
 const getLegacyPersonalLeftSidebarSetting = (): unknown[] => {
   const settings = getLeftSidebarSettings(discourseConfigRef.tree);
 
@@ -273,10 +297,12 @@ const getLegacyPersonalSetting = (keys: string[]): unknown => {
 
   const mappedOldKey = PERSONAL_SCHEMA_PATH_TO_LEGACY_KEY.get(pathKey(keys));
   if (mappedOldKey) {
-    return getSetting<unknown>(
+    const value = getSetting<unknown>(
       mappedOldKey,
       readPathValue(DEFAULT_PERSONAL_SETTINGS, keys),
     );
+    const convert = LEGACY_PERSONAL_VALUE_CONVERSIONS.get(mappedOldKey);
+    return convert ? convert(value) : value;
   }
 
   if (keys.length === 1 && keys[0] === "Query") {
