@@ -52,10 +52,38 @@ import {
   migratePersonalSettings,
 } from "~/components/settings/utils/migrateLegacyToBlockProps";
 import {
+  DiscourseNodeSchema,
   FeatureFlagsSchema,
   GlobalSettingsSchema,
   PersonalSettingsSchema,
 } from "~/components/settings/utils/zodSchema";
+
+const GRAPH_BLOCK_UIDS = {
+  "Feature Flags": "feature-flags-uid",
+  Global: "global-uid",
+};
+const MARKER_WRITE = {
+  parentUid: "settings-page-uid",
+  node: { text: "Block props migrated v2" },
+};
+
+const writtenProps = (uid: string): Record<string, unknown> | undefined =>
+  mocks.setBlockPropsAsync.mock.calls.find(
+    ([writtenUid]) => writtenUid === uid,
+  )?.[1] as Record<string, unknown> | undefined;
+
+const droppedValueReports = (): unknown[] =>
+  mocks.internalError.mock.calls
+    .map(([report]) => report as { error: unknown; context: unknown })
+    .filter(
+      ({ error }) =>
+        typeof error === "string" &&
+        error.startsWith("Dropped invalid legacy setting"),
+    )
+    .map(({ context }) => {
+      const { label, path } = context as { label: string; path: string };
+      return { label, path };
+    });
 
 describe("legacy settings migration", () => {
   beforeEach(() => {
@@ -108,23 +136,155 @@ describe("legacy settings migration", () => {
     expect(mocks.invalidateDiscourseNodeTypeCaches).toHaveBeenCalledOnce();
   });
 
-  it("rejects malformed legacy data even when current props are valid", async () => {
-    mocks.readAllLegacyGlobalSettings.mockReturnValue({ Trigger: 123 });
+  it("migrates the rest of Global when one value is invalid, defaulting it and reporting its path", async () => {
+    mocks.readAllLegacyGlobalSettings.mockReturnValue({
+      Trigger: 123,
+      "Canvas page format": "Boards/*",
+    });
     mocks.getBlockProps.mockImplementation((uid: string) => {
       if (uid === "feature-flags-uid") return FeatureFlagsSchema.parse({});
       if (uid === "global-uid") return GlobalSettingsSchema.parse({});
       return {};
     });
 
-    await migrateGraphLevel({
-      "Feature Flags": "feature-flags-uid",
-      Global: "global-uid",
+    await migrateGraphLevel(GRAPH_BLOCK_UIDS);
+
+    expect(writtenProps("global-uid")).toEqual(
+      GlobalSettingsSchema.parse({ "Canvas page format": "Boards/*" }),
+    );
+    expect(mocks.createBlock).toHaveBeenCalledWith(MARKER_WRITE);
+    expect(droppedValueReports()).toEqual([
+      { label: "Global", path: "Trigger" },
+    ]);
+  });
+
+  it("keeps the other relations when one relation is invalid", async () => {
+    const relation = (label: string) => ({
+      label,
+      source: "_EVD-node",
+      destination: "_CLM-node",
+      complement: "",
+      ifConditions: [],
+    });
+    mocks.readAllLegacyGlobalSettings.mockReturnValue({
+      Relations: {
+        "supports-uid": relation("Supports"),
+        "broken-uid": { label: "Broken", source: 5, destination: "_CLM-node" },
+        "informs-uid": relation("Informs"),
+      },
     });
 
-    expect(mocks.createBlock).not.toHaveBeenCalled();
-    expect(mocks.internalError).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "DG Block Props Migration" }),
+    await migrateGraphLevel(GRAPH_BLOCK_UIDS);
+
+    expect(writtenProps("global-uid")?.Relations).toEqual({
+      "supports-uid": relation("Supports"),
+      "informs-uid": relation("Informs"),
+    });
+    expect(mocks.createBlock).toHaveBeenCalledWith(MARKER_WRITE);
+    expect(droppedValueReports()).toEqual([
+      { label: "Global", path: "Relations > broken-uid" },
+    ]);
+  });
+
+  it("drops only the invalid field or list entry inside a nested setting", async () => {
+    mocks.readAllLegacyGlobalSettings.mockReturnValue({
+      Export: { "Link type": "link type", "Max filename length": 80 },
+      "Suggestive mode": {
+        "Page groups": [
+          { name: "Kept", pages: ["Page A"] },
+          { name: 5, pages: [] },
+          { name: "Also kept", pages: [] },
+          { name: 6, pages: [] },
+        ],
+      },
+    });
+
+    await migrateGraphLevel(GRAPH_BLOCK_UIDS);
+
+    expect(writtenProps("global-uid")).toEqual(
+      GlobalSettingsSchema.parse({
+        Export: { "Max filename length": 80 },
+        "Suggestive mode": {
+          "Page groups": [
+            { name: "Kept", pages: ["Page A"] },
+            { name: "Also kept", pages: [] },
+          ],
+        },
+      }),
     );
+    expect(droppedValueReports()).toEqual([
+      { label: "Global", path: "Export > Link type" },
+      { label: "Global", path: "Suggestive mode > Page groups > 1" },
+      { label: "Global", path: "Suggestive mode > Page groups > 3" },
+    ]);
+  });
+
+  it("keeps a node type whose query has one malformed condition", async () => {
+    const clause = {
+      type: "clause",
+      source: "node",
+      relation: "has title",
+      target: "/^\\[\\[CLM\\]\\]/",
+    };
+    vi.mocked(window.roamAlphaAPI.data.async.fast.q).mockResolvedValue([
+      ["claim-uid", "discourse-graph/nodes/Claim"],
+    ]);
+    mocks.readAllLegacyDiscourseNodeSettings.mockReturnValue({
+      text: "Claim",
+      type: "claim-uid",
+      format: "[[CLM]] - {content}",
+      index: {
+        conditions: [clause, { uid: "stray", type: "note", conditions: [] }],
+      },
+    });
+
+    await migrateGraphLevel(GRAPH_BLOCK_UIDS);
+
+    expect(writtenProps("claim-uid")).toEqual(
+      DiscourseNodeSchema.parse({
+        text: "Claim",
+        type: "claim-uid",
+        format: "[[CLM]] - {content}",
+        index: { conditions: [clause] },
+      }),
+    );
+    expect(droppedValueReports()).toEqual([
+      { label: "Discourse Node (Claim)", path: "index > conditions > 1" },
+    ]);
+    expect(mocks.createBlock).toHaveBeenCalledWith(MARKER_WRITE);
+  });
+
+  it("skips an unreadable node type page without holding back the marker", async () => {
+    vi.mocked(window.roamAlphaAPI.data.async.fast.q).mockResolvedValue([
+      ["claim-uid", "discourse-graph/nodes/Claim"],
+      ["stray-uid", "discourse-graph/nodes/x"],
+    ]);
+    mocks.readAllLegacyDiscourseNodeSettings.mockImplementation(
+      (uid: string, text: string) =>
+        uid === "claim-uid" ? { text, type: uid } : undefined,
+    );
+
+    await migrateGraphLevel(GRAPH_BLOCK_UIDS);
+
+    expect(writtenProps("claim-uid")).toEqual(
+      DiscourseNodeSchema.parse({ text: "Claim", type: "claim-uid" }),
+    );
+    expect(mocks.internalError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: "Legacy discourse node data unreadable: x",
+      }),
+    );
+    expect(mocks.createBlock).toHaveBeenCalledWith(MARKER_WRITE);
+  });
+
+  it("writes the marker on the next load after a write failure", async () => {
+    mocks.setBlockPropsAsync.mockRejectedValueOnce(new Error("write failed"));
+
+    await migrateGraphLevel(GRAPH_BLOCK_UIDS);
+    expect(mocks.createBlock).not.toHaveBeenCalled();
+
+    await migrateGraphLevel(GRAPH_BLOCK_UIDS);
+    expect(mocks.createBlock).toHaveBeenCalledWith(MARKER_WRITE);
   });
 
   it("uses a versioned personal marker before enabling props", async () => {

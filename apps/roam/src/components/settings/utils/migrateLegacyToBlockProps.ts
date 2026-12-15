@@ -50,6 +50,74 @@ const serializeErrorContext = (value: unknown): string => {
   }
 };
 
+type ValuePath = (string | number)[];
+
+const readValueAt = (root: unknown, path: ValuePath): unknown =>
+  path.reduce<unknown>(
+    (value, key) =>
+      typeof value === "object" && value !== null
+        ? (value as Record<string | number, unknown>)[key]
+        : undefined,
+    root,
+  );
+
+const withoutValueAt = (root: unknown, path: ValuePath): unknown => {
+  const copy: unknown = structuredClone(root);
+  const parent = readValueAt(copy, path.slice(0, -1));
+  const key = path[path.length - 1];
+  if (Array.isArray(parent)) parent.splice(Number(key), 1);
+  else if (typeof parent === "object" && parent !== null) {
+    Reflect.deleteProperty(parent, key);
+  }
+  return copy;
+};
+
+const isSamePath = (a: ValuePath, b: ValuePath): boolean =>
+  a.length === b.length && a.every((key, index) => key === b[index]);
+
+const hasIssueAtPathOrParent = (
+  result: ReturnType<z.ZodTypeAny["safeParse"]>,
+  path: ValuePath,
+): boolean =>
+  !result.success &&
+  result.error.issues.some(
+    (issue) =>
+      isSamePath(issue.path, path) || isSamePath(issue.path, path.slice(0, -1)),
+  );
+
+const dropInvalidValues = (
+  schema: z.ZodTypeAny,
+  data: unknown,
+): {
+  value: Record<string, json>;
+  dropped: { path: ValuePath; reason: string }[];
+} | null => {
+  let current = data;
+  const dropped: { path: ValuePath; reason: string }[] = [];
+  for (;;) {
+    const result = schema.safeParse(current);
+    if (result.success) {
+      return { value: result.data as Record<string, json>, dropped };
+    }
+    const issue = result.error.issues[result.error.issues.length - 1];
+    let path = issue.path;
+    while (path.length > 0 && readValueAt(current, path) === undefined) {
+      path = path.slice(0, -1);
+    }
+    let next = withoutValueAt(current, path);
+    while (
+      path.length > 0 &&
+      hasIssueAtPathOrParent(schema.safeParse(next), path)
+    ) {
+      path = path.slice(0, -1);
+      next = withoutValueAt(current, path);
+    }
+    if (path.length === 0) return null;
+    dropped.unshift({ path, reason: issue.message });
+    current = next;
+  }
+};
+
 const shouldWrite = (
   schema: z.ZodTypeAny,
   currentProps: Record<string, json> | null,
@@ -77,13 +145,14 @@ const migrateSection = async ({
 }): Promise<boolean> => {
   const currentProps = getBlockProps(blockUid);
 
-  const parseResult = schema.safeParse(legacyData);
-  if (!parseResult.success) {
+  const salvaged = dropInvalidValues(schema, legacyData);
+  if (!salvaged) {
+    const parseError = schema.safeParse(legacyData).error;
     console.warn(`${LOG_PREFIX} ${label}: Zod validation failed, skipping`, {
-      error: parseResult.error.message,
+      error: parseError?.message,
     });
     internalError({
-      error: parseResult.error,
+      error: parseError,
       type: "DG Block Props Migration",
       context: {
         label,
@@ -96,7 +165,17 @@ const migrateSection = async ({
     return false;
   }
 
-  const parsedLegacy = parseResult.data as Record<string, json>;
+  for (const { path, reason } of salvaged.dropped) {
+    const pathText = path.join(" > ");
+    internalError({
+      error: `Dropped invalid legacy setting: ${label} > ${pathText}`,
+      type: "DG Block Props Migration",
+      context: { label, blockUid, path: pathText, reason },
+      sendEmail: false,
+    });
+  }
+
+  const parsedLegacy = salvaged.value;
   if (!shouldWrite(schema, currentProps, parsedLegacy)) {
     console.log(`${LOG_PREFIX} ${label}: props already non-default, skipping`);
     return true;
@@ -163,7 +242,6 @@ const migrateDiscourseNodes = async (): Promise<boolean> => {
         },
         sendEmail: false,
       });
-      allOk = false;
       continue;
     }
 
