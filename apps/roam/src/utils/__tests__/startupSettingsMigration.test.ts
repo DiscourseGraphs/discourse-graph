@@ -193,17 +193,22 @@ describe("settings at extension startup", () => {
       outcome: "resolves without migrating",
       initSchema: migrationDoesNotComplete,
       watchedBlockUids: BLOCK_UIDS,
-      reportedErrors: [],
+      reports: [],
     },
     {
       outcome: "rejects",
       initSchema: initSchemaRejects,
       watchedBlockUids: {},
-      reportedErrors: [INIT_SCHEMA_ERROR],
+      reports: [
+        expect.objectContaining({
+          error: INIT_SCHEMA_ERROR,
+          sendEmail: false,
+        }) as unknown,
+      ],
     },
   ])(
     "loads from the legacy store when initSchema $outcome",
-    async ({ initSchema, watchedBlockUids, reportedErrors }) => {
+    async ({ initSchema, watchedBlockUids, reports }) => {
       mocks.initSchema.mockImplementation(initSchema);
 
       expect(await load()).toEqual(
@@ -217,10 +222,8 @@ describe("settings at extension startup", () => {
         watchedBlockUids,
       );
       expect(
-        mocks.internalError.mock.calls.map(
-          ([report]) => (report as { error: unknown }).error,
-        ),
-      ).toEqual(reportedErrors);
+        mocks.internalError.mock.calls.map(([report]) => report as unknown),
+      ).toEqual(reports);
     },
   );
 
