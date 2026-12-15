@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   createBlock: vi.fn(),
+  getBasicTreeByParentUid: vi.fn(),
   getBlockProps: vi.fn(),
   getPageUidByPageTitle: vi.fn(),
   internalError: vi.fn(),
@@ -20,6 +21,9 @@ vi.mock("roamjs-components/queries/getPageUidByPageTitle", () => ({
 }));
 vi.mock("roamjs-components/writes", () => ({
   createBlock: mocks.createBlock,
+}));
+vi.mock("roamjs-components/queries/getBasicTreeByParentUid", () => ({
+  default: mocks.getBasicTreeByParentUid,
 }));
 vi.mock("~/utils/getBlockProps", () => ({
   default: mocks.getBlockProps,
@@ -54,6 +58,7 @@ import {
   FeatureFlagsSchema,
   GlobalSettingsSchema,
 } from "~/components/settings/utils/zodSchema";
+import discourseConfigRef from "~/utils/discourseConfigRef";
 
 const GRAPH_BLOCK_UIDS = {
   "Feature Flags": "feature-flags-uid",
@@ -95,6 +100,8 @@ describe("legacy settings migration", () => {
     mocks.setBlockPropsAsync.mockResolvedValue({});
     mocks.setSetting.mockResolvedValue(undefined);
     mocks.getSetting.mockReturnValue(false);
+    mocks.getBasicTreeByParentUid.mockReturnValue([]);
+    discourseConfigRef.tree = [];
     (globalThis as { window: unknown }).window = {
       roamAlphaAPI: {
         data: { async: { fast: { q: vi.fn().mockResolvedValue([]) } } },
@@ -334,6 +341,38 @@ describe("legacy settings migration", () => {
 
     await migrateGraphLevel(GRAPH_BLOCK_UIDS);
     expect(mocks.createBlock).toHaveBeenCalledWith(MARKER_WRITE);
+  });
+
+  it("loads the legacy config tree before either migration reads legacy settings", async () => {
+    const legacyTree = [{ text: "grammar", uid: "grammar-uid", children: [] }];
+    mocks.getBasicTreeByParentUid.mockReturnValue(legacyTree);
+    const treesSeen: unknown[] = [];
+    mocks.readAllLegacyFeatureFlags.mockImplementation(() => {
+      treesSeen.push(discourseConfigRef.tree);
+      return {};
+    });
+    mocks.readAllLegacyPersonalSettings.mockImplementation(() => {
+      treesSeen.push(discourseConfigRef.tree);
+      return {};
+    });
+
+    await migrateGraphLevel(GRAPH_BLOCK_UIDS);
+    await migratePersonalSettings({ "user-uid": "personal-settings-uid" });
+
+    expect(treesSeen).toEqual([legacyTree, legacyTree]);
+    expect(mocks.getBasicTreeByParentUid).toHaveBeenCalledOnce();
+  });
+
+  it("does not read the legacy config tree when both migrations already ran", async () => {
+    mocks.getSetting.mockReturnValue(true);
+
+    await migrateGraphLevel({
+      ...GRAPH_BLOCK_UIDS,
+      "Block props migrated v2": "marker-uid",
+    });
+    await migratePersonalSettings({ "user-uid": "personal-settings-uid" });
+
+    expect(mocks.getBasicTreeByParentUid).not.toHaveBeenCalled();
   });
 
   it("uses a versioned personal marker before enabling props", async () => {

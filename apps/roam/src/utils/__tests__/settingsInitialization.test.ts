@@ -170,24 +170,12 @@ describe("settings initialization before migration", () => {
     },
   );
 
-  it("loads the legacy config tree before migrating when nothing has read it yet", async () => {
-    const legacyTree = [block("trigger"), block("grammar")];
+  it("leaves reading the legacy config tree to the migrations that need it", async () => {
     discourseConfigRef.tree = [];
-    mocks.getBasicTreeByParentUid.mockImplementation((uid: string) =>
-      uid === "settings-page" ? legacyTree : [],
-    );
-    const treesSeenByMigration: RoamBasicNode[][] = [];
-    mocks.migrateGraphLevel.mockImplementation(() => {
-      treesSeenByMigration.push(discourseConfigRef.tree);
-      return Promise.resolve();
-    });
-    mocks.migratePersonalSettings.mockImplementation(() => {
-      treesSeenByMigration.push(discourseConfigRef.tree);
-      return Promise.resolve();
-    });
 
     await initSchema();
 
-    expect(treesSeenByMigration).toEqual([legacyTree, legacyTree]);
+    expect(mocks.migrateGraphLevel).toHaveBeenCalledOnce();
+    expect(mocks.getBasicTreeByParentUid).not.toHaveBeenCalled();
   });
 });

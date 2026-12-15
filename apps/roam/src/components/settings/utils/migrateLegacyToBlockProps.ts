@@ -2,6 +2,9 @@ import getBlockProps from "~/utils/getBlockProps";
 import type { json } from "~/utils/getBlockProps";
 import { setBlockPropsAsync } from "~/utils/setBlockProps";
 import getPageUidByPageTitle from "roamjs-components/queries/getPageUidByPageTitle";
+import getBasicTreeByParentUid from "roamjs-components/queries/getBasicTreeByParentUid";
+import discourseConfigRef from "~/utils/discourseConfigRef";
+import { DISCOURSE_CONFIG_PAGE_TITLE } from "~/data/constants";
 import { createBlock } from "roamjs-components/writes";
 import { getSetting, setSetting } from "~/utils/extensionSettings";
 import internalError from "~/utils/internalError";
@@ -34,6 +37,13 @@ const MAX_ERROR_CONTEXT_LENGTH = 5000;
 
 const hasGraphMigrationMarker = (blockMap: Record<string, string>): boolean =>
   !!blockMap[GRAPH_MIGRATION_MARKER];
+
+const loadLegacyConfigTree = (): void => {
+  if (discourseConfigRef.tree.some((n) => n.text === "grammar")) return;
+  discourseConfigRef.tree = getBasicTreeByParentUid(
+    getPageUidByPageTitle(DISCOURSE_CONFIG_PAGE_TITLE),
+  );
+};
 
 const isPropsValid = (
   schema: z.ZodTypeAny,
@@ -286,6 +296,7 @@ export const migrateGraphLevel = async (
     return;
   }
 
+  loadLegacyConfigTree();
   let failures = 0;
 
   const featureFlagUid = blockUids[STATIC_TOP_LEVEL_ENTRIES.featureFlags.key];
@@ -400,6 +411,7 @@ export const migratePersonalSettings = async (
     return;
   }
 
+  loadLegacyConfigTree();
   const legacyPersonal = readAllLegacyPersonalSettings();
   const ok = await migrateSection({
     label: "Personal",

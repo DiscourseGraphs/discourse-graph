@@ -27,9 +27,6 @@ import {
 import { getTopLevelBlockPropsConfig } from "~/components/settings/utils/zodSchema";
 import { DG_BLOCK_PROP_SETTINGS_PAGE_TITLE } from "./zodSchema";
 import toFlexRegex from "roamjs-components/util/toFlexRegex";
-import getBasicTreeByParentUid from "roamjs-components/queries/getBasicTreeByParentUid";
-import discourseConfigRef from "~/utils/discourseConfigRef";
-import { DISCOURSE_CONFIG_PAGE_TITLE } from "~/data/constants";
 
 const ensurePageExists = async (pageTitle: string): Promise<string> => {
   let pageUid = getPageUidByPageTitle(pageTitle);
@@ -381,12 +378,6 @@ export const initSchema = async (): Promise<InitSchemaResult> => {
 
   // Retrying on the next load is safer than migrating over unfinished defaults.
   if (!propsInitialized) return { blockUids, nodePageUids: {} };
-
-  if (!discourseConfigRef.tree.some((n) => n.text === "grammar")) {
-    discourseConfigRef.tree = getBasicTreeByParentUid(
-      getPageUidByPageTitle(DISCOURSE_CONFIG_PAGE_TITLE),
-    );
-  }
 
   await migrateGraphLevel(blockUids);
   await migratePersonalSettings(blockUids);
