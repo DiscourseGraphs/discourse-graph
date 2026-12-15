@@ -1,0 +1,36 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "01M9X0WYQQ0X7JPZ3T6F6EV971",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "apps/website/public/docs/roam/dg-schema02.PNG",
+    "local/pr-body-eng-2244.md",
+    "local/roam-playwright/eng2244/check.mjs",
+    "local/roam-playwright/eng2244/run.part"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 866,
+    "cache_creation_tokens": 4451971,
+    "cache_read_tokens": 162600285,
+    "output_tokens": 270020,
+    "api_call_count": 421,
+    "subagent_tokens": {
+      "input_tokens": 312,
+      "cache_creation_tokens": 1137869,
+      "cache_read_tokens": 11314550,
+      "output_tokens": 4537,
+      "api_call_count": 157
+    }
+  }
+}
