@@ -67,7 +67,11 @@ export default runExtension(async (onloadArgs) => {
   }
 
   const { blockUids } = await initSchema().catch((error: unknown) => {
-    internalError({ error, type: "DG Block Props Initialization" });
+    internalError({
+      error,
+      type: "DG Block Props Initialization",
+      sendEmail: false,
+    });
     return { blockUids: {} };
   });
 
