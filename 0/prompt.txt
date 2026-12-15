@@ -1,0 +1,106 @@
+/start eng-2565. here's some starting note as well as context from the ticket:
+
+<pasted_content id="8d25">
+# Handoff: build the risk-calibration skill for ENG-2565
+
+**Next session's job:** build a skill (and run it) that calibrates `dg-prototype-risk-check` against human judgment, as scoped in ENG-2565. Use the use cases below as the labelled set's starting point.
+
+## Sources of truth (read these, don't re-derive)
+
+- **Ticket:** [ENG-2565 Research risk-check skill and test against real prototypes](https://linear.app/discourse-graphs/issue/ENG-2565/research-risk-check-skill-and-test-against-real-prototypes). Status: Ticket Draft (human review pending). Linear branch: `eng-2565-research-risk-check-skill-and-test-against-real`. Its Problem / Solution / Done When are the spec. The user retitled it since creation, so read it fresh.
+- **Parent research ticket:** [ENG-2559](https://linear.app/discourse-graphs/issue/ENG-2559/research-how-non-devs-can-ship-claude-prototypes-to-users-without).
+- **Skill under test:** `~/.claude/skills/dg-prototype-risk-check/`:
+  - `SKILL.md`: the scan → judge → combine flow
+  - `hard-stop.md`: rubric H1–H6, parsed by the scan at runtime
+  - `judge.md`: the judge prompt
+  - `scripts/scan.mjs`: `node scan.mjs <base> <head> --diff-out <file>` or `--pr <n>`
+- **Sibling skills (out of scope to change):** `~/.claude/skills/dg-prototype-start/` (with the shared `brief-format.md`) and `~/.claude/skills/dg-prototype-handoff/`.
+- **Overview page:** [Prototype publish gate](https://claude.ai/artifact/7Qy2LLf9hX2W7Tg853yT5K), whose `#risk-check` sub-page has the design rationale with citations. Read it with the claude-artifacts `read_artifact` tool, not a web fetch.
+- **Research notes doc:** [Prototype escalation research notes](https://claude.ai/artifact/3EX5qinGBaSTprAMCkuHrq), a Claude Doc. The user writes notes and questions there, so read the latest changes before deciding anything.
+- **Repo:** `/Users/trang.doan/Desktop/code/discourse-graph`. The main checkout is on `main` with unrelated uncommitted changes, so don't touch them. Use a worktree on the Linear branch for any repo work.
+
+## What the calibration has to cover
+
+### Already-run results to seed the labelled set (not recorded anywhere else in this detail)
+
+The scan was run on merge commits (`<sha>~1 <sha>`). The judge was run twice, both times by a fresh subagent.
+
+| PR | What it is | Scan | Judge | Skill tier | Human read |
+|---|---|---|---|---|---|
+| #1565 | website supporter logos | clean | not run | Low | Low ✓ |
+| #1629 | Roam canvas title fix (ENG-2463) | clean | C1: changes when an existing `updateBlock` runs (`DiscourseNodeUtil.tsx:585` → `ModifyNodeDialog.tsx:503`) | Medium | Medium ✓ |
+| #1561 | Obsidian advanced search preview toggle (ENG-2265) | clean | H5: document-wide listeners via `doc = field.ownerDocument` (`NodeSearchModal.tsx:419`), plus C1 | High | **Probably Medium; the judge was stricter than intended** |
+| #1596 | RLS migration | 19 hits (H2, H4) | not run | High | High ✓ |
+| #1579 | upsert_concepts in Roam | 5 hits (H2) | not run | High | High ✓ |
+| #1442 | tldraw text links | 2 hits (H5, `patches/**`) | not run | High | High ✓ |
+| #1418 | Obsidian | H1 (`vault.process`), H5 (`vault.on`) | not run | High | not reviewed |
+| #1550 | change of a settings default (ENG-2397) | clean | **not run** | Low? | **Untested: expected C1** |
+
+Across the last 50 merged PRs, the scan rated 35 High and 15 clean. That's expected, because recent `main` was mostly database and security work, so most of it isn't prototype-shaped. Weight the labelled set toward prototype-shaped changes.
+
+### Use cases the labelled set should include
+
+1. **Real prototypes:** ENG-2396 (inline Roam relations browser, merged) and ENG-2473 (responsive Graph Home, which lives in the separate private repo `DiscourseGraphs/roam-prototypes`). The scan only knows this monorepo's paths, so decide how to handle a different repo.
+2. **Pure UI and cosmetic changes:** these should come out Low.
+3. **Reads existing data and shows it:** Low, unless the reads sit in a hot path.
+4. **Writes new data in its own namespace,** which the design calls the approved write helper: C2, Medium.
+5. **Writes or migrates existing graph or vault data:** H1, High. This includes indirect routes such as a helper that ends in a write, which the scan can't see but the judge should.
+6. **Changes when an existing write runs:** C1, Medium (#1629).
+7. **Event listeners.** Scoped to a component or modal versus outliving the component. This is the open H5 question (#1561).
+8. **Settings defaults versus settings writes:** #1550 changes a default constant; the scan rates it clean.
+9. **Dependency bumps:** `pnpm-lock.yaml` alone stays clean, `patches/**` is H5, and `packages/database/package.json` is High. Decide whether that split is right.
+10. **Aliased calls the scan can't see:** for example `const doc = …; doc.addEventListener`. The judge caught this one.
+11. **Test-only and Markdown-only changes:** exempt by rule; confirm.
+12. **Files that mix default settings with UI constants:** a rule on `apps/obsidian/src/constants.ts` was dropped because it rated a one-line default change High.
+
+### Measurements the ticket asks for
+
+- Agreement between the human tier and the skill tier, overall and broken down by false positives and false negatives.
+- **Judge consistency:** 3 runs per change. The judge is an LLM, so record whether its tier flips between runs.
+- `--pr` mode: never exercised (the GitHub MCP connection failed, so the last run used merge-commit diffs). It shells out to `gh pr diff`.
+
+### Design decisions already made (don't relitigate without new evidence)
+
+- Tiers: Low means the non-dev may release the beta. Medium means the app maintainer signs off within 2 working days, and no answer counts as no. High means not released; a developer builds it, or it becomes a spec.
+- The most cautious result wins: a scan hit can't be overruled, and the judge can raise the tier but never lower it.
+- The judge never sees the ticket, the PR text, commit messages, the builder's chat or the scan result. It **may** read the repo, read-only, to trace calls. The user hasn't explicitly confirmed this, so it's open question 4 in the ticket. Without repo access it couldn't have traced #1629.
+- A list, not a numeric score: no source found publishes a numeric risk rubric. Models used: Duckbill's human-review list, Weaviate's adversarial agent, StrongDM's held-out judge, Ramp's Stamp Buddy, ITIL standard change. Citations are on the page's `#risk-check` sub-page.
+- Skills read repo files at runtime and never embed copies. Experiments live in `~/.claude/skills` until proven on 2–3 prototypes, then move into the [DiscourseGraphs/dgflow](https://github.com/DiscourseGraphs/dgflow) plugin.
+
+## Suggested shape for the calibration skill
+
+- Name it something like `dg-prototype-risk-calibrate`, in `~/.claude/skills/`.
+- **Input:** a labelled set file (`id`, base/head or `--pr`, repo, human tier, a one-line rationale, and which use case above it covers).
+- **Steps:**
+  1. Run `scan.mjs`.
+  2. Spawn N independent judges exactly as the risk-check skill's `SKILL.md` describes. Reuse its `judge.md`; don't copy it.
+  3. Combine as the skill does.
+  4. Write a calibration table and an agreement summary.
+- **Output:** a markdown or CSV table for the ticket's Done When, plus a list of misses, each tied to a proposed `hard-stop.md` change. Only propose rubric changes; the skill says to edit `hard-stop.md` only when the user asks.
+- **Verification:** reproduce the table above for #1565, #1629 and #1561 before scaling up.
+
+## Constraints and working agreements
+
+- Draft in chat and wait for the user's OK before posting to Linear. The same goes for comments on human reviewers.
+- Moving a ticket out of `Ticket Draft` needs the user's explicit approval.
+- No commits unless asked; branch first if a commit is ever needed. Before a PR, run `scope-check`, `dg-pr-adherence-check` and `dg-delegated-full-review` (see the global CLAUDE.md).
+- Code comments: at most 1–2 lines. No single-use wrappers.
+- Use subagents for research or exploration, and partition sources between parallel research agents.
+- The user prefers small slices with checkpoints and wants a verification step in every plan.
+
+## Known environment issues
+
+- The GitHub MCP has been failing with an authorization-header error. Use the `gh` CLI, which works: the org repos were listed that way.
+- The Linear MCP is the connector with tools named `mcp__5574f3f6-…__*`. Load it with ToolSearch. The `linear-server` MCP needs `/mcp` auth.
+- The jsdom used in earlier tests is at `node_modules/.pnpm/jsdom@20.0.3/node_modules/jsdom` in the repo, if a page needs testing.
+
+## Suggested skills for the next agent
+
+- `dg-prototype-risk-check`: the skill under test. Read and run it.
+- `mattpocock-skills:research`: primary-source research on PR risk classifiers (Ramp, Vercel, Rewind, Rootly, other AI review and approval systems).
+- `skill-creator` (from `anthropic-skills`): scaffold and evaluate the new calibration skill.
+- `dg-create-engineering-ticket`: draft the follow-up tickets the Done When requires.
+- `dg-engineering-writing-style`: for the recommendation write-up and any ticket text.
+- `checkpoint`: save session context to the vault when wrapping up.
+- `mattpocock-skills:grilling`: before settling the four open rubric questions with the user.
+</pasted_content id="8d25">
