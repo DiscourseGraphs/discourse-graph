@@ -254,7 +254,7 @@ describe("legacy settings migration", () => {
     expect(mocks.createBlock).toHaveBeenCalledWith(MARKER_WRITE);
   });
 
-  it("skips an unreadable node type page without holding back the marker", async () => {
+  it("migrates an unreadable node type page with defaults and reports it", async () => {
     vi.mocked(window.roamAlphaAPI.data.async.fast.q).mockResolvedValue([
       ["claim-uid", "discourse-graph/nodes/Claim"],
       ["stray-uid", "discourse-graph/nodes/x"],
@@ -268,6 +268,9 @@ describe("legacy settings migration", () => {
 
     expect(writtenProps("claim-uid")).toEqual(
       DiscourseNodeSchema.parse({ text: "Claim", type: "claim-uid" }),
+    );
+    expect(writtenProps("stray-uid")).toEqual(
+      DiscourseNodeSchema.parse({ text: "x", type: "stray-uid" }),
     );
     expect(mocks.internalError).toHaveBeenCalledWith(
       expect.objectContaining({
