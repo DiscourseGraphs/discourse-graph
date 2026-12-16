@@ -78,31 +78,31 @@ describe("legacy settings migration", () => {
   it("revalidates an old graph marker and does not complete when a write fails", async () => {
     mocks.setBlockPropsAsync.mockRejectedValue(new Error("write failed"));
 
-    const migrated = await migrateGraphLevel({
+    await migrateGraphLevel({
       "Block props migrated": "old-marker-uid",
       "Feature Flags": "feature-flags-uid",
       Global: "global-uid",
     });
 
-    expect(migrated).toBe(false);
     expect(mocks.createBlock).not.toHaveBeenCalled();
+    expect(mocks.invalidateDiscourseNodeTypeCaches).not.toHaveBeenCalled();
     expect(mocks.internalError).toHaveBeenCalledWith(
       expect.objectContaining({ type: "DG Block Props Migration" }),
     );
   });
 
   it("records a versioned graph marker after revalidating an old marker", async () => {
-    const migrated = await migrateGraphLevel({
+    await migrateGraphLevel({
       "Block props migrated": "old-marker-uid",
       "Feature Flags": "feature-flags-uid",
       Global: "global-uid",
     });
 
-    expect(migrated).toBe(true);
     expect(mocks.createBlock).toHaveBeenCalledWith({
       parentUid: "settings-page-uid",
       node: { text: "Block props migrated v2" },
     });
+    expect(mocks.invalidateDiscourseNodeTypeCaches).toHaveBeenCalledOnce();
   });
 
   it("rejects malformed legacy data even when current props are valid", async () => {
@@ -113,12 +113,11 @@ describe("legacy settings migration", () => {
       return {};
     });
 
-    const migrated = await migrateGraphLevel({
+    await migrateGraphLevel({
       "Feature Flags": "feature-flags-uid",
       Global: "global-uid",
     });
 
-    expect(migrated).toBe(false);
     expect(mocks.createBlock).not.toHaveBeenCalled();
     expect(mocks.internalError).toHaveBeenCalledWith(
       expect.objectContaining({ type: "DG Block Props Migration" }),
@@ -128,11 +127,8 @@ describe("legacy settings migration", () => {
   it("uses a versioned personal marker before enabling props", async () => {
     mocks.getSetting.mockReturnValue(false);
 
-    const migrated = await migratePersonalSettings({
-      "user-uid": "personal-settings-uid",
-    });
+    await migratePersonalSettings({ "user-uid": "personal-settings-uid" });
 
-    expect(migrated).toBe(true);
     expect(mocks.getSetting).toHaveBeenCalledWith(
       "dg-personal-settings-migrated-v2",
       false,
@@ -146,9 +142,8 @@ describe("legacy settings migration", () => {
   it("does not mark personal settings ready when their props write fails", async () => {
     mocks.setBlockPropsAsync.mockRejectedValue(new Error("write failed"));
 
-    expect(
-      await migratePersonalSettings({ "user-uid": "personal-settings-uid" }),
-    ).toBe(false);
+    await migratePersonalSettings({ "user-uid": "personal-settings-uid" });
+
     expect(mocks.setSetting).not.toHaveBeenCalled();
   });
 
@@ -166,8 +161,8 @@ describe("legacy settings migration", () => {
     expect(mocks.setSetting).not.toHaveBeenCalled();
 
     finishWrite();
+    await migration;
 
-    expect(await migration).toBe(true);
     expect(mocks.setSetting).toHaveBeenCalledWith(
       "dg-personal-settings-migrated-v2",
       true,

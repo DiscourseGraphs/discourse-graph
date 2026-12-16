@@ -90,7 +90,6 @@ const featureFlags: FeatureFlags = {
   "Enable web publishing": false,
   "Enable node sharing": true,
   "Suggestive mode overlay enabled": true,
-  "Use new settings store": false,
 };
 
 const defaultFeatureFlags: FeatureFlags = {
@@ -99,7 +98,6 @@ const defaultFeatureFlags: FeatureFlags = {
   "Enable web publishing": false,
   "Enable node sharing": false,
   "Suggestive mode overlay enabled": false,
-  "Use new settings store": false,
 };
 
 const exportSettings: ExportSettings = {

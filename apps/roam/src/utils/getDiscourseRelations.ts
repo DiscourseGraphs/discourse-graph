@@ -7,7 +7,7 @@ import getSettingValueFromTree from "roamjs-components/util/getSettingValueFromT
 import toFlexRegex from "roamjs-components/util/toFlexRegex";
 import DEFAULT_RELATION_VALUES from "~/data/defaultDiscourseRelations";
 import {
-  isNewSettingsStoreEnabled,
+  bulkReadSettings,
   getAllRelations,
   type SettingsSnapshot,
 } from "~/components/settings/utils/accessors";
@@ -38,11 +38,9 @@ export const getRelationsNode = (grammarNode = getGrammarNode()) => {
 };
 
 const getDiscourseRelations = (snapshot?: SettingsSnapshot) => {
-  const newStoreEnabled = snapshot
-    ? snapshot.featureFlags["Use new settings store"]
-    : isNewSettingsStoreEnabled();
-  if (newStoreEnabled) {
-    return getAllRelations(snapshot);
+  const settings = snapshot ?? bulkReadSettings();
+  if (settings.graphSettingsMigrated) {
+    return getAllRelations(settings);
   }
 
   const grammarNode = getGrammarNode();

@@ -9,7 +9,7 @@ import DEFAULT_RELATION_VALUES from "~/data/defaultDiscourseRelations";
 import DEFAULT_RELATIONS_BLOCK_PROPS from "~/components/settings/data/defaultRelationsBlockProps";
 import {
   getAllDiscourseNodes,
-  isNewSettingsStoreEnabled,
+  bulkReadSettings,
   deepEqual,
   getFeatureFlags,
   getGlobalSettings,
@@ -24,7 +24,6 @@ import {
   migrateGraphLevel,
   migratePersonalSettings,
 } from "./migrateLegacyToBlockProps";
-import { migratePropsStoreDefault } from "./migratePropsStoreDefault";
 import { getTopLevelBlockPropsConfig } from "~/components/settings/utils/zodSchema";
 import { DG_BLOCK_PROP_SETTINGS_PAGE_TITLE } from "./zodSchema";
 import toFlexRegex from "roamjs-components/util/toFlexRegex";
@@ -292,14 +291,7 @@ export type InitSchemaResult = {
 // invoke from the console via window.dgDualReadLog() to inspect the legacy
 // settings tree vs. the block-prop store.
 const logDualReadComparison = (): void => {
-  if (!isNewSettingsStoreEnabled()) return;
-
-  const omitStoreFlag = (
-    flags: Record<string, unknown>,
-  ): Record<string, unknown> =>
-    Object.fromEntries(
-      Object.entries(flags).filter(([k]) => k !== "Use new settings store"),
-    );
+  if (!bulkReadSettings().graphSettingsMigrated) return;
 
   const legacyFlags = readAllLegacyFeatureFlags();
   const blockFlags = getFeatureFlags();
@@ -322,11 +314,7 @@ const logDualReadComparison = (): void => {
   }[] = [
     { name: "Personal", legacy: legacyPersonal, block: blockPersonal },
     { name: "Global", legacy: legacyGlobal, block: blockGlobal },
-    {
-      name: "Feature Flags",
-      legacy: omitStoreFlag(legacyFlags),
-      block: omitStoreFlag(blockFlags),
-    },
+    { name: "Feature Flags", legacy: legacyFlags, block: blockFlags },
     ...nodeResults.map((n) => ({
       name: n.name,
       legacy: n.legacy ?? {},
@@ -397,11 +385,8 @@ export const initSchema = async (): Promise<InitSchemaResult> => {
     refreshConfigTree();
   }
 
-  const graphSettingsMigrated = await migrateGraphLevel(blockUids);
-  const personalSettingsMigrated = await migratePersonalSettings(blockUids);
-  if (graphSettingsMigrated && personalSettingsMigrated) {
-    await migratePropsStoreDefault(blockUids);
-  }
+  await migrateGraphLevel(blockUids);
+  await migratePersonalSettings(blockUids);
   (window as unknown as Record<string, unknown>).dgDualReadLog =
     logDualReadComparison;
   return { blockUids, nodePageUids: {} };
