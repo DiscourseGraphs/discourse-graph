@@ -141,7 +141,7 @@ The plugin's handoff helper signs in a second session as the space account and r
 
 `features/mcpSessionRole.feature` checks all three. The hook and the guard run for every user, so an error in either blocks every sign-in or every request: each is one primary-key lookup on `mcp_session`.
 
-The role limits only what goes through the database or Storage as the caller. Two paths don't check it yet: the `create-group` edge function, which writes with the service role for any logged-in token, and Supabase Auth, where a session can still set a new password for its account.
+The role limits only what goes through the database or Storage as the caller. Supabase Auth ignores it, so a handed-over session could otherwise set a new password for the space account and lock the plugins out. Auth therefore requires the current password for every password change (see [Requiring the current password](#requiring-the-current-password)). The `create-group` edge function doesn't check the role yet: it writes with the service role for any logged-in token.
 
 The policies on the tables and views it reads have no `TO` clause, so they apply to `mcp_reader`, and its reads follow the space account's current access. The default privileges don't cover it, so it holds only what `supabase/schemas/mcp_reader.sql` grants:
 
@@ -171,6 +171,12 @@ A role belongs to the whole database cluster, not to a schema, and the schema fi
 3. Check it: register a session, refresh it, and decode its access token. `role` must be `mcp_reader`, and a plugin session's must stay `authenticated`.
 
 If the hook is off, `mcp_guard` and the Storage write policies refuse handed-over sessions' requests and file writes, so the MCP can't read either until it is back on.
+
+#### Requiring the current password
+
+Auth's "Secure password change" setting asks for reauthentication only from sessions older than 24 hours, so it doesn't stop a fresh handed-over session. "Require current password" applies to every session; the plugins never change the space password, so it doesn't affect them.
+
+`config.toml` sets both (`secure_password_change` and `require_current_password` under `[auth.email]`), but the CLI passes `require_current_password` to the local auth server only from version 3.1. The hosted project needs both turned on by hand, once, in the dashboard's email auth settings or through the Management API (`security_update_password_require_reauthentication` and `security_update_password_require_current_password`).
 
 ### Grants made for public access
 
@@ -234,3 +240,4 @@ Any other finding from either advisor is new, and should be fixed or added here 
 - ENG-2526: the read-only `mcp_reader` role and its function allowlist.
 - ENG-2566: the `mcp_session` registry of handed-over sessions.
 - ENG-2528: the access token hook that gives handed-over sessions `mcp_reader`, the `mcp_guard` pre-request check, and the Storage write policies' `is_mcp_session()` check.
+- ENG-2527: password changes require the current password, so a handed-over session can't replace the space login.
