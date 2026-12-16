@@ -176,10 +176,7 @@ If the hook is off, `mcp_guard` and the Storage write policies refuse handed-ove
 
 Auth's "Secure password change" setting asks for reauthentication only from sessions older than 24 hours, so it doesn't stop a fresh handed-over session. "Require current password" applies to every session; the plugins never change the space password, so it doesn't affect them.
 
-`config.toml` sets both (`secure_password_change` and `require_current_password` under `[auth.email]`), but the CLI passes `require_current_password` to the local auth server only from version 3.1. The hosted project needs both set by hand, once:
-
-1. Turn on secure password change and require current password, in the dashboard's email auth settings or through the Management API (`security_update_password_require_reauthentication` and `security_update_password_require_current_password`).
-2. Check it with `pnpm tsx scripts/checkRequireCurrentPassword.ts --use-db production` from `packages/database`: every row must show `pass` true. It takes the URL and publishable key from `.env.production`, but Vercel leaves the secret key empty there, so enter it first with `read -s SUPABASE_SECRET_KEY && export SUPABASE_SECRET_KEY` (kept out of shell history). It creates and deletes one throwaway user.
+`config.toml` sets both (`secure_password_change` and `require_current_password` under `[auth.email]`), but the CLI passes `require_current_password` to the local auth server only from version 3.1. The hosted project needs both turned on by hand, once, in the dashboard's email auth settings or through the Management API (`security_update_password_require_reauthentication` and `security_update_password_require_current_password`).
 
 ### Grants made for public access
 
