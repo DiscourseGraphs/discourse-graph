@@ -1,7 +1,7 @@
 # Proposal
 
 > [!NOTE]
-> Snapshot of the spec the team agreed to on 2026-11-30, for product v0. It doesn't change after merge. Later decisions live in the Linear tickets.
+> Snapshot of the spec the team [agreed to on 2026-11-30](https://roamresearch.com/#/app/discourse-graphs/page/f8Un-O2w5), for product v0. It doesn't change after merge. Later decisions live in the Linear tickets.
 >
 > - Agreed Roam draft: [OpenSpec v2 for Headless MCP retrieval](https://roamresearch.com/#/app/discourse-graphs/page/igzkQFr4r)
 > - Linear project: [Headless DG retrieval API and MCP from database](https://linear.app/discourse-graphs/project/headless-dg-retrieval-api-and-mcp-from-database-ad54e4b70357)
