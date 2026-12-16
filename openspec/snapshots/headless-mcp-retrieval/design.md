@@ -315,7 +315,8 @@ The two 422 errors are told apart by the code in the envelope. Errors are never 
 
 - **Refresh.** The MCP refreshes against Supabase Auth. It writes each rotated refresh token to the state file atomically, before using the new session token. If the state file is lost, the user connects again with a new bundle.
 - **One process per connection.** A lock file next to the state file stops a second process. Two processes refreshing the same token can make Supabase revoke the session. A user with two clients connects each one with its own bundle and `--name`.
-  **Distribution and setup**
+
+**Distribution and setup**
 
 - **Package.** `@discourse-graphs/mcp` (name proposed), published to npm from `apps/mcp` with semver releases. Setup docs launch it with `npx -y @discourse-graphs/mcp@latest`.
 - **Per-client setup** is documented for Claude Code (`claude mcp add`), Claude Desktop (`claude_desktop_config.json`) and Codex (`~/.codex/config.toml`). The docs also cover:
