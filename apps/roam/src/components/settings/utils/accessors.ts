@@ -11,6 +11,10 @@ import { getSubTree } from "roamjs-components/util";
 import getSettingValueFromTree from "roamjs-components/util/getSettingValueFromTree";
 import internalError from "~/utils/internalError";
 import { getSetting } from "~/utils/extensionSettings";
+import {
+  getInstallDefault,
+  getStoredRelationsEnabled,
+} from "~/utils/storedRelations";
 import { getRoamMarkdownApi } from "~/utils/materializeSharedNode";
 import { PERSONAL_MIGRATION_MARKER } from "./migrationMarkers";
 
@@ -210,25 +214,9 @@ const validateSettingValue = ({
 };
 
 const DEFAULT_PERSONAL_SETTINGS = PersonalSettingsSchema.parse({});
-const STORED_RELATIONS_INSTALL_CUTOFF = Date.parse("2026-03-01T00:00:00.000Z");
-
-// Stored relations default on only for graphs whose DG config page was created after the cutoff.
-const getStoredRelationsInstallDefault = (): boolean => {
-  const page = window.roamAlphaAPI.pull("[:create/time]", [
-    ":node/title",
-    DG_BLOCK_PROP_SETTINGS_PAGE_TITLE,
-  ]) as { ":create/time"?: number } | null;
-  if (!page) return true;
-  const createdAt = page[":create/time"];
-  return (
-    typeof createdAt === "number" &&
-    createdAt >= STORED_RELATIONS_INSTALL_CUTOFF
-  );
-};
-
 const getLegacyPersonalDefault = (keys: string[]): unknown =>
   pathKey(keys) === pathKey([PERSONAL_KEYS.reifiedRelationTriples])
-    ? getStoredRelationsInstallDefault()
+    ? getInstallDefault()
     : readPathValue(DEFAULT_PERSONAL_SETTINGS, keys);
 
 const DEFAULT_GLOBAL_SETTINGS = GlobalSettingsSchema.parse({});
@@ -855,10 +843,11 @@ export const setGlobalSetting = (keys: string[], value: json): void => {
 export const getAllRelations = (
   settings?: SettingsSnapshot,
 ): DiscourseRelation[] => {
-  const snapshot = settings ?? bulkReadSettings();
-  const globalSettings = snapshot.globalSettings;
-  const storedRelationsEnabled =
-    snapshot.personalSettings[PERSONAL_KEYS.reifiedRelationTriples] === true;
+  const globalSettings = settings
+    ? settings.globalSettings
+    : getGlobalSettings();
+
+  const storedRelationsEnabled = getStoredRelationsEnabled();
   return Object.entries(globalSettings.Relations).flatMap(([id, relation]) => {
     const base = {
       id,
