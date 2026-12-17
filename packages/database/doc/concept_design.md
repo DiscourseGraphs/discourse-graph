@@ -111,7 +111,7 @@ Note on metadata: It is read from the database, but currently not written. We wi
 
 When some specific keys of `literal_content` are mapped to a CrossApp field, those key-value pairs are not included again in the `metadata`. Thus `metadata` is a grab-bag for residual data. (Eg `source_data` for now.)
 
-Residual (not otherwise accounted for) keys in an Obsidian note's frontmatter are mapped to `literal_content->source_data` through `CrossAppNode.sourceData`. The field holds only the user's frontmatter, is not translated between platforms, and is not defined on the schema types.
+Residual (not otherwise accounted for) keys in an Obsidian note's frontmatter are mapped to `literal_content->source_data` through `CrossAppNode.sourceData`. It holds the note's frontmatter without `nodeInstanceId` and `nodeTypeId`. It is not translated between platforms, and the schema types have no such field.
 
 #### Matching of CrossAppNodeSchema and Concept
 
