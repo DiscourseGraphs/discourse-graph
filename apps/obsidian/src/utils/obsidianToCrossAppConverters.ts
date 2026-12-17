@@ -5,6 +5,7 @@ import type {
   CrossAppRelationTripleSchema,
   CrossAppRelationTypeSchema,
 } from "@repo/database/crossAppContracts";
+import type { Json } from "@repo/database/dbTypes";
 import { extractContentFromTitle } from "@repo/database/lib/extractContentFromTitle";
 import { SOURCE_SLOT } from "~/constants";
 import type {
@@ -88,6 +89,9 @@ export const nodeInstanceToCrossApp = ({
   changedContent?: ChangedNodeContent;
 }): CrossAppNode => {
   const title = nodeData.file.basename;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- exclude the ids from sourceData
+  const { nodeInstanceId, nodeTypeId, ...otherFrontmatter } =
+    nodeData.frontmatter;
   return {
     localId: nodeData.nodeInstanceId,
     nodeType: nodeData.nodeTypeId,
@@ -116,6 +120,7 @@ export const nodeInstanceToCrossApp = ({
           }
         : {}),
     },
+    sourceData: otherFrontmatter as Json,
   };
 };
 

@@ -137,6 +137,24 @@ describe("crossAppNodeToDbConcept", () => {
     expectTypeOf<CrossAppNodeWithRid["rid"]>().toEqualTypeOf<string>();
   });
 
+  it("maps sourceData to literal_content.source_data", () => {
+    expect(
+      crossAppNodeToDbConcept({
+        ...baseNode,
+        sourceData: { tags: ["sleep"], reviewed: null },
+      }).literal_content,
+    ).toStrictEqual({
+      core_title: "REM sleep and recall",
+      source_data: { tags: ["sleep"], reviewed: null },
+    });
+  });
+
+  it("leaves source_data out of literal_content when the node has no sourceData", () => {
+    expect(crossAppNodeToDbConcept(baseNode).literal_content).toStrictEqual({
+      core_title: "REM sleep and recall",
+    });
+  });
+
   it("stores node slots as local reference content", () => {
     expect(
       crossAppNodeToDbConcept({

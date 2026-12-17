@@ -86,9 +86,10 @@ export const crossAppNodeToDbConcept = (
     name: node.content.direct.value,
     author_local_id: node.authorId,
     schema_represented_by_local_id: node.nodeType,
-    literal_content: {
+    literal_content: filterUndefined({
       core_title: node.coreTitle,
-    },
+      source_data: node.sourceData,
+    }),
     contents_inline: filterUndefinedArray([
       crossAppNodeToDbContent(node, "direct"),
       crossAppNodeToDbContent(node, "direct_and_description"),
