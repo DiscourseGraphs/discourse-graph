@@ -96,7 +96,7 @@ export default runExtension(async (onloadArgs) => {
 
   initPluginTimer();
 
-  const createdNodes = await initializeDiscourseNodes();
+  const createdNodes = await initializeDiscourseNodes(blockUids);
 
   if (createdNodes) {
     refreshConfigTree(settings);
