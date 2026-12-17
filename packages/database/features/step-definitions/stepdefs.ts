@@ -1768,11 +1768,11 @@ Then("the discourse context should be:", (table: DataTable) => {
   const localRefs = (world.localRefs || {}) as LocalRefsType;
   const entries = (world.discourseContext || []) as DiscourseContextEntry[];
   const actual = entries
-    .map((e) => `${e.relation.localId} ${e.direction} ${e.node.id}`)
+    .map((e) => `${e.relation.localId} ${e.isSource} ${e.node.id}`)
     .sort();
   const expected = table
     .hashes()
-    .map((r) => `${r.relation} ${r.direction} ${localRefs[r.node!]}`)
+    .map((r) => `${r.relation} ${r.isSource} ${localRefs[r.node!]}`)
     .sort();
   assert.deepEqual(actual, expected);
 });

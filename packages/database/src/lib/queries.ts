@@ -28,7 +28,7 @@ import {
 //   supabase, spaceId, ofTypes: ["claim"], relationTypes: ["cites", "references"]
 // });
 //
-// // Get discourse context (readable relations touching one node, with direction)
+// // Get discourse context (readable relations touching one node, and whether it is their source)
 // const context = await getDiscourseContext({ supabase, nodeId: 123 });
 //
 // // Use the main getConcepts function for complex queries
@@ -796,7 +796,7 @@ export const getNodesOfTypeWithRelations = async ({
 
 export type DiscourseContextEntry = {
   relation: CrossAppRelation;
-  direction: "incoming" | "outgoing";
+  isSource: boolean;
   node: {
     id: number;
     rid: string;
@@ -811,8 +811,8 @@ const singleReference = (value: Json | undefined): number | undefined => {
 };
 
 /**
- * Returns the readable discourse relations that touch one node, with their direction and the node at the other end.
- * A self-link yields one incoming and one outgoing entry; relations with any unreadable part are left out.
+ * Returns the readable discourse relations that touch one node, whether the node is their source, and the node at the other end.
+ * A self-link yields one entry as source and one as destination; relations with any unreadable part are left out.
  */
 export const getDiscourseContext = async ({
   supabase,
@@ -894,14 +894,14 @@ export const getDiscourseContext = async ({
   });
 
   return convertible.flatMap(({ source, destination }, index) => {
-    const ends: [DiscourseContextEntry["direction"], number][] = [];
-    if (source === nodeId) ends.push(["outgoing", destination]);
-    if (destination === nodeId) ends.push(["incoming", source]);
-    return ends.map(([direction, otherId]) => {
+    const ends: [boolean, number][] = [];
+    if (source === nodeId) ends.push([true, destination]);
+    if (destination === nodeId) ends.push([false, source]);
+    return ends.map(([isSource, otherId]) => {
       const other = linked.get(otherId);
       return {
         relation: converted[index]!,
-        direction,
+        isSource,
         node: {
           id: otherId,
           rid: conceptMap[otherId]!,
