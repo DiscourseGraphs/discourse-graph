@@ -12,9 +12,6 @@ vi.mock("~/components/settings/utils/accessors", () => ({
   bulkReadSettings: mocks.bulkReadSettings,
   getAllRelations: mocks.getAllRelations,
 }));
-vi.mock("~/utils/storedRelations", () => ({
-  getStoredRelationsEnabled: () => true,
-}));
 
 import discourseConfigRef from "~/utils/discourseConfigRef";
 import getDiscourseRelations from "~/utils/getDiscourseRelations";
@@ -30,15 +27,6 @@ const PROPS_RELATION: DiscourseRelation = {
   source: "EVD",
   destination: "CLM",
   complement: "Supported By",
-  triples: [],
-};
-
-const LEGACY_RELATION: DiscourseRelation = {
-  id: "Informs-uid",
-  label: "Informs",
-  source: "EVD",
-  destination: "QUE",
-  complement: "Informed By",
   triples: [],
 };
 
@@ -59,15 +47,8 @@ describe("getDiscourseRelations store selection", () => {
     ];
   });
 
-  it("reads the legacy relations tree until the graph is migrated", () => {
-    mocks.bulkReadSettings.mockReturnValue({ graphSettingsMigrated: false });
-
-    expect(getDiscourseRelations()).toEqual([LEGACY_RELATION]);
-    expect(mocks.getAllRelations).not.toHaveBeenCalled();
-  });
-
-  it("reads block props once the graph is migrated", () => {
-    const settings = { graphSettingsMigrated: true };
+  it("reads relations from block props even when the legacy tree has relations", () => {
+    const settings = {} as SettingsSnapshot;
     mocks.bulkReadSettings.mockReturnValue(settings);
 
     expect(getDiscourseRelations()).toEqual([PROPS_RELATION]);
@@ -75,16 +56,11 @@ describe("getDiscourseRelations store selection", () => {
     expect(mocks.getAllRelations).toHaveBeenCalledWith(settings);
   });
 
-  it.each([
-    [true, PROPS_RELATION],
-    [false, LEGACY_RELATION],
-  ])(
-    "takes the migration state from a passed snapshot (%s)",
-    (graphSettingsMigrated, expectedRelation) => {
-      const snapshot = { graphSettingsMigrated } as SettingsSnapshot;
+  it("uses a passed snapshot instead of reading settings again", () => {
+    const snapshot = {} as SettingsSnapshot;
 
-      expect(getDiscourseRelations(snapshot)).toEqual([expectedRelation]);
-      expect(mocks.bulkReadSettings).not.toHaveBeenCalled();
-    },
-  );
+    expect(getDiscourseRelations(snapshot)).toEqual([PROPS_RELATION]);
+    expect(mocks.bulkReadSettings).not.toHaveBeenCalled();
+    expect(mocks.getAllRelations).toHaveBeenCalledWith(snapshot);
+  });
 });
