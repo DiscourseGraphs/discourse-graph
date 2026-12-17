@@ -12,7 +12,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const stubLinear = () => {
+const stubLinear = (): { graphqlCalls: GraphqlBody[]; uploads: string[] } => {
   const graphqlCalls: GraphqlBody[] = [];
   const uploads: string[] = [];
   const fetchMock = vi.fn((url: string, init: RequestInit) => {
