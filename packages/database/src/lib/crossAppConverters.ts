@@ -129,7 +129,7 @@ export const crossAppNodeSchemaToDbConcept = (
       Object.keys(literalInfo).length > 0 ? literalInfo : undefined,
     local_reference_content: referenceContent,
     created: node.createdAt?.toISOString(),
-    last_modified: (node.modifiedAt ?? node.createdAt).toISOString(),
+    last_modified: (node.modifiedAt ?? node.createdAt)?.toISOString(),
   });
 };
 
@@ -152,7 +152,7 @@ export const crossAppRelationTypeSchemaToDbConcept = (
       color: node.color,
     }),
     created: node.createdAt?.toISOString(),
-    last_modified: (node.modifiedAt ?? node.createdAt).toISOString(),
+    last_modified: (node.modifiedAt ?? node.createdAt)?.toISOString(),
   });
 };
 
@@ -184,7 +184,7 @@ export const crossAppRelationTripleSchemaToDbConcept = (
       destination: node.destinationType,
     },
     created: node.createdAt?.toISOString(),
-    last_modified: (node.modifiedAt ?? node.createdAt).toISOString(),
+    last_modified: (node.modifiedAt ?? node.createdAt)?.toISOString(),
   });
 };
 
@@ -206,6 +206,6 @@ export const crossAppRelationToDbConcept = (
       destination: node.destination,
     },
     created: node.createdAt?.toISOString(),
-    last_modified: (node.modifiedAt ?? node.createdAt).toISOString(),
+    last_modified: (node.modifiedAt ?? node.createdAt)?.toISOString(),
   });
 };
