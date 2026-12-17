@@ -43,6 +43,7 @@ const crossAppBaseValidator = z
 
 const crossAppSchemaBaseValidator = crossAppBaseValidator.extend({
   metadata: jsonValidator.optional(),
+  importedFromRid: z.string().refine(isRid).optional(),
 });
 
 export const crossAppNodeSchemaValidator = crossAppSchemaBaseValidator.extend({

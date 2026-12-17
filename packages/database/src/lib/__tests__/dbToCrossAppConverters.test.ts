@@ -18,6 +18,7 @@ import type { DGSupabaseClient } from "../client";
 type Concept = ColumnRow<"Concept">;
 const spaceMap: Record<number, string> = { 1: "obsidian:vault-a" };
 const accountMap: Record<number, string> = { 42: "account-local-1" };
+const IMPORTED_FROM_RID = "orn:obsidian.schema:vault-b/concept-9";
 
 /* eslint-disable @typescript-eslint/naming-convention */
 const baseConcept = ({
@@ -90,6 +91,20 @@ describe("dbNodeSchemaToCrossApp", () => {
       schemaMap: {},
     });
     expect(result.format).toBe("[[QUE]] - {content}");
+    expect(result.metadata).toEqual({ extra: "kept" });
+  });
+
+  it("splits importedFromRid out of metadata onto the result", () => {
+    const schema = baseConcept({
+      literal_content: { importedFromRid: IMPORTED_FROM_RID, extra: "kept" },
+    });
+    const result = dbNodeSchemaToCrossApp({
+      schema,
+      spaceMap,
+      accountMap,
+      schemaMap: {},
+    });
+    expect(result.importedFromRid).toBe(IMPORTED_FROM_RID);
     expect(result.metadata).toEqual({ extra: "kept" });
   });
 
@@ -227,6 +242,21 @@ describe("dbRelationTypeSchemaToCrossApp", () => {
     expect(result.color).toBe("green");
     expect(result.metadata).toEqual({ extra: "kept" });
   });
+
+  it("splits importedFromRid out of metadata onto the result", () => {
+    const schema = baseConcept({
+      literal_content: {
+        roles: ["source", "destination"],
+        label: "supports",
+        complement: "is supported by",
+        importedFromRid: IMPORTED_FROM_RID,
+        extra: "kept",
+      },
+    });
+    const result = dbRelationTypeSchemaToCrossApp(schema, spaceMap, accountMap);
+    expect(result.importedFromRid).toBe(IMPORTED_FROM_RID);
+    expect(result.metadata).toEqual({ extra: "kept" });
+  });
 });
 
 describe("dbRelationTripleSchemaToCrossApp", () => {
@@ -270,6 +300,21 @@ describe("dbRelationTripleSchemaToCrossApp", () => {
       complement: "is supported by",
     });
     expect(result).not.toHaveProperty("relation");
+  });
+
+  it("splits importedFromRid out of metadata onto the result", () => {
+    const schema = baseConcept({
+      literal_content: { importedFromRid: IMPORTED_FROM_RID, extra: "kept" },
+      reference_content: { relation_type: 10, source: 20, destination: 30 },
+    });
+    const result = dbRelationTripleSchemaToCrossApp({
+      schema,
+      spaceMap,
+      accountMap,
+      conceptMap,
+    });
+    expect(result.importedFromRid).toBe(IMPORTED_FROM_RID);
+    expect(result.metadata).toEqual({ extra: "kept" });
   });
 
   it("throws when neither relation_type nor label/complement are present", () => {
