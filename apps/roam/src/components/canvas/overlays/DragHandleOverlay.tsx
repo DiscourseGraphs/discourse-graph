@@ -9,8 +9,21 @@ import {
   isDiscourseNodeShape,
 } from "~/components/canvas/canvasUtils";
 import { dispatchToastEvent } from "~/components/canvas/ToastListener";
-import { RelationTypeDropdown } from "./RelationTypeDropdown";
+import { getStoredRelationsEnabled } from "~/utils/storedRelations";
+import {
+  createTripletForPair,
+  getNodeTypeText,
+  type RelationType,
+} from "~/components/canvas/existingRelationTypes";
+import internalError from "~/utils/internalError";
+import { promptReloadIfUndrawable } from "~/components/canvas/relationReload";
+import {
+  RelationTypeDropdown,
+  type NodeTypePair,
+} from "./RelationTypeDropdown";
 import { createDefaultRelationBetweenNodes } from "./relationCreation";
+
+const noopAction = (): void => undefined;
 
 const HANDLE_RADIUS = 5;
 const HANDLE_HIT_AREA = 12;
@@ -29,6 +42,7 @@ type PendingConnection = {
   targetId: TLShapeId;
   /** Viewport coords for dropdown positioning (midpoint between nodes) */
   dropdownPos: { x: number; y: number };
+  storedRelationsEnabled: boolean;
 };
 
 const getEdgeMidpoints = (bounds: {
@@ -206,12 +220,16 @@ export const DragHandleOverlay = () => {
           return;
         }
 
-        // Validate that relation types exist between these node types
+        // Stored relations always open the menu; its empty state handles missing types.
         const selectedNodeTypeId = getDiscourseNodeTypeId({
           shape: selectedNode,
         });
         const targetNodeTypeId = getDiscourseNodeTypeId({ shape: target });
-        if (!hasValidRelationTypes(selectedNodeTypeId, targetNodeTypeId)) {
+        const storedRelationsEnabled = getStoredRelationsEnabled();
+        if (
+          !storedRelationsEnabled &&
+          !hasValidRelationTypes(selectedNodeTypeId, targetNodeTypeId)
+        ) {
           dispatchToastEvent({
             id: "tldraw-no-valid-relation",
             title: "No relation types are defined between these node types",
@@ -238,6 +256,7 @@ export const DragHandleOverlay = () => {
           sourceId: selectedNode.id,
           targetId: target.id,
           dropdownPos: midVp,
+          storedRelationsEnabled,
         });
       };
 
@@ -276,6 +295,49 @@ export const DragHandleOverlay = () => {
     }
     sourceNodeRef.current = null;
   }, [editor]);
+
+  const handleAddExisting = useCallback(
+    async ({
+      pair,
+      relationType,
+    }: {
+      pair: NodeTypePair;
+      relationType: RelationType;
+    }): Promise<boolean> => {
+      let relationId: string;
+      try {
+        relationId = await createTripletForPair({
+          ...relationType,
+          sourceType: pair.sourceType,
+          destinationType: pair.targetType,
+        });
+      } catch (error) {
+        void internalError({ error, type: "Canvas add existing relation" });
+        dispatchToastEvent({
+          id: "tldraw-add-existing-relation-error",
+          title: "Could not add discourse relation",
+          severity: "error",
+        });
+        return false;
+      }
+      const title = "Discourse relation added";
+      const description = `${relationType.label} added for ${getNodeTypeText(pair.sourceType)} and ${getNodeTypeText(pair.targetType)}`;
+      if (
+        promptReloadIfUndrawable({ editor, relationId, title, description })
+      ) {
+        handleDropdownDismiss();
+        return true;
+      }
+      dispatchToastEvent({
+        id: "tldraw-add-existing-relation",
+        title,
+        description,
+        severity: "success",
+      });
+      return true;
+    },
+    [editor, handleDropdownDismiss],
+  );
 
   const showHandles = !!handlePositions && !pending && !isDragging;
 
@@ -347,6 +409,11 @@ export const DragHandleOverlay = () => {
           dropdownPos={pending.dropdownPos}
           onSelect={handleDropdownSelect}
           onDismiss={handleDropdownDismiss}
+          // Legacy mode can't show new triplets; Create new stays a no-op until ENG-2244.
+          onAddExisting={
+            pending.storedRelationsEnabled ? handleAddExisting : undefined
+          }
+          onCreateNew={pending.storedRelationsEnabled ? noopAction : undefined}
         />
       )}
     </div>

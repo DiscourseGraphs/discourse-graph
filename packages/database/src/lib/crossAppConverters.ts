@@ -50,12 +50,18 @@ const inlineCrossAppContentToDbContent = (
   });
 };
 
+const CONTENT_KEY_BY_VARIANT = {
+  direct: "direct",
+  direct_and_description: "directAndDescription",
+  full: "full",
+} as const;
+
 export const crossAppNodeToDbContent = (
   node: CrossAppNode | undefined,
-  variant: "full" | "direct",
+  variant: keyof typeof CONTENT_KEY_BY_VARIANT,
 ): LocalContentDataInput | undefined => {
   if (node === undefined) return undefined;
-  const content = node.content[variant];
+  const content = node.content[CONTENT_KEY_BY_VARIANT[variant]];
   if (content === undefined) return undefined;
   return inlineCrossAppContentToDbContent(
     {
@@ -85,6 +91,7 @@ export const crossAppNodeToDbConcept = (
     },
     contents_inline: filterUndefinedArray([
       crossAppNodeToDbContent(node, "direct"),
+      crossAppNodeToDbContent(node, "direct_and_description"),
       crossAppNodeToDbContent(node, "full"),
     ]),
     created: node.createdAt?.toISOString(),
@@ -102,6 +109,7 @@ export const crossAppNodeSchemaToDbConcept = (
     template: node.templateTitle,
     template_content: node.template,
     format: node.format,
+    color: node.color,
     roles: slots.length > 0 ? slots : undefined,
   });
   const referenceContent = slots.length ? node.slotDefinitions : undefined;
@@ -134,11 +142,12 @@ export const crossAppRelationTypeSchemaToDbConcept = (
     name: node.label,
     author_local_id: node.authorId,
     is_schema: true,
-    literal_content: {
+    literal_content: filterUndefined({
       roles: ["source", "destination"],
       label: node.label,
       complement: node.complement,
-    },
+      color: node.color,
+    }),
     created: node.createdAt?.toISOString(),
     last_modified: node.modifiedAt?.toISOString(),
   });

@@ -1,7 +1,5 @@
-import matter from "gray-matter";
-import { App, Notice, TFile } from "obsidian";
+import { App, Notice, TFile, parseYaml } from "obsidian";
 import type { DGSupabaseClient } from "@repo/database/lib/client";
-import { listGroupSharedNodes } from "@repo/database/lib/sharedNodes";
 import type DiscourseGraphPlugin from "~/index";
 import {
   getLocalSpaceUri,
@@ -39,54 +37,8 @@ import {
 } from "./importedNodeContent";
 import { decorateTitle } from "@repo/database/lib/decorateTitle";
 import { buildSchemaRid, findLocalNodeTypeMatch } from "./schemaMatching";
-
-type PublishedNode = {
-  source_local_id: string;
-  space_id: number;
-  text: string;
-  createdAt: number;
-  modifiedAt: number;
-  filePath: string | undefined;
-  authorId: number | undefined;
-};
-
-export const getPublishedNodesForGroups = async ({
-  client,
-  currentSpaceId,
-}: {
-  client: DGSupabaseClient;
-  currentSpaceId: number;
-}): Promise<Array<PublishedNode>> => {
-  const sharedNodes = await listGroupSharedNodes({
-    client,
-    currentSpaceId,
-  }).catch((error: { message?: string }) => {
-    console.error("Error fetching published nodes:", error);
-    throw new Error(`Failed to fetch published nodes: ${error.message}`);
-  });
-
-  return sharedNodes.map((sharedNode) => {
-    const metadata = sharedNode.directMetadata;
-    const filePath: string | undefined =
-      metadata !== null &&
-      typeof metadata === "object" &&
-      !Array.isArray(metadata) &&
-      typeof metadata.filePath === "string"
-        ? metadata.filePath
-        : undefined;
-    return {
-      source_local_id: sharedNode.sourceLocalId,
-      space_id: sharedNode.spaceId,
-      text: sharedNode.title,
-      createdAt: sharedNode.created
-        ? new Date(sharedNode.created).valueOf()
-        : 0,
-      modifiedAt: new Date(sharedNode.lastModified).valueOf(),
-      filePath,
-      authorId: sharedNode.authorId,
-    };
-  });
-};
+import { splitFrontmatter } from "~/utils/splitFrontmatter";
+import { resolveSchemaFormat } from "@repo/utils/resolveSchemaFormat";
 
 export const getLocalNodeInstanceIds = (
   plugin: DiscourseGraphPlugin,
@@ -166,23 +118,36 @@ export const getSpaceInfoFromIds = async (
   return spaceMap;
 };
 
+/** The returned names are keyed by account local id, which is unique only within one platform. */
 export const fetchUserNames = async (
   plugin: DiscourseGraphPlugin,
   client: DGSupabaseClient,
-) => {
+): Promise<Record<string, string>> => {
   const result = await client
     .from("my_accounts")
-    .select("id, name")
+    .select("id, name, account_local_id")
     .eq("agent_type", "person");
   if (result.error || !result.data) {
     console.error(result.error);
-    return;
+    return {};
   }
+  // The view always names an account (hidden ones as "anonymous #id"), but
+  // views lose column nullability, so the generated type allows null.
+  const namedAccounts = result.data.filter(
+    (account): account is typeof account & { name: string } =>
+      account.name !== null,
+  );
   const nameById = Object.fromEntries(
-    result.data.map(({ id, name }) => [id, name]) as [number, string][],
+    namedAccounts.map(({ id, name }): [number, string] => [id, name]),
   );
   plugin.settings.userNames = nameById;
   await plugin.saveSettings();
+  return Object.fromEntries(
+    namedAccounts.map(({ account_local_id, name }): [string, string] => [
+      account_local_id,
+      name,
+    ]),
+  );
 };
 
 export const fetchNodeContent = async ({
@@ -697,12 +662,18 @@ const updateMarkdownAssetLinks = ({
     },
   );
 
-  // Match markdown links (non-image): [text](path) — internal paths resolved like wikilinks, href kept URL-encoded
-  const markdownLinkRegex = /(?<!!)\[([^\]]*)\]\(([^)]+)\)/g;
+  // Match markdown links (non-image): [text](path) — internal paths resolved like wikilinks, href kept URL-encoded.
+  // The leading `!` is captured rather than excluded with a lookbehind, which older mobile WebViews do not support.
+  const markdownLinkRegex = /(!?)\[([^\]]*)\]\(([^)]+)\)/g;
   updatedContent = updatedContent.replace(
     markdownLinkRegex,
-    (match, linkText: string, linkPath: string) => {
-      if (!linkPath) return match;
+    // A rest parameter keeps this within the arrow-function parameter limit.
+    (match, ...groups: string[]) => {
+      const [imagePrefix, linkText, rawLinkPath] = groups;
+      // An `!` prefix makes this an image embed, handled by the image pass below.
+      if (imagePrefix) return match;
+      if (!rawLinkPath) return match;
+      let linkPath = rawLinkPath;
       // Resolve by row before looking at the shape of the link: a Roam-origin asset is
       // referenced by its storage URL. Matched on the raw link, because the decoding
       // below would mangle the percent-escaping a storage URL carries.
@@ -1176,14 +1147,19 @@ type ParsedFrontmatter = {
   [key: string]: unknown;
 };
 
+// Unparseable frontmatter is treated as absent rather than thrown, matching how
+// Obsidian itself tolerates bad YAML. `gray-matter` threw here instead.
 export const parseFrontmatter = (
   content: string,
 ): { frontmatter: ParsedFrontmatter; body: string } => {
-  const { data, content: body } = matter(content);
-  return {
-    frontmatter: (data ?? {}) as ParsedFrontmatter,
-    body: body ?? "",
-  };
+  const { yaml, body } = splitFrontmatter(content);
+  if (yaml === null) return { frontmatter: {}, body };
+  try {
+    const data = parseYaml(yaml) as ParsedFrontmatter | null;
+    return { frontmatter: data ?? {}, body };
+  } catch {
+    return { frontmatter: {}, body };
+  }
 };
 
 /**
@@ -1205,7 +1181,10 @@ const parseSchemaLiteralContent = (
   const src = (obj.source_data as Record<string, unknown>) || obj;
   const name = (obj.name as string) || (obj.label as string) || fallbackName;
   const formatFromSchema = normalizeImportedNodeFormat(
-    (src.format as string) || (obj.format as string) || "",
+    resolveSchemaFormat({
+      format: typeof obj.format === "string" ? obj.format : undefined,
+      sourceDataFormat: typeof src.format === "string" ? src.format : undefined,
+    }),
   );
   const format =
     formatFromSchema ||
@@ -1518,7 +1497,6 @@ const importSourceDocumentRelations = async ({
         title: "",
         spaceName: "",
         groupId: "",
-        selected: false,
       });
     }
   }
@@ -1753,14 +1731,11 @@ const importNodes = async ({
           content,
           createdAt: contentCreatedAt,
           modifiedAt: contentModifiedAt,
-          filePath: contentFilePath,
+          filePath: originalNodePath,
           authorId,
         } = nodeContent;
         const createdAt = node.createdAt ?? contentCreatedAt;
         const modifiedAt = node.modifiedAt ?? contentModifiedAt;
-        // Use source vault path from Content direct variant metadata for wikilink rewriting and asset placement
-        const originalNodePath: string | undefined =
-          contentFilePath ?? node.filePath;
 
         const nodeImportInfo = nodeImportInfoByInstance.get(
           node.nodeInstanceId,
@@ -1809,8 +1784,8 @@ const importNodes = async ({
         } else {
           // Preserve source vault folder structure under import/{vaultName} when we have filePath from Content
           const sourceFolder =
-            contentFilePath && contentFilePath.includes("/")
-              ? sanitizePathForImport(contentFilePath.replace(/\/[^/]*$/, ""))
+            originalNodePath && originalNodePath.includes("/")
+              ? sanitizePathForImport(originalNodePath.replace(/\/[^/]*$/, ""))
               : "";
           const pathUnderImport = sourceFolder
             ? `${sourceFolder}/${sanitizedFileName}.md`
@@ -2016,19 +1991,6 @@ export const refreshImportedFile = async ({
   if (spaceId === -1) {
     return { success: false, error: "Could not get the space Id" };
   }
-  const metadataResp = await supabaseClient
-    .from("Content")
-    .select("metadata")
-    .eq("space_id", spaceId)
-    .eq("source_local_id", frontmatter.nodeInstanceId)
-    .eq("variant", "direct")
-    .maybeSingle();
-  const metadata = metadataResp.data?.metadata;
-  const filePath: string | undefined =
-    typeof metadata === "object" &&
-    typeof (metadata as Record<string, unknown>).filePath === "string"
-      ? ((metadata as Record<string, unknown>).filePath as string)
-      : undefined;
   const result = await importSelectedNodes({
     plugin,
     selectedNodes: [
@@ -2037,10 +1999,8 @@ export const refreshImportedFile = async ({
         title: file.basename,
         spaceId,
         spaceName,
-        filePath,
         groupId:
           (frontmatter.publishedToGroups as string[] | undefined)?.[0] ?? "",
-        selected: false,
       },
     ],
   });

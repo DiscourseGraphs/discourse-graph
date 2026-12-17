@@ -1,16 +1,17 @@
 import { App, Modal, Notice } from "obsidian";
 import { createRoot, Root } from "react-dom/client";
-import { StrictMode, useState, useEffect, useCallback } from "react";
+import { StrictMode, useState, useEffect, useCallback, useRef } from "react";
 import type DiscourseGraphPlugin from "../index";
 import type { ImportableNode, GroupWithNodes } from "~/types";
 import type { Enums } from "@repo/database/dbTypes";
-import { getUserNameById } from "~/utils/typeUtils";
 import { getAvailableGroupIds } from "@repo/database/lib/groups";
 import {
+  getSharedNodeSpace,
+  listGroupSharedNodes,
+} from "@repo/database/lib/sharedNodes";
+import {
   fetchUserNames,
-  getPublishedNodesForGroups,
   getLocalNodeInstanceIds,
-  getSpaceInfoFromIds,
   importSelectedNodes,
 } from "~/utils/importNodes";
 import { getLoggedInClient, getSupabaseContext } from "~/utils/supabaseContext";
@@ -19,6 +20,11 @@ import {
   computeImportPreview,
   type ImportPreviewData,
 } from "~/utils/importPreview";
+import {
+  getImportableNodeKey,
+  getSelectedNodes,
+  toggleSelectedNodeKey,
+} from "~/utils/importSelection";
 
 type ImportNodesModalProps = {
   plugin: DiscourseGraphPlugin;
@@ -30,6 +36,9 @@ const ImportNodesContent = ({ plugin, onClose }: ImportNodesModalProps) => {
     "loading" | "select" | "preview" | "importing"
   >("loading");
   const [groupsWithNodes, setGroupsWithNodes] = useState<GroupWithNodes[]>([]);
+  const [selectedNodeKeys, setSelectedNodeKeys] = useState<Set<string>>(
+    new Set(),
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [importProgress, setImportProgress] = useState({
     current: 0,
@@ -39,8 +48,15 @@ const ImportNodesContent = ({ plugin, onClose }: ImportNodesModalProps) => {
     null,
   );
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [userNamesByLocalId, setUserNamesByLocalId] = useState<
+    Record<string, string>
+  >({});
+  const latestLoadId = useRef(0);
+  const getAuthorName = (authorLocalId: string): string =>
+    userNamesByLocalId[authorLocalId] ?? `user ${authorLocalId}`;
 
   const loadImportableNodes = useCallback(async () => {
+    const loadId = ++latestLoadId.current;
     setIsLoading(true);
     try {
       const client = await getLoggedInClient(plugin);
@@ -64,70 +80,60 @@ const ImportNodesContent = ({ plugin, onClose }: ImportNodesModalProps) => {
         return;
       }
 
-      await fetchUserNames(plugin, client);
+      setUserNamesByLocalId(await fetchUserNames(plugin, client));
 
-      const publishedNodes = await getPublishedNodesForGroups({
+      const { nodes, spaces } = await listGroupSharedNodes({
         client,
         currentSpaceId: context.spaceId,
       });
+      if (loadId !== latestLoadId.current) return;
 
       const localNodeInstanceIds = getLocalNodeInstanceIds(plugin);
 
       // Filter out nodes that already exist locally
-      const importableNodes = publishedNodes.filter(
-        (node) => !localNodeInstanceIds.has(node.source_local_id),
+      const importableNodes = nodes
+        .filter((node) => !localNodeInstanceIds.has(node.localId))
+        .map((node) => ({ node, space: getSharedNodeSpace({ node, spaces }) }));
+
+      const importableSpaces = new Map(
+        importableNodes.map(({ space }) => [space.id, space]),
       );
 
-      const uniqueSpaceIds = [
-        ...new Set(importableNodes.map((n) => n.space_id)),
-      ];
-      const spaceInfoById = await getSpaceInfoFromIds(client, uniqueSpaceIds);
-
       // Keep spaceNames in settings up to date for UI display (formatImportSource reads it)
-      if (uniqueSpaceIds.length > 0) {
+      if (importableSpaces.size > 0) {
         if (!plugin.settings.spaceNames) plugin.settings.spaceNames = {};
 
-        for (const spaceId of uniqueSpaceIds) {
-          const spaceInfo = spaceInfoById.get(spaceId);
-          if (spaceInfo) {
-            plugin.settings.spaceNames[spaceInfo.url] = spaceInfo.name;
-          }
+        for (const space of importableSpaces.values()) {
+          plugin.settings.spaceNames[space.url] = space.name;
         }
         await plugin.saveSettings();
       }
 
       const grouped: Map<string, GroupWithNodes> = new Map();
 
-      for (const node of importableNodes) {
-        const groupId = String(node.space_id);
+      for (const { node, space } of importableNodes) {
+        const groupId = String(space.id);
         if (!grouped.has(groupId)) {
           grouped.set(groupId, {
             groupId,
-            groupName:
-              spaceInfoById.get(node.space_id)?.name ??
-              `Space ${node.space_id}`,
             nodes: [],
             authorIds: new Set(),
-            spacePlatform: spaceInfoById.get(node.space_id)?.platform,
+            spacePlatform: space.platform,
           });
         }
 
         const group = grouped.get(groupId)!;
-        const spaceName =
-          spaceInfoById.get(node.space_id)?.name ?? `Space ${node.space_id}`;
         group.nodes.push({
-          nodeInstanceId: node.source_local_id,
-          title: node.text,
-          spaceId: node.space_id,
-          spaceName,
+          nodeInstanceId: node.localId,
+          title: node.content.direct.value,
+          spaceId: space.id,
+          spaceName: space.name,
           groupId,
-          selected: false,
-          createdAt: node.createdAt,
-          modifiedAt: node.modifiedAt,
-          filePath: node.filePath,
+          createdAt: node.createdAt.valueOf(),
+          modifiedAt: node.modifiedAt.valueOf(),
           authorId: node.authorId,
         });
-        if (node.authorId) group.authorIds.add(node.authorId);
+        group.authorIds.add(node.authorId);
       }
 
       setGroupsWithNodes(Array.from(grouped.values()));
@@ -135,7 +141,9 @@ const ImportNodesContent = ({ plugin, onClose }: ImportNodesModalProps) => {
     } catch (error) {
       console.error("Error loading importable nodes:", error);
       const errorMessage =
-        error instanceof Error ? error.message : String(error);
+        typeof error === "object" && error !== null && "message" in error
+          ? String(error.message)
+          : String(error);
       new Notice(`Failed to load nodes: ${errorMessage}`, 5000);
       onClose();
     } finally {
@@ -147,34 +155,20 @@ const ImportNodesContent = ({ plugin, onClose }: ImportNodesModalProps) => {
     void loadImportableNodes();
   }, [loadImportableNodes]);
 
-  const handleNodeToggle = (groupId: string, nodeIndex: number) => {
-    setGroupsWithNodes((prev) =>
-      prev.map((group) => {
-        if (group.groupId !== groupId) return group;
-        return {
-          ...group,
-          nodes: group.nodes.map((node, idx) =>
-            idx === nodeIndex ? { ...node, selected: !node.selected } : node,
-          ),
-        };
+  const handleNodeToggle = (node: ImportableNode) => {
+    setSelectedNodeKeys((prev) =>
+      toggleSelectedNodeKey({
+        selectedNodeKeys: prev,
+        key: getImportableNodeKey(node),
       }),
     );
   };
 
-  const getSelectedNodes = (): ImportableNode[] => {
-    const selected: ImportableNode[] = [];
-    for (const group of groupsWithNodes) {
-      for (const node of group.nodes) {
-        if (node.selected) {
-          selected.push(node);
-        }
-      }
-    }
-    return selected;
-  };
-
   const handleNext = async () => {
-    const selectedNodes = getSelectedNodes();
+    const selectedNodes = getSelectedNodes({
+      groupsWithNodes,
+      selectedNodeKeys,
+    });
     if (selectedNodes.length === 0) {
       new Notice("Please select at least one node to import");
       return;
@@ -196,7 +190,10 @@ const ImportNodesContent = ({ plugin, onClose }: ImportNodesModalProps) => {
   };
 
   const handleImport = async () => {
-    const selectedNodes = getSelectedNodes();
+    const selectedNodes = getSelectedNodes({
+      groupsWithNodes,
+      selectedNodeKeys,
+    });
     if (selectedNodes.length === 0) {
       new Notice("Please select at least one node to import");
       return;
@@ -255,28 +252,24 @@ const ImportNodesContent = ({ plugin, onClose }: ImportNodesModalProps) => {
       (sum, group) => sum + group.nodes.length,
       0,
     );
-    const selectedCount = groupsWithNodes.reduce(
-      (sum, group) => sum + group.nodes.filter((n) => n.selected).length,
-      0,
-    );
+    const selectedCount = getSelectedNodes({
+      groupsWithNodes,
+      selectedNodeKeys,
+    }).length;
 
     // Group nodes by space for better organization
     const nodesBySpace = new Map<
       number,
       {
         spaceName: string;
-        authorIds: Set<number>;
-        spacePlatform?: Enums<"Platform">;
-        nodes: Array<{
-          node: ImportableNode;
-          groupId: string;
-          nodeIndex: number;
-        }>;
+        authorIds: Set<string>;
+        spacePlatform: Enums<"Platform">;
+        nodes: ImportableNode[];
       }
     >();
 
     for (const group of groupsWithNodes) {
-      for (const [nodeIndex, node] of group.nodes.entries()) {
+      for (const node of group.nodes) {
         if (!nodesBySpace.has(node.spaceId)) {
           nodesBySpace.set(node.spaceId, {
             spaceName: node.spaceName,
@@ -285,11 +278,7 @@ const ImportNodesContent = ({ plugin, onClose }: ImportNodesModalProps) => {
             nodes: [],
           });
         }
-        nodesBySpace.get(node.spaceId)!.nodes.push({
-          node,
-          groupId: group.groupId,
-          nodeIndex,
-        });
+        nodesBySpace.get(node.spaceId)!.nodes.push(node);
       }
     }
 
@@ -305,11 +294,12 @@ const ImportNodesContent = ({ plugin, onClose }: ImportNodesModalProps) => {
         <div className="mb-4">
           <button
             onClick={() =>
-              setGroupsWithNodes((prev) =>
-                prev.map((group) => ({
-                  ...group,
-                  nodes: group.nodes.map((n) => ({ ...n, selected: true })),
-                })),
+              setSelectedNodeKeys(
+                new Set(
+                  groupsWithNodes.flatMap((group) =>
+                    group.nodes.map(getImportableNodeKey),
+                  ),
+                ),
               )
             }
             className="mr-2 rounded border px-3 py-1 text-sm"
@@ -317,14 +307,7 @@ const ImportNodesContent = ({ plugin, onClose }: ImportNodesModalProps) => {
             Select All
           </button>
           <button
-            onClick={() =>
-              setGroupsWithNodes((prev) =>
-                prev.map((group) => ({
-                  ...group,
-                  nodes: group.nodes.map((n) => ({ ...n, selected: false })),
-                })),
-              )
-            }
+            onClick={() => setSelectedNodeKeys(new Set())}
             className="rounded border px-3 py-1 text-sm"
           >
             Deselect All
@@ -345,24 +328,24 @@ const ImportNodesContent = ({ plugin, onClose }: ImportNodesModalProps) => {
                       {spaceName}
                     </span>
                     {headerAuthorId !== undefined && (
-                      <span>
-                        &nbsp;({getUserNameById(plugin, headerAuthorId)})
-                      </span>
+                      <span>&nbsp;({getAuthorName(headerAuthorId)})</span>
                     )}
                     <span className="text-muted ml-2 text-sm">
                       ({nodes.length} node{nodes.length !== 1 ? "s" : ""})
                     </span>
                   </div>
 
-                  {nodes.map(({ node, groupId, nodeIndex }) => (
+                  {nodes.map((node) => (
                     <div
-                      key={`${node.nodeInstanceId}-${groupId}`}
+                      key={getImportableNodeKey(node)}
                       className="flex items-start border-t p-3 pl-8"
                     >
                       <input
                         type="checkbox"
-                        checked={node.selected}
-                        onChange={() => handleNodeToggle(groupId, nodeIndex)}
+                        checked={selectedNodeKeys.has(
+                          getImportableNodeKey(node),
+                        )}
+                        onChange={() => handleNodeToggle(node)}
                         className="mr-3 mt-1 flex-shrink-0"
                       />
                       <div className="min-w-0 flex-1">
@@ -370,7 +353,7 @@ const ImportNodesContent = ({ plugin, onClose }: ImportNodesModalProps) => {
                           {node.title}
                           {node.authorId && authorPlacement === "nodes" && (
                             <span className="font-light">
-                              &nbsp;({getUserNameById(plugin, node.authorId)})
+                              &nbsp;({getAuthorName(node.authorId)})
                             </span>
                           )}
                         </div>

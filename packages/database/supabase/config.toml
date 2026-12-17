@@ -53,6 +53,7 @@ schema_paths = [
     './schemas/extensions.sql',
     './schemas/space.sql',
     './schemas/secret_tokens.sql',
+    './schemas/mcp_session.sql',
     './schemas/account.sql',
     './schemas/content.sql',
     './schemas/embedding.sql',
@@ -60,7 +61,7 @@ schema_paths = [
     './schemas/concept.sql',
     './schemas/contributor.sql',
     './schemas/sync.sql',
-    './schemas/access_token.sql',
+    './schemas/mcp_reader.sql',
 ]
 
 [db.seed]
@@ -88,7 +89,7 @@ openai_api_key = "env(OPENAI_API_KEY)"
 
 # Email testing server. Emails sent with the local dev setup are not actually sent - rather, they
 # are monitored, and you can view the emails that would have been sent from the web interface.
-[inbucket]
+[local_smtp]
 enabled = true
 # Port to use for the email testing server web interface.
 port = 54324
@@ -173,7 +174,10 @@ double_confirm_changes = true
 # If enabled, users need to confirm their email address before signing in.
 enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
-secure_password_change = false
+secure_password_change = true
+# A session token alone must not replace the space login (ENG-2527). Takes effect locally from CLI 3.1;
+# set the same on the hosted project (doc/security_model.md).
+require_current_password = true
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
 max_frequency = "1m0s"
 # Number of characters used in the email OTP.
@@ -217,10 +221,11 @@ max_frequency = "5s"
 # Force log out if the user has been inactive longer than the specified duration.
 # inactivity_timeout = "8h"
 
-# This hook runs before a token is issued and allows you to add additional claims based on the authentication method used.
-# [auth.hook.custom_access_token]
-# enabled = true
-# uri = "pg-functions://<database>/<schema>/<hook_name>"
+# Gives sessions handed over to an MCP the mcp_reader role. Enable it on the hosted project too:
+# see "Enabling the access token hook" in doc/security_model.md.
+[auth.hook.custom_access_token]
+enabled = true
+uri = "pg-functions://postgres/public/mcp_access_token_hook"
 
 # Configure one of the supported SMS providers: `twilio`, `twilio_verify`, `messagebird`, `textlocal`, `vonage`.
 [auth.sms.twilio]
@@ -323,6 +328,10 @@ s3_region = "env(S3_REGION)"
 s3_access_key = "env(S3_ACCESS_KEY)"
 # Configures AWS_SECRET_ACCESS_KEY for S3 bucket
 s3_secret_key = "env(S3_SECRET_KEY)"
+
+# Lets `supabase db schema declarative sync`, used by `pnpm run dbdiff`, run without --experimental.
+[experimental.pgdelta]
+enabled = true
 
 [functions.create-space]
 enabled = true
