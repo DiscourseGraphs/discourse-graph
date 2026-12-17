@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { json } from "~/utils/getBlockProps";
 
 const props = vi.hoisted(() => new Map<string, Record<string, json>>());
@@ -35,12 +35,15 @@ vi.mock("~/utils/setBlockProps", () => ({
 import { migrateGraphLevel } from "~/components/settings/utils/migrateLegacyToBlockProps";
 import { getAllDiscourseNodes } from "~/components/settings/utils/accessors";
 
-describe("an empty node type page", () => {
-  it("is listed as a node type after the migration", async () => {
-    const nodePages = [["x-uid", "discourse-graph/nodes/X"]];
+describe("a node type page with no legacy tree", () => {
+  const nodePages = [["x-uid", "discourse-graph/nodes/X"]];
+
+  beforeEach(() => {
+    props.clear();
     (globalThis as { window: unknown }).window = {
       roamAlphaAPI: {
         user: { uid: () => "user-a" },
+        util: { generateUID: () => "generated-uid" },
         data: {
           async: { fast: { q: () => Promise.resolve(nodePages) } },
           fast: {
@@ -54,12 +57,50 @@ describe("an empty node type page", () => {
         },
       },
     };
+  });
+
+  it("is listed as a node type after the migration when it is empty", async () => {
+    await migrateGraphLevel({
+      "Feature Flags": "feature-flags-uid",
+      Global: "global-uid",
+    });
+
+    expect(getAllDiscourseNodes()).toEqual([
+      expect.objectContaining({ text: "X", type: "x-uid" }),
+    ]);
+  });
+
+  it("keeps the conditions of an old-format specification through the migration", async () => {
+    const clause = {
+      type: "clause",
+      source: "node",
+      relation: "has title",
+      target: "x",
+    };
+    props.set("x-uid", {
+      format: "[[X]] - {content}",
+      specification: [clause],
+    });
 
     await migrateGraphLevel({
       "Feature Flags": "feature-flags-uid",
       Global: "global-uid",
     });
 
+    expect(props.get("x-uid")).toEqual(
+      expect.objectContaining({
+        format: "[[X]] - {content}",
+        specification: {
+          enabled: true,
+          query: {
+            conditions: [clause],
+            selections: [],
+            custom: "",
+            returnNode: "node",
+          },
+        },
+      }),
+    );
     expect(getAllDiscourseNodes()).toEqual([
       expect.objectContaining({ text: "X", type: "x-uid" }),
     ]);

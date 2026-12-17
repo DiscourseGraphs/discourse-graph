@@ -1216,7 +1216,7 @@ export const createDiscourseNodeType = async ({
  * - specification: {enabled, query: Condition[]} → {enabled, query: {conditions, ...}}
  * - suggestiveRules.isFirstChild: {uid, value} → boolean
  */
-const migrateNodeBlockProps = (
+export const migrateNodeBlockProps = (
   props: Record<string, json>,
 ): Record<string, json> => {
   const migrated = { ...props };

@@ -11,6 +11,7 @@ import internalError from "~/utils/internalError";
 import {
   getNodeTypePages,
   LEGACY_SOURCED_FEATURE_FLAG_KEYS,
+  migrateNodeBlockProps,
   readAllLegacyFeatureFlags,
   readAllLegacyGlobalSettings,
   readAllLegacyPersonalSettings,
@@ -264,7 +265,7 @@ const migrateDiscourseNodes = async (): Promise<boolean> => {
         blockUid: nodePageUid,
         schema: DiscourseNodeSchema,
         legacyData: legacyData ?? {
-          ...getBlockProps(nodePageUid),
+          ...migrateNodeBlockProps(getBlockProps(nodePageUid)),
           text: nodeText,
           type: nodePageUid,
         },

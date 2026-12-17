@@ -44,6 +44,7 @@ vi.mock("~/utils/discourseNodeTypeCache", () => ({
 vi.mock("~/components/settings/utils/accessors", () => ({
   getNodeTypePages: () => window.roamAlphaAPI.data.async.fast.q(""),
   LEGACY_SOURCED_FEATURE_FLAG_KEYS: ["Enable left sidebar"],
+  migrateNodeBlockProps: (props: Record<string, unknown>) => props,
   readAllLegacyDiscourseNodeSettings: mocks.readAllLegacyDiscourseNodeSettings,
   readAllLegacyFeatureFlags: mocks.readAllLegacyFeatureFlags,
   readAllLegacyGlobalSettings: mocks.readAllLegacyGlobalSettings,
@@ -347,14 +348,7 @@ describe("legacy settings migration", () => {
       if (uid === "stray-uid") {
         return {
           format: "[[X]] - {content}",
-          specification: [
-            {
-              type: "clause",
-              source: "node",
-              relation: "has title",
-              target: "x",
-            },
-          ],
+          shortcut: 5,
         };
       }
       return {};
@@ -370,7 +364,7 @@ describe("legacy settings migration", () => {
       }),
     );
     expect(droppedValueReports()).toEqual([
-      { label: "Discourse Node (x)", path: "specification" },
+      { label: "Discourse Node (x)", path: "shortcut" },
     ]);
   });
 
