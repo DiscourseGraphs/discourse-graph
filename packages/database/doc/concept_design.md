@@ -96,7 +96,7 @@ CrossAppRelation:
   destination: LocalId | Rid
 ```
 
-`importedFromRid` is the RID of the schema that an imported schema came from. It holds one RID: an imported schema that combines schemas from several spaces is not modeled yet.
+`importedFromRid` is the RID of the schema that an imported schema came from. An imported relation triple with no unique source triple holds the RID of the relation it was imported with. The field holds one RID: an imported schema that combines schemas from several spaces is not modeled yet.
 
 #### Matching of common fields between CrossApp and Concept
 
@@ -210,18 +210,19 @@ Query filter: `.eq("is_relation", true).eq("is_schema", true).not("reference_con
 
 #### Matching of Roam CrossAppRelationTripleSchema and Concept
 
-| CrossAppRelationTripleSchema | Concept                          | value                       |
-| ---------------------------- | -------------------------------- | --------------------------- |
-| `id`                         | `name`                           |                             |
-| -                            | `literal_content->roles`         | `["source", "destination"]` |
-| -                            | `is_schema`                      | true                        |
-| -                            | `schema_id`                      | null                        |
-| -                            | `arity`                          | 2                           |
-| `label`                      | `literal_content->label`         |                             |
-| `complement`                 | `literal_content->complement`    |                             |
-| `sourceType`                 | `reference_content->source`      | ref to Node schema          |
-| `destinationType`            | `reference_content->destination` | ref to Node schema          |
-| -                            | `is_relation`                    | true                        |
+| CrossAppRelationTripleSchema | Concept                            | value                       |
+| ---------------------------- | ---------------------------------- | --------------------------- |
+| `id`                         | `name`                             |                             |
+| -                            | `literal_content->roles`           | `["source", "destination"]` |
+| -                            | `is_schema`                        | true                        |
+| -                            | `schema_id`                        | null                        |
+| -                            | `arity`                            | 2                           |
+| `label`                      | `literal_content->label`           |                             |
+| `complement`                 | `literal_content->complement`      |                             |
+| `sourceType`                 | `reference_content->source`        | ref to Node schema          |
+| `destinationType`            | `reference_content->destination`   | ref to Node schema          |
+| `importedFromRid`            | `literal_content->importedFromRid` | RID                         |
+| -                            | `is_relation`                      | true                        |
 
 Query filter: `.eq("is_relation", true).eq("is_schema", true).not("reference_content->source", "is", "null").is("reference_content->relation_type", "null")`
 

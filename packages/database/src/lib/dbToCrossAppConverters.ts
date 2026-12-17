@@ -223,7 +223,8 @@ export const dbNodeSchemaToCrossApp = ({
     templateTitle: template as string | undefined,
     format: format as string | undefined,
     color: color as string | undefined,
-    importedFromRid: importedFromRid as string | undefined,
+    importedFromRid:
+      typeof importedFromRid === "string" ? importedFromRid : undefined,
     authorId,
     slotDefinitions,
   };
@@ -485,7 +486,8 @@ export const dbRelationTypeSchemaToCrossApp = (
     label: label as string,
     complement: complement as string,
     color: color as string | undefined,
-    importedFromRid: importedFromRid as string | undefined,
+    importedFromRid:
+      typeof importedFromRid === "string" ? importedFromRid : undefined,
     authorId,
   };
 };
@@ -559,7 +561,8 @@ export const dbRelationTripleSchemaToCrossApp = ({
     createdAt: new Date(schema.created + "Z"),
     modifiedAt: new Date(schema.last_modified + "Z"),
     metadata: other,
-    importedFromRid: importedFromRid as string | undefined,
+    importedFromRid:
+      typeof importedFromRid === "string" ? importedFromRid : undefined,
     authorId,
     sourceType,
     destinationType,
