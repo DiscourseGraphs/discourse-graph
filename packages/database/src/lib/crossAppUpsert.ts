@@ -310,7 +310,7 @@ export const findSchemaKindIssues = ({
 }): UpsertIssue[] => {
   const isRelationSchemaById = new Map<LocalId, boolean>([
     ...storedSchemas.flatMap((schema) =>
-      schema.source_local_id === null || schema.is_relation === null
+      schema.source_local_id === null
         ? []
         : [[schema.source_local_id, schema.is_relation] as const],
     ),
