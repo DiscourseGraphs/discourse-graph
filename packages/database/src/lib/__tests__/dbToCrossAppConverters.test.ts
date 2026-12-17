@@ -108,6 +108,20 @@ describe("dbNodeSchemaToCrossApp", () => {
     expect(result.metadata).toEqual({ extra: "kept" });
   });
 
+  it("drops an importedFromRid that is not a string", () => {
+    const schema = baseConcept({
+      literal_content: { importedFromRid: 9, extra: "kept" },
+    });
+    const result = dbNodeSchemaToCrossApp({
+      schema,
+      spaceMap,
+      accountMap,
+      schemaMap: {},
+    });
+    expect(result.importedFromRid).toBeUndefined();
+    expect(result.metadata).toEqual({ extra: "kept" });
+  });
+
   it("splits color out of metadata onto the result", () => {
     const schema = baseConcept({
       literal_content: { color: "#7DA13E", extra: "kept" },
