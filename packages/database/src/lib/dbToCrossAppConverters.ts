@@ -1,6 +1,7 @@
 import {
   CrossAppNodeWithRid,
   CrossAppNodeSchema,
+  CrossAppNodeSchemaWithRid,
   CrossAppRelationTypeSchema,
   CrossAppRelationTripleSchema,
   CrossAppRelation,
@@ -55,7 +56,7 @@ export type DbNodeRow = {
   fullLastModified: string | null;
 };
 
-const getConceptMap = async (
+export const getConceptMap = async (
   client: DGSupabaseClient,
   conceptIds: number[],
   spaceMap: Record<number, string>,
@@ -183,7 +184,7 @@ export const dbNodeSchemaToCrossApp = ({
   spaceMap: Record<number, string>;
   accountMap: Record<number, string>;
   schemaMap: Record<number, string>;
-}): CrossAppNodeSchema => {
+}): CrossAppNodeSchemaWithRid => {
   const referenceContent = (schema.reference_content ?? {}) as Record<
     string,
     number

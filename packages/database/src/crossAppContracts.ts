@@ -30,6 +30,8 @@ export type CrossAppNodeSchema = CrossAppSchemaBase & {
   slotDefinitions?: Record<string, LocalId | undefined>;
 };
 
+export type CrossAppNodeSchemaWithRid = CrossAppNodeSchema & { rid: Rid };
+
 // A relation type schema
 export type CrossAppRelationTypeSchema = CrossAppSchemaBase & {
   label: string;
