@@ -258,7 +258,6 @@ export const mergePersonalSectionsWithAccessor = (
                 text: snapChild.uid,
                 children: legacyChild?.children ?? [],
                 alias: {
-                  uid: legacyChild?.alias.uid,
                   value: snapChild.Alias,
                 },
               };
