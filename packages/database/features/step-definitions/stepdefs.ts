@@ -1772,11 +1772,17 @@ When(
 Then("the discourse context should be:", (table: DataTable) => {
   const entries = (world.discourseContext || []) as DiscourseContextEntry[];
   const actual = entries
-    .map((e) => `${e.relation.localId} ${e.isSource} ${e.node.rid}`)
+    .map(
+      (e) =>
+        `${e.relation.localId}|${e.relation.name}|${e.isSource}|${e.node.rid}`,
+    )
     .sort();
   const expected = table
     .hashes()
-    .map((r) => `${r.relation} ${r.isSource} ${nodeRid(r.space!, r.node!)}`)
+    .map(
+      (r) =>
+        `${r.relation}|${r.name}|${r.isSource}|${nodeRid(r.space!, r.node!)}`,
+    )
     .sort();
   assert.deepEqual(actual, expected);
 });

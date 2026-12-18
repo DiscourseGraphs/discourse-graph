@@ -796,7 +796,7 @@ export const getNodesOfTypeWithRelations = async ({
 };
 
 export type DiscourseContextEntry = {
-  relation: CrossAppRelation;
+  relation: CrossAppRelation & { name: string };
   isSource: boolean;
   node: {
     rid: Rid;
@@ -811,7 +811,7 @@ const singleReference = (value: Json | undefined): number | undefined => {
 };
 
 /**
- * Returns the readable discourse relations that touch one node, whether the node is their source, and the node at the other end.
+ * Returns the readable discourse relations that touch one node with their names, whether the node is their source, and the node at the other end.
  * A self-link yields one entry as source and one as destination; relations with any unreadable part are left out.
  * An unreadable or unknown node gives no entries, the same as a node without relations.
  */
@@ -914,14 +914,14 @@ export const getDiscourseContext = async ({
     conceptMap,
   });
 
-  return convertible.flatMap(({ source, destination }, index) => {
+  return convertible.flatMap(({ relation, source, destination }, index) => {
     const ends: [boolean, number][] = [];
     if (source === nodeId) ends.push([true, destination]);
     if (destination === nodeId) ends.push([false, source]);
     return ends.map(([isSource, otherId]) => {
       const other = linked.get(otherId);
       return {
-        relation: converted[index]!,
+        relation: { ...converted[index]!, name: relation.name },
         isSource,
         node: {
           rid: conceptMap[otherId]!,

@@ -46,13 +46,13 @@ Feature: One-hop discourse context
   Scenario: Source, destination, self-link and same-type relations, without non-relation references
     When a user logged in space s1 calls getDiscourseContext for node ln1 of space s1
     Then the discourse context should be:
-      | relation | isSource | node | space |
-      | lr1      | true     | ln2  | s1    |
-      | lr2      | false    | ln3  | s1    |
-      | lr3      | true     | ln1  | s1    |
-      | lr3      | false    | ln1  | s1    |
-      | lr4      | true     | ln2  | s1    |
-      | lr5      | true     | ln3  | s1    |
+      | relation | name       | isSource | node | space |
+      | lr1      | supports 1 | true     | ln2  | s1    |
+      | lr2      | supports 2 | false    | ln3  | s1    |
+      | lr3      | supports 3 | true     | ln1  | s1    |
+      | lr3      | supports 3 | false    | ln1  | s1    |
+      | lr4      | supports 4 | true     | ln2  | s1    |
+      | lr5      | informs 1  | true     | ln3  | s1    |
 
   Scenario: Relations with an unreadable endpoint or type are left out without failing
     When SpaceAccess are added to the database:
@@ -70,11 +70,11 @@ Feature: One-hop discourse context
       | g1           | s1        | lr5             |
     And a user logged in space s2 calls getDiscourseContext for node ln1 of space s1
     Then the discourse context should be:
-      | relation | isSource | node | space |
-      | lr2      | false    | ln3  | s1    |
-      | lr3      | true     | ln1  | s1    |
-      | lr3      | false    | ln1  | s1    |
-      | lr7      | false    | lm1  | s2    |
+      | relation | name       | isSource | node | space |
+      | lr2      | supports 2 | false    | ln3  | s1    |
+      | lr3      | supports 3 | true     | ln1  | s1    |
+      | lr3      | supports 3 | false    | ln1  | s1    |
+      | lr7      | supports 7 | false    | lm1  | s2    |
 
   Scenario: An unreadable or unknown node RID gives an empty context without failing
     When a user logged in space s2 calls getDiscourseContext for node ln1 of space s1
@@ -88,5 +88,5 @@ Feature: One-hop discourse context
       | g1           | s1        | reader      |
     And a user logged in space s2 calls getDiscourseContext for node lm1 of space s2
     Then the discourse context should be:
-      | relation | isSource | node | space |
-      | lr7      | true     | ln1  | s1    |
+      | relation | name       | isSource | node | space |
+      | lr7      | supports 7 | true     | ln1  | s1    |
