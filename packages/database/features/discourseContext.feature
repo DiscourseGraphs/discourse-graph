@@ -7,6 +7,7 @@ Feature: One-hop discourse context
   Acceptance criteria:
   * Relations where the node is the source and where it is the destination are both returned
   * A relation with an unreadable endpoint or type is left out, and the call does not fail
+  * An unreadable or unknown node RID gives an empty context, and the call does not fail
   * A self-link appears once as source and once as destination
   * Two relations with the same type stay distinct
   * Concepts that refer to the node without being source/destination relations are left out
@@ -43,15 +44,15 @@ Feature: One-hop discourse context
     And user of space s1 adds space s2 to group g1
 
   Scenario: Source, destination, self-link and same-type relations, without non-relation references
-    When a user logged in space s1 calls getDiscourseContext for node n1
+    When a user logged in space s1 calls getDiscourseContext for node ln1 of space s1
     Then the discourse context should be:
-      | relation | isSource | node |
-      | lr1      | true     | n2   |
-      | lr2      | false    | n3   |
-      | lr3      | true     | n1   |
-      | lr3      | false    | n1   |
-      | lr4      | true     | n2   |
-      | lr5      | true     | n3   |
+      | relation | isSource | node | space |
+      | lr1      | true     | ln2  | s1    |
+      | lr2      | false    | ln3  | s1    |
+      | lr3      | true     | ln1  | s1    |
+      | lr3      | false    | ln1  | s1    |
+      | lr4      | true     | ln2  | s1    |
+      | lr5      | true     | ln3  | s1    |
 
   Scenario: Relations with an unreadable endpoint or type are left out without failing
     When SpaceAccess are added to the database:
@@ -67,19 +68,25 @@ Feature: One-hop discourse context
       | g1           | s1        | lr2             |
       | g1           | s1        | lr3             |
       | g1           | s1        | lr5             |
-    And a user logged in space s2 calls getDiscourseContext for node n1
+    And a user logged in space s2 calls getDiscourseContext for node ln1 of space s1
     Then the discourse context should be:
-      | relation | isSource | node |
-      | lr2      | false    | n3   |
-      | lr3      | true     | n1   |
-      | lr3      | false    | n1   |
-      | lr7      | false    | m1   |
+      | relation | isSource | node | space |
+      | lr2      | false    | ln3  | s1    |
+      | lr3      | true     | ln1  | s1    |
+      | lr3      | false    | ln1  | s1    |
+      | lr7      | false    | lm1  | s2    |
+
+  Scenario: An unreadable or unknown node RID gives an empty context without failing
+    When a user logged in space s2 calls getDiscourseContext for node ln1 of space s1
+    Then the discourse context should be empty
+    When a user logged in space s1 calls getDiscourseContext for node lmissing of space s1
+    Then the discourse context should be empty
 
   Scenario: A relation whose type lives in another space is left out without failing
     When SpaceAccess are added to the database:
       | _account_uid | _space_id | permissions |
       | g1           | s1        | reader      |
-    And a user logged in space s2 calls getDiscourseContext for node m1
+    And a user logged in space s2 calls getDiscourseContext for node lm1 of space s2
     Then the discourse context should be:
-      | relation | isSource | node |
-      | lr7      | true     | n1   |
+      | relation | isSource | node | space |
+      | lr7      | true     | ln1  | s1    |

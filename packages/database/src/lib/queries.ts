@@ -1,5 +1,5 @@
 import { PostgrestResponse } from "@supabase/supabase-js";
-import type { CrossAppRelation } from "../crossAppContracts";
+import type { CrossAppRelation, Rid } from "../crossAppContracts";
 import type { Json, Tables } from "../dbTypes";
 import { DGSupabaseClient } from "./client";
 import {
@@ -8,6 +8,7 @@ import {
   getConceptMap,
   getSpaceMap,
 } from "./dbToCrossAppConverters";
+import { ridToSpaceUriAndLocalId } from "./rid";
 
 // Query API Overview:
 //
@@ -29,7 +30,7 @@ import {
 // });
 //
 // // Get discourse context (readable relations touching one node, and whether it is their source)
-// const context = await getDiscourseContext({ supabase, nodeId: 123 });
+// const context = await getDiscourseContext({ supabase, nodeRid: "orn:obsidian.note:vault-id/node-local-id" });
 //
 // // Use the main getConcepts function for complex queries
 // const results = await getConcepts({
@@ -798,10 +799,9 @@ export type DiscourseContextEntry = {
   relation: CrossAppRelation;
   isSource: boolean;
   node: {
-    id: number;
-    rid: string;
+    rid: Rid;
     name: string | null;
-    nodeType: string | undefined;
+    nodeType: Rid | undefined;
   };
 };
 
@@ -813,14 +813,35 @@ const singleReference = (value: Json | undefined): number | undefined => {
 /**
  * Returns the readable discourse relations that touch one node, whether the node is their source, and the node at the other end.
  * A self-link yields one entry as source and one as destination; relations with any unreadable part are left out.
+ * An unreadable or unknown node gives no entries, the same as a node without relations.
  */
 export const getDiscourseContext = async ({
   supabase,
-  nodeId,
+  nodeRid,
 }: {
   supabase: DGSupabaseClient;
-  nodeId: number;
+  nodeRid: Rid;
 }): Promise<DiscourseContextEntry[]> => {
+  const { spaceUri, sourceLocalId } = ridToSpaceUriAndLocalId(nodeRid);
+  const spaceResponse = await supabase
+    .from("my_spaces")
+    .select("id")
+    .eq("url", spaceUri)
+    .maybeSingle();
+  if (spaceResponse.error) throw spaceResponse.error;
+  if (!spaceResponse.data?.id) return [];
+  const nodeResponse = await supabase
+    .from("my_concepts")
+    .select("id")
+    .eq("space_id", spaceResponse.data.id)
+    .eq("source_local_id", sourceLocalId)
+    .eq("is_schema", false)
+    .eq("is_relation", false)
+    .maybeSingle();
+  if (nodeResponse.error) throw nodeResponse.error;
+  const nodeId = nodeResponse.data?.id;
+  if (typeof nodeId !== "number") return [];
+
   const relationsResponse = await supabase
     .from("my_concepts")
     .select("*")
@@ -903,7 +924,6 @@ export const getDiscourseContext = async ({
         relation: converted[index]!,
         isSource,
         node: {
-          id: otherId,
           rid: conceptMap[otherId]!,
           name: other?.name ?? null,
           nodeType: conceptMap[other?.schema_id ?? 0],
