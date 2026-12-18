@@ -188,8 +188,15 @@ export const dbNodeSchemaToCrossApp = ({
     string,
     number
   >;
-  const { template, template_content, roles, format, color, ...other } =
-    schema.literal_content as Record<string, Json>;
+  const {
+    template,
+    template_content,
+    roles,
+    format,
+    color,
+    importedFromRid,
+    ...other
+  } = schema.literal_content as Record<string, Json>;
   const authorId = accountMap[schema.author_id || 0];
   if (authorId === undefined) throw new Error("Missing author");
   const spaceUrl = spaceMap[schema.space_id];
@@ -216,6 +223,8 @@ export const dbNodeSchemaToCrossApp = ({
     templateTitle: template as string | undefined,
     format: format as string | undefined,
     color: color as string | undefined,
+    importedFromRid:
+      typeof importedFromRid === "string" ? importedFromRid : undefined,
     authorId,
     slotDefinitions,
   };
@@ -457,7 +466,7 @@ export const dbRelationTypeSchemaToCrossApp = (
   accountMap: Record<number, string>,
 ): CrossAppRelationTypeSchema => {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { roles, label, complement, color, ...other } =
+  const { roles, label, complement, color, importedFromRid, ...other } =
     schema.literal_content as Record<string, Json>;
   const authorId = accountMap[schema.author_id || 0];
   if (authorId === undefined) throw new Error("Missing author");
@@ -477,6 +486,8 @@ export const dbRelationTypeSchemaToCrossApp = (
     label: label as string,
     complement: complement as string,
     color: color as string | undefined,
+    importedFromRid:
+      typeof importedFromRid === "string" ? importedFromRid : undefined,
     authorId,
   };
 };
@@ -517,7 +528,7 @@ export const dbRelationTripleSchemaToCrossApp = ({
   conceptMap: Record<number, string>;
 }): CrossAppRelationTripleSchema => {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { roles, label, complement, ...other } =
+  const { roles, label, complement, importedFromRid, ...other } =
     schema.literal_content as Record<string, Json>;
   const authorId = accountMap[schema.author_id || 0];
   if (authorId === undefined) throw new Error("Missing author");
@@ -550,6 +561,8 @@ export const dbRelationTripleSchemaToCrossApp = ({
     createdAt: new Date(schema.created + "Z"),
     modifiedAt: new Date(schema.last_modified + "Z"),
     metadata: other,
+    importedFromRid:
+      typeof importedFromRid === "string" ? importedFromRid : undefined,
     authorId,
     sourceType,
     destinationType,

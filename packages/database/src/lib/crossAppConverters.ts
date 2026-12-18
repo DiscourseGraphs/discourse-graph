@@ -111,6 +111,7 @@ export const crossAppNodeSchemaToDbConcept = (
     format: node.format,
     color: node.color,
     roles: slots.length > 0 ? slots : undefined,
+    importedFromRid: node.importedFromRid,
   });
   const referenceContent = slots.length ? node.slotDefinitions : undefined;
   const spaceUri = node.rid
@@ -147,6 +148,7 @@ export const crossAppRelationTypeSchemaToDbConcept = (
       label: node.label,
       complement: node.complement,
       color: node.color,
+      importedFromRid: node.importedFromRid,
     }),
     created: node.createdAt?.toISOString(),
     last_modified: node.modifiedAt?.toISOString(),
@@ -175,6 +177,7 @@ export const crossAppRelationTripleSchemaToDbConcept = (
       roles: ["source", "destination"],
       label,
       complement,
+      importedFromRid: node.importedFromRid,
     }),
     local_reference_content: {
       relation_type: node.relation,
