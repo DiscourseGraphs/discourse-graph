@@ -167,8 +167,6 @@ export const discourseNodeInstanceToLocalConcept = ({
   nodeTypesById: Record<string, DiscourseNode>;
   changedContent?: ChangedNodeContent;
 }): LocalConceptDataInput => {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- exclude the ids from source_data
-  const { nodeInstanceId, nodeTypeId, ...otherData } = nodeData.frontmatter;
   const { contents_inline: convertedContents = [], ...concept } =
     crossAppNodeToDbConcept(
       nodeInstanceToCrossApp({
@@ -197,7 +195,6 @@ export const discourseNodeInstanceToLocalConcept = ({
     literal_content: {
       ...(concept.literal_content as Record<string, Json>),
       label: nodeData.file.basename,
-      source_data: otherData as unknown as Json,
     },
     ...(contents.length > 0 ? { contents_inline: contents } : {}),
   };
