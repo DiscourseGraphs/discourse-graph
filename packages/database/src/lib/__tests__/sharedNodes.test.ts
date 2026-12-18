@@ -5,6 +5,7 @@ import {
   getSharedNodeByRid,
   getSharedNodeSpace,
   listGroupSharedNodes,
+  SharedNodeUnreadableError,
   type SharedNodeRows,
 } from "../sharedNodes";
 
@@ -213,9 +214,11 @@ describe("getSharedNodeByRid", () => {
     async ({ direct }) => {
       const { client } = makeClient({ space: spaces[0]!, direct });
 
-      await expect(getSharedNodeByRid({ client, rid })).rejects.toThrow(
+      const read = getSharedNodeByRid({ client, rid });
+      await expect(read).rejects.toThrow(
         `${rid} is shared but could not be read`,
       );
+      await expect(read).rejects.toBeInstanceOf(SharedNodeUnreadableError);
     },
   );
 
