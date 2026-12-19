@@ -11,13 +11,16 @@ import {
 
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@repo/database/dbTypes";
-import { getSupabaseSettings } from "~/utils/supabase/settings";
+import {
+  getSupabaseSettings,
+  SupabaseConfigurationError,
+} from "~/utils/supabase/settings";
 
 // Never share a plugin session or another request's project on the server.
 const createSpaceClient = () => {
   const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = getSupabaseSettings();
   if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY)
-    throw new Error("Missing Supabase configuration");
+    throw new SupabaseConfigurationError();
   return createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     auth: {
       persistSession: false,

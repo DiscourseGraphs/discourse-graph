@@ -1,12 +1,18 @@
 import { readFileSync } from "node:fs";
 import { parse } from "dotenv";
 
+export class SupabaseConfigurationError extends Error {
+  constructor() {
+    super("Supabase configuration unavailable");
+  }
+}
+
 const readSettings = (path: string): Record<string, string> => {
   try {
     return parse(readFileSync(/* turbopackIgnore: true */ path));
   } catch {
     // Never send the local filesystem path to an API caller.
-    throw new Error("Supabase configuration unavailable");
+    throw new SupabaseConfigurationError();
   }
 };
 

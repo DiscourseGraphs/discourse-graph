@@ -168,7 +168,7 @@ it("creates spaces only on the selected project, including after a file change",
           }),
         }),
       );
-    expect((await request()).ok).toBe(false);
+    expect((await request()).status).toBe(503);
     expect(send).not.toHaveBeenCalled();
     for (const project of ["first", "second"]) {
       const url = "https://" + project + ".invalid";
@@ -186,3 +186,23 @@ it("creates spaces only on the selected project, including after a file change",
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it.each([contentBatch, embeddingBatch])(
+  "reports unavailable settings separately from bad input",
+  async (post) => {
+    const request = () =>
+      post(
+        new NextRequest("https://example.org/batch", {
+          method: "POST",
+          body: "[]",
+        }),
+      );
+    vi.stubEnv("DG_SUPABASE_SETTINGS_FILE", "missing-settings-file");
+    expect((await request()).status).toBe(503);
+    vi.stubEnv("DG_SUPABASE_SETTINGS_FILE", undefined);
+    vi.stubEnv("SUPABASE_URL", "https://selected.invalid");
+    vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "");
+    expect((await request()).status).toBe(503);
+    expect(createServerClient).not.toHaveBeenCalled();
+  },
+);
