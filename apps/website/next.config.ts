@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import nextra from "nextra";
 import type { NextConfig } from "next";
 import type { RouteHas } from "next/dist/lib/load-custom-routes";
@@ -7,7 +8,18 @@ import { DOCS_REDIRECTS } from "./docsRouteMap";
 config();
 
 const variant = getVariant();
-const useEnvironment = variant === "implicit" || variant === "none";
+// next start may select a different project from next build. Keep the file
+// location even if database setup has not created it yet.
+if (variant === "implicit" || variant === "none") {
+  delete process.env.DG_SUPABASE_SETTINGS_FILE;
+} else {
+  process.env.DG_SUPABASE_SETTINGS_FILE = resolve(
+    __dirname,
+    "../../packages/database",
+    `.env.${variant}`,
+  );
+}
+
 const withNextra = nextra({
   contentDirBasePath: "/docs",
   defaultShowCopyCode: true,
@@ -42,11 +54,6 @@ const nextConfig: NextConfig = {
 
   turbopack: {
     resolveAlias: {
-      // Keep the dynamic file reader out of environment-only deployments.
-      // Read the values at request time so promoting a build cannot freeze them.
-      ...(useEnvironment
-        ? { "~/utils/supabase/settings": "./app/utils/supabase/environment.ts" }
-        : {}),
       "next-mdx-import-source-file": "./mdx-components.tsx",
     },
   },

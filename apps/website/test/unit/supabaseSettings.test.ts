@@ -4,16 +4,13 @@ import { join } from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { createBrowserClient, createServerClient } from "@supabase/ssr";
-import { envFilePath, getVariant } from "@repo/database/dbDotEnv";
+import { GET } from "~/api/supabase/env/route";
+import { POST } from "~/api/supabase/document/route";
 import { createClient as browser } from "~/utils/supabase/client";
 import { createClient as server } from "~/utils/supabase/server";
 import { getSupabaseSettings } from "~/utils/supabase/settings";
 import { proxy } from "../../proxy";
 
-vi.mock("@repo/database/dbDotEnv", () => ({
-  getVariant: vi.fn(),
-  envFilePath: vi.fn(),
-}));
 vi.mock("next/headers", () => ({ cookies: () => Promise.resolve({}) }));
 vi.mock("@supabase/ssr", () => ({
   createBrowserClient: vi.fn(),
@@ -27,6 +24,7 @@ const auth = () => proxy(new NextRequest("https://example.org/auth/group"));
 afterEach(() => {
   vi.resetAllMocks();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 it.each(["local", "branch"] as const)(
@@ -34,15 +32,37 @@ it.each(["local", "branch"] as const)(
   async (variant) => {
     const dir = mkdtempSync(join(tmpdir(), "supabase-settings-"));
     try {
-      vi.mocked(getVariant).mockReturnValue(variant);
+      vi.stubEnv("SUPABASE_USE_DB", variant);
+      const path = join(dir, ".env." + variant);
+      vi.stubEnv("GITHUB_TEST", "test");
+      vi.stubEnv("DG_SUPABASE_SETTINGS_FILE", undefined);
+      vi.resetModules();
+      await import("../../next.config");
+      // eslint-disable-next-line turboPlugin/no-undeclared-env-vars -- Assert the derived Next setting, not a build input.
+      expect(process.env.DG_SUPABASE_SETTINGS_FILE).toBe(
+        join(process.cwd(), "../../packages/database", ".env." + variant),
+      );
+      vi.stubEnv("DG_SUPABASE_SETTINGS_FILE", path);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((url: string) => {
+          expect(url).toBe("/api/supabase/env");
+          return Promise.resolve(GET());
+        }),
+      );
       vi.stubEnv("SUPABASE_URL", "https://other.invalid");
       vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "other-key");
-      vi.mocked(envFilePath).mockReturnValue(null);
-      await expect(auth()).rejects.toThrow("Waiting for Supabase");
-      await expect(server()).rejects.toThrow("Waiting for Supabase");
+      await expect(browser()).rejects.toThrow(
+        "Supabase configuration unavailable",
+      );
+      await expect(auth()).rejects.toThrow(
+        "Supabase configuration unavailable",
+      );
+      await expect(server()).rejects.toThrow(
+        "Supabase configuration unavailable",
+      );
       expect(createServerClient).not.toHaveBeenCalled();
 
-      const path = join(dir, ".env." + variant);
       const url = "https://selected.invalid";
       writeFileSync(
         path,
@@ -50,7 +70,10 @@ it.each(["local", "branch"] as const)(
           url +
           "\nSUPABASE_PUBLISHABLE_KEY=selected-key\nPRIVATE=secret",
       );
-      vi.mocked(envFilePath).mockReturnValue(path);
+      expect(await GET().json()).toEqual({
+        SUPABASE_URL: url,
+        SUPABASE_PUBLISHABLE_KEY: "selected-key",
+      });
       for (const key of ["other-key", "", undefined]) {
         vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", key);
         await auth();
@@ -60,8 +83,10 @@ it.each(["local", "branch"] as const)(
           SUPABASE_URL: url,
           SUPABASE_PUBLISHABLE_KEY: "selected-key",
         });
-        browser(settings);
-        expect(createBrowserClient).toHaveBeenCalledWith(url, "selected-key");
+        await browser();
+        expect(createBrowserClient).toHaveBeenCalledWith(url, "selected-key", {
+          isSingleton: false,
+        });
       }
       expect(createServerClient).toHaveBeenCalledTimes(6);
       for (const [project, key] of vi.mocked(createServerClient).mock.calls) {
@@ -74,7 +99,7 @@ it.each(["local", "branch"] as const)(
 );
 
 it("reads runtime values on each request and rejects incomplete pairs", async () => {
-  vi.mocked(getVariant).mockReturnValue("implicit");
+  vi.stubEnv("DG_SUPABASE_SETTINGS_FILE", undefined);
   vi.stubEnv("SUPABASE_URL", "https://runtime.invalid");
   vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "");
   await expect(auth()).rejects.toThrow("Configuration error");
@@ -86,5 +111,19 @@ it("reads runtime values on each request and rejects incomplete pairs", async ()
     "runtime-key",
     expect.anything(),
   );
-  expect(envFilePath).not.toHaveBeenCalled();
+});
+
+it("validates an invalid document before starting database access", async () => {
+  vi.stubEnv("DG_SUPABASE_SETTINGS_FILE", "missing-settings-file");
+  const result = await POST(
+    new NextRequest("https://example.org/api/supabase/document", {
+      method: "POST",
+      body: "{}",
+    }),
+  );
+  expect(result.status).toBe(400);
+  expect(await result.json()).toMatchObject({
+    error: "Missing required author_id field.",
+  });
+  expect(createServerClient).not.toHaveBeenCalled();
 });
