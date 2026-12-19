@@ -51,6 +51,10 @@ Example: find all claims and display their "Evidence" discourse attributes (numb
 
 ![](/docs/roam/query-drawer-advanced3.png)
 
+## Put a query in a block
+
+To keep a query beside the notes it helps you interpret, focus an empty block and run **DG: Query block - Create** from the command palette. The command replaces the block text with `{{query block}}`. Set the conditions in the query editor and click **Query** to display the results on that page.
+
 ## Naming a query
 
 You can name a query if you like!
