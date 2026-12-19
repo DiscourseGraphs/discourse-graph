@@ -1,14 +1,17 @@
 import { createBrowserClient } from "@supabase/ssr";
 import type { Database } from "@repo/database/dbTypes";
+import type { getSupabaseSettings } from "./settings";
 
-export const createClient = () => {
-  if (
-    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-  )
+// Pass the selected public pair from the server instead of embedding
+// the build machine's environment in the browser bundle.
+export const createClient = ({
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY,
+}: ReturnType<typeof getSupabaseSettings>) => {
+  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY)
     throw new Error("Configuration error: supabase variables not configured.");
   return createBrowserClient<Database, "public">(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY,
   );
 };

@@ -1,13 +1,13 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import type { Database } from "@repo/database/dbTypes";
-import { envContents } from "@repo/database/dbDotEnv";
+import { getSupabaseSettings } from "~/utils/supabase/settings";
 
 // This is a supabase client to be used in a server process such as NextJS
 // Inspired by https://supabase.com/ui/docs/nextjs/password-based-auth
 
 export const createClient = async () => {
-  const dbEnv = envContents();
+  const dbEnv = getSupabaseSettings();
   const cookieStore = await cookies();
   const supabaseUrl = dbEnv.SUPABASE_URL;
   const supabaseKey = dbEnv.SUPABASE_PUBLISHABLE_KEY;

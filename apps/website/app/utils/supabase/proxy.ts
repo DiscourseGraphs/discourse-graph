@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { envContents } from "@repo/database/dbDotEnv";
+import { getSupabaseSettings } from "~/utils/supabase/settings";
 
 // This would allow to create Next pages gated by a login middleware,
 // as described here: https://supabase.com/docs/guides/auth/server-side/creating-a-client
@@ -9,10 +9,10 @@ export const updateSession = async (request: NextRequest) => {
   let supabaseResponse = NextResponse.next({
     request,
   });
-  const dbEnv = envContents();
+  const dbEnv = getSupabaseSettings();
   const supabaseUrl = dbEnv.SUPABASE_URL;
   const supabaseKey = dbEnv.SUPABASE_PUBLISHABLE_KEY;
-  if (supabaseUrl === undefined || supabaseKey === undefined)
+  if (!supabaseUrl || !supabaseKey)
     throw new Error("Configuration error: supabase variables not configured.");
 
   // With Fluid compute, don't put this client in a global environment

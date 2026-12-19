@@ -1,16 +1,13 @@
 import nextra from "nextra";
 import type { NextConfig } from "next";
 import type { RouteHas } from "next/dist/lib/load-custom-routes";
-import { config } from "@repo/database/dbDotEnv";
+import { config, getVariant } from "@repo/database/dbDotEnv";
 import { DOCS_REDIRECTS } from "./docsRouteMap";
 
 config();
 
-// expose supabase credentials to the client
-process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY =
-  process.env.SUPABASE_PUBLISHABLE_KEY;
-process.env.NEXT_PUBLIC_SUPABASE_URL = process.env.SUPABASE_URL;
-
+const variant = getVariant();
+const useEnvironment = variant === "implicit" || variant === "none";
 const withNextra = nextra({
   contentDirBasePath: "/docs",
   defaultShowCopyCode: true,
@@ -45,6 +42,11 @@ const nextConfig: NextConfig = {
 
   turbopack: {
     resolveAlias: {
+      // Keep the dynamic file reader out of environment-only deployments.
+      // Read the values at request time so promoting a build cannot freeze them.
+      ...(useEnvironment
+        ? { "~/utils/supabase/settings": "./app/utils/supabase/environment.ts" }
+        : {}),
       "next-mdx-import-source-file": "./mdx-components.tsx",
     },
   },
