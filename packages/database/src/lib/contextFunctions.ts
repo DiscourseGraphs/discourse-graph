@@ -125,19 +125,28 @@ const createSingletonClient = (uniqueKey: string): DGSupabaseClient | null => {
   return client;
 };
 
-export const fetchOrCreateSpaceDirect = async (
+const getPluginSpaceClient = (
   data: SpaceCreationInput,
-): Promise<PostgrestSingleResponse<SpaceRecord>> => {
-  const error = spaceValidator(data);
-  if (error !== null) return asPostgrestFailure(error, "invalid space");
-  data.url = data.url.trim().replace(/\/$/, "");
+): DGSupabaseClient | null => {
   // Distinguish local, or various supabase branches
   const supabaseUrlFirstFragment = new URL(
     process.env.SUPABASE_URL || "http://null",
   ).hostname.split(".")[0];
   const urlSlug =
     supabaseUrlFirstFragment + ":" + data.name.replaceAll(/\W/g, "");
-  const supabase = createSingletonClient(urlSlug);
+  return createSingletonClient(urlSlug);
+};
+
+export const fetchOrCreateSpaceDirect = async (
+  data: SpaceCreationInput,
+  getClient: (
+    space: SpaceCreationInput,
+  ) => DGSupabaseClient | null = getPluginSpaceClient,
+): Promise<PostgrestSingleResponse<SpaceRecord>> => {
+  const error = spaceValidator(data);
+  if (error !== null) return asPostgrestFailure(error, "invalid space");
+  data.url = data.url.trim().replace(/\/$/, "");
+  const supabase = getClient(data);
   if (!supabase) return asPostgrestFailure("No database", "");
   const session = await supabase.auth.getSession();
   if (session.data.session) {

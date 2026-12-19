@@ -9,6 +9,9 @@ import { POST } from "~/api/supabase/document/route";
 import { createClient as browser } from "~/utils/supabase/client";
 import { createClient as server } from "~/utils/supabase/server";
 import { getSupabaseSettings } from "~/utils/supabase/settings";
+import { POST as space } from "~/api/supabase/space/route";
+import { POST as contentBatch } from "~/api/supabase/content/batch/route";
+import { POST as embeddingBatch } from "~/api/supabase/content-embedding/batch/route";
 import { proxy } from "../../proxy";
 
 vi.mock("next/headers", () => ({ cookies: () => Promise.resolve({}) }));
@@ -126,4 +129,60 @@ it("validates an invalid document before starting database access", async () => 
     error: "Missing required author_id field.",
   });
   expect(createServerClient).not.toHaveBeenCalled();
+});
+
+it.each([contentBatch, embeddingBatch])(
+  "rejects malformed batches before database access",
+  async (post) => {
+    vi.stubEnv("DG_SUPABASE_SETTINGS_FILE", "missing-settings-file");
+    const result = await post(
+      new NextRequest("https://example.org/batch", {
+        method: "POST",
+        body: "{}",
+      }),
+    );
+    expect(result.status).toBe(400);
+    expect(await result.text()).toContain("must be an array");
+    expect(createServerClient).not.toHaveBeenCalled();
+  },
+);
+
+it("creates spaces only on the selected project, including after a file change", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "space-project-"));
+  try {
+    const path = join(dir, ".env.branch");
+    vi.stubEnv("DG_SUPABASE_SETTINGS_FILE", path);
+    vi.stubEnv("SUPABASE_URL", "https://shell.invalid");
+    vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "shell-key");
+    const send = vi.fn(() => Promise.resolve(Response.json({ id: 1 })));
+    vi.stubGlobal("fetch", send);
+    const request = () =>
+      space(
+        new NextRequest("https://example.org/space", {
+          method: "POST",
+          body: JSON.stringify({
+            name: "test",
+            platform: "Roam",
+            url: "https://test.invalid",
+            password: "test-only",
+          }),
+        }),
+      );
+    expect((await request()).ok).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    for (const project of ["first", "second"]) {
+      const url = "https://" + project + ".invalid";
+      writeFileSync(
+        path,
+        "SUPABASE_URL=" + url + "\nSUPABASE_PUBLISHABLE_KEY=" + project,
+      );
+      expect((await request()).status).toBe(200);
+      expect(send).toHaveBeenLastCalledWith(
+        url + "/functions/v1/create-space",
+        expect.anything(),
+      );
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
