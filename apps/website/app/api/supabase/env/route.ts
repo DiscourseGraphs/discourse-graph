@@ -1,22 +1,22 @@
-import { NextResponse, NextRequest } from "next/server";
-import {
-  handleRouteError,
-  defaultOptionsHandler,
-} from "~/utils/supabase/apiUtils";
+import { NextResponse } from "next/server";
+import { getSupabaseSettings } from "~/utils/supabase/settings";
+import { defaultOptionsHandler } from "~/utils/supabase/apiUtils";
 
-export const GET = (request: NextRequest): NextResponse => {
+export const GET = (): NextResponse => {
   try {
-    const { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_PUBLISHABLE_KEY } =
-      process.env;
-    if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY)
-      return new NextResponse("Missing variables", { status: 500 });
-    return NextResponse.json(
-      { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_PUBLISHABLE_KEY },
-      { status: 200 },
-    );
-  } catch (e: unknown) {
-    return handleRouteError(request, e, "/api/supabase/env");
+    const settings = getSupabaseSettings();
+    if (settings.SUPABASE_URL && settings.SUPABASE_PUBLISHABLE_KEY) {
+      return NextResponse.json(settings, {
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
+  } catch {
+    // The selected database file may still be generated during startup.
   }
+  return new NextResponse("Supabase configuration unavailable", {
+    status: 503,
+    headers: { "Cache-Control": "no-store" },
+  });
 };
 
 export const OPTIONS = defaultOptionsHandler;

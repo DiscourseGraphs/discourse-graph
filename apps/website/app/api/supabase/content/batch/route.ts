@@ -28,10 +28,8 @@ const batchInsertContentProcess = async (
 };
 
 export const POST = async (request: NextRequest): Promise<NextResponse> => {
-  const supabase = await createClient();
-
   try {
-    const body: ContentDataInput[] = await request.json();
+    const body = (await request.json()) as ContentDataInput[];
     if (!Array.isArray(body)) {
       return createApiResponse(
         request,
@@ -42,6 +40,7 @@ export const POST = async (request: NextRequest): Promise<NextResponse> => {
       );
     }
 
+    const supabase = await createClient();
     const result = await batchInsertContentProcess(supabase, body);
 
     return createApiResponse(request, result);

@@ -20,7 +20,6 @@ import {
 const DEFAULT_MODEL = "openai_text_embedding_3_small_1536";
 
 const processAndCreateEmbedding = async (
-  supabasePromise: ReturnType<typeof createClient>,
   data: ContentEmbeddingVecTablesInsert,
 ): Promise<PostgrestSingleResponse<ContentEmbeddingVecTables>> => {
   const processed = embeddingInputProcessing(data);
@@ -32,7 +31,7 @@ const processAndCreateEmbedding = async (
     processedItem.model === undefined
   )
     return asPostgrestFailure(error || "unknown error", "valid");
-  const supabase = await supabasePromise;
+  const supabase = await createClient();
   const tableData =
     KNOWN_EMBEDDING_TABLES[processedItem.model || DEFAULT_MODEL];
 
@@ -75,11 +74,9 @@ const processAndCreateEmbedding = async (
 };
 
 export const POST = async (request: NextRequest): Promise<NextResponse> => {
-  const supabasePromise = createClient();
-
   try {
     const body = (await request.json()) as ContentEmbeddingVecTablesInsert;
-    const result = await processAndCreateEmbedding(supabasePromise, body);
+    const result = await processAndCreateEmbedding(body);
     return createApiResponse(request, result);
   } catch (e: unknown) {
     return handleRouteError(request, e, `/api/supabase/content-embedding`);
