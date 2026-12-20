@@ -73,6 +73,7 @@ const ClickableInfoDetails = ({
         aria-label="Details"
         aria-expanded={isOpen}
         aria-controls={isOpen ? detailsId : undefined}
+        aria-describedby={isOpen ? detailsId : undefined}
         onClick={() => setIsOpen((open) => !open)}
         onKeyDown={(event) => {
           if (event.key === "Escape" && isOpen) setIsOpen(false);
@@ -84,7 +85,7 @@ const ClickableInfoDetails = ({
       {isOpen && (
         <div
           id={detailsId}
-          className="border-modifier-border text-normal absolute left-0 top-full z-50 mt-1 w-max max-w-full rounded border bg-primary p-2 text-xs shadow-md [overflow-wrap:anywhere]"
+          className="border-modifier-border text-normal absolute left-0 top-full z-50 mt-1 w-max max-w-full rounded border border-solid bg-primary p-2 text-xs shadow-md [overflow-wrap:anywhere]"
         >
           {content}
         </div>
