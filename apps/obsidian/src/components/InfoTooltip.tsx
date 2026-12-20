@@ -54,12 +54,17 @@ const ClickableInfoDetails = ({
     // Capture phase, so views that stop pointer events (such as a canvas) still close the details.
     const dismissalDocument = getDismissalDocument(containerRef.current);
     dismissalDocument.addEventListener("pointerdown", handlePointerDown, true);
+    // The listener above belongs to the old window once the view moves to another one.
+    const stopWatchingWindow = containerRef.current?.onWindowMigrated(() =>
+      setIsOpen(false),
+    );
     return () => {
       dismissalDocument.removeEventListener(
         "pointerdown",
         handlePointerDown,
         true,
       );
+      stopWatchingWindow?.();
     };
   }, [isOpen]);
 
@@ -67,7 +72,13 @@ const ClickableInfoDetails = ({
   // icon, so the caller decides how wide they may grow in a narrow pane.
   // `--no-tooltip` stops Obsidian from showing the aria-label as a hover tooltip over the details.
   return (
-    <span ref={containerRef} className="inline-flex">
+    <span
+      ref={containerRef}
+      className="inline-flex"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && isOpen) setIsOpen(false);
+      }}
+    >
       <button
         type="button"
         aria-label="Details"
@@ -75,9 +86,6 @@ const ClickableInfoDetails = ({
         aria-controls={isOpen ? detailsId : undefined}
         aria-describedby={isOpen ? detailsId : undefined}
         onClick={() => setIsOpen((open) => !open)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && isOpen) setIsOpen(false);
-        }}
         className={`${ICON_BUTTON_CLASS} [--no-tooltip:true]`}
       >
         <InfoIcon />
@@ -85,7 +93,9 @@ const ClickableInfoDetails = ({
       {isOpen && (
         <div
           id={detailsId}
-          className="border-modifier-border text-normal absolute left-0 top-full z-50 mt-1 w-max max-w-full rounded border border-solid bg-primary p-2 text-xs shadow-md [overflow-wrap:anywhere]"
+          // Focusable so a click on the text keeps focus here and Escape still closes it.
+          tabIndex={-1}
+          className="border-modifier-border text-normal absolute left-0 top-full z-50 mt-1 w-max max-w-full rounded border border-solid bg-primary p-2 text-xs shadow-md outline-none [overflow-wrap:anywhere]"
         >
           {content}
         </div>
