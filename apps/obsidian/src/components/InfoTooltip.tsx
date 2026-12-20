@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactElement, useEffect, useId, useRef, useState } from "react";
 import { setIcon, setTooltip } from "obsidian";
 
 type InfoTooltipProps = {
@@ -22,14 +22,23 @@ export const shouldCloseInfoDetails = ({
   return !container?.contains(event.target);
 };
 
-const InfoIcon = () => (
+// Obsidian can move this view into a pop-out window, which has its own document.
+export const getDismissalDocument = (
+  container: Pick<Node, "ownerDocument"> | null,
+): Document => container?.ownerDocument ?? document;
+
+const InfoIcon = (): ReactElement => (
   <div ref={(el) => (el && setIcon(el, "info")) || undefined} />
 );
 
 const ICON_BUTTON_CLASS =
   "clickable-icon text-muted hover:text-normal flex h-4 w-4 items-center justify-center";
 
-const ClickableInfoDetails = ({ content }: { content: string }) => {
+const ClickableInfoDetails = ({
+  content,
+}: {
+  content: string;
+}): ReactElement => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLSpanElement>(null);
   const detailsId = useId();
@@ -37,7 +46,7 @@ const ClickableInfoDetails = ({ content }: { content: string }) => {
   useEffect(() => {
     if (!isOpen) return;
 
-    const handlePointerDown = (event: PointerEvent) => {
+    const handlePointerDown = (event: PointerEvent): void => {
       if (
         shouldCloseInfoDetails({
           event: { type: "pointerdown", target: event.target as Node | null },
@@ -47,7 +56,7 @@ const ClickableInfoDetails = ({ content }: { content: string }) => {
         setIsOpen(false);
       }
     };
-    const handleKeyDown = (event: KeyboardEvent) => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
       if (
         shouldCloseInfoDetails({
           event: { type: "keydown", key: event.key },
@@ -58,16 +67,18 @@ const ClickableInfoDetails = ({ content }: { content: string }) => {
       }
     };
 
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
+    const dismissalDocument = getDismissalDocument(containerRef.current);
+    dismissalDocument.addEventListener("pointerdown", handlePointerDown);
+    dismissalDocument.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
+      dismissalDocument.removeEventListener("pointerdown", handlePointerDown);
+      dismissalDocument.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen]);
 
   // The details are positioned against the caller's nearest positioned ancestor, not this
   // icon, so the caller decides how wide they may grow in a narrow pane.
+  // `--no-tooltip` stops Obsidian from showing the aria-label as a hover tooltip over the details.
   return (
     <span ref={containerRef} className="inline-flex">
       <button
@@ -76,14 +87,14 @@ const ClickableInfoDetails = ({ content }: { content: string }) => {
         aria-expanded={isOpen}
         aria-controls={isOpen ? detailsId : undefined}
         onClick={() => setIsOpen((open) => !open)}
-        className={ICON_BUTTON_CLASS}
+        className={`${ICON_BUTTON_CLASS} [--no-tooltip:true]`}
       >
         <InfoIcon />
       </button>
       {isOpen && (
         <div
           id={detailsId}
-          className="border-modifier-border text-normal absolute left-0 top-full z-50 mt-1 w-max max-w-full rounded border bg-primary p-2 text-xs shadow-md"
+          className="border-modifier-border text-normal absolute left-0 top-full z-50 mt-1 w-max max-w-full rounded border bg-primary p-2 text-xs shadow-md [overflow-wrap:anywhere]"
         >
           {content}
         </div>
@@ -92,7 +103,10 @@ const ClickableInfoDetails = ({ content }: { content: string }) => {
   );
 };
 
-export const InfoTooltip = ({ content, openOnClick }: InfoTooltipProps) => {
+export const InfoTooltip = ({
+  content,
+  openOnClick,
+}: InfoTooltipProps): ReactElement => {
   if (openOnClick) return <ClickableInfoDetails content={content} />;
 
   return (

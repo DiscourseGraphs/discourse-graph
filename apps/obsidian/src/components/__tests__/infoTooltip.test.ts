@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { shouldCloseInfoDetails } from "~/components/InfoTooltip";
+import {
+  getDismissalDocument,
+  shouldCloseInfoDetails,
+} from "~/components/InfoTooltip";
 
 const trigger = { id: "trigger" } as unknown as Node;
 const details = { id: "details" } as unknown as Node;
@@ -59,5 +62,15 @@ describe("shouldCloseInfoDetails", () => {
     expect(
       shouldCloseInfoDetails({ event: { type: "keydown", key }, container }),
     ).toBe(false);
+  });
+});
+
+describe("getDismissalDocument", () => {
+  it("listens on the pop-out window that holds the control", () => {
+    const popoutDocument = { id: "popout" } as unknown as Document;
+
+    expect(getDismissalDocument({ ownerDocument: popoutDocument })).toBe(
+      popoutDocument,
+    );
   });
 });
