@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getSourceDates } from "~/utils/sourceDates";
+import { getSourceDates } from "~/components/sourceDates";
 
 const CREATED = Date.UTC(2026, 6, 26, 15, 30);
 const MODIFIED = Date.UTC(2026, 9, 11, 9, 5);
@@ -33,10 +33,9 @@ describe("getSourceDates", () => {
   });
 
   it("keeps the full timestamp for the hover title", () => {
-    const dates = importedDates();
-
-    expect(dates?.createdAt.title).toMatch(/^Jul 26, 2026, 3:30\sPM$/);
-    expect(dates?.createdAt.dateTime).toBe("2026-07-26T15:30:00.000Z");
+    expect(importedDates()?.createdAt.title).toMatch(
+      /^Jul 26, 2026, 3:30\sPM$/,
+    );
   });
 
   it("shows the calendar day in the reader's time zone", () => {
@@ -67,12 +66,12 @@ describe("getSourceDates", () => {
   });
 
   it("uses the source's last modified time over the file's mtime", () => {
-    expect(importedDates()?.modifiedAt.dateTime).toBe(
-      new Date(MODIFIED).toISOString(),
+    expect(importedDates()?.modifiedAt.title).toMatch(
+      /^Oct 11, 2026, 9:05\sAM$/,
     );
   });
 
-  it.each([undefined, "2026-10-11", Number.NaN])(
+  it.each([undefined, "2026-10-11", Number.NaN, 1e20])(
     "falls back to the file's mtime when lastModified is %s",
     (lastModified) => {
       expect(importedDates({ lastModified })?.modifiedAt.label).toBe(

@@ -21,7 +21,7 @@ import {
 import { refreshImportedFile } from "~/utils/importNodes";
 import { PublishGroupDropdown } from "~/components/PublishGroupDropdown";
 import { createBaseForNodeType } from "~/utils/baseForNodeType";
-import { getSourceDates } from "~/utils/sourceDates";
+import { getSourceDates } from "~/components/sourceDates";
 import { useState } from "react";
 
 type DiscourseContextProps = {
@@ -171,23 +171,11 @@ const DiscourseContext = ({ activeFile }: DiscourseContextProps) => {
 
           {isImported && sourceDates && (
             <div className="text-modifier-text mt-2 text-xs">
-              <div>
-                Created in source:{" "}
-                <time
-                  dateTime={sourceDates.createdAt.dateTime}
-                  title={sourceDates.createdAt.title}
-                >
-                  {sourceDates.createdAt.label}
-                </time>
+              <div title={sourceDates.createdAt.title}>
+                Created in source: {sourceDates.createdAt.label}
               </div>
-              <div>
-                Last modified in source:{" "}
-                <time
-                  dateTime={sourceDates.modifiedAt.dateTime}
-                  title={sourceDates.modifiedAt.title}
-                >
-                  {sourceDates.modifiedAt.label}
-                </time>
+              <div title={sourceDates.modifiedAt.title}>
+                Last modified in source: {sourceDates.modifiedAt.label}
               </div>
             </div>
           )}

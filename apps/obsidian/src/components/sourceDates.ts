@@ -1,7 +1,6 @@
 import type { FileStats } from "obsidian";
 
 type SourceDate = {
-  dateTime: string;
   label: string;
   title: string;
 };
@@ -18,6 +17,9 @@ type DateDisplayOptions = {
   timeZone?: string;
 };
 
+const isValidEpochMs = (value: unknown): value is number =>
+  typeof value === "number" && !Number.isNaN(new Date(value).getTime());
+
 const formatSourceDate = ({
   epochMs,
   locale,
@@ -25,7 +27,6 @@ const formatSourceDate = ({
 }: DateDisplayOptions & { epochMs: number }): SourceDate => {
   const date = new Date(epochMs);
   return {
-    dateTime: date.toISOString(),
     label: date.toLocaleDateString(locale, {
       year: "numeric",
       month: "short",
@@ -53,10 +54,7 @@ export const getSourceDates = ({
 }): SourceDates | null => {
   if (!isImported || !stat) return null;
 
-  const modifiedAt =
-    typeof lastModified === "number" && Number.isFinite(lastModified)
-      ? lastModified
-      : stat.mtime;
+  const modifiedAt = isValidEpochMs(lastModified) ? lastModified : stat.mtime;
 
   return {
     createdAt: formatSourceDate({ epochMs: stat.ctime, locale, timeZone }),
