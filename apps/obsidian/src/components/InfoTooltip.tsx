@@ -46,7 +46,8 @@ const ClickableInfoDetails = ({
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLSpanElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const detailsId = useId();
+  // Other plugins bundle their own React, whose ids would also start at `:r0:` in this document.
+  const detailsId = `discourse-graphs-info-${useId()}`;
 
   useEffect(() => {
     if (!isOpen) return;
