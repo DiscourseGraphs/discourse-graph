@@ -150,11 +150,12 @@ const DiscourseContext = ({ activeFile }: DiscourseContextProps) => {
           </div>
 
           {isImported && (
-            <div className="mt-3 flex items-center gap-1.5">
+            <div className="relative mt-3 flex items-center gap-1.5">
               <span className="cursor-default rounded bg-amber-300 px-2 py-1 text-xs font-semibold text-amber-950 dark:bg-amber-900/40 dark:text-amber-300">
                 View only
               </span>
               <InfoTooltip
+                openOnClick
                 content={
                   `Imported from ${formattedVaultName}. ` +
                   (frontmatter.authorId &&
