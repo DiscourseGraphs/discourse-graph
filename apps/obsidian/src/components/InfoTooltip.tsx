@@ -35,6 +35,7 @@ const ClickableInfoDetails = ({
 }): ReactElement => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLSpanElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const detailsId = useId();
 
   useEffect(() => {
@@ -76,10 +77,14 @@ const ClickableInfoDetails = ({
       ref={containerRef}
       className="inline-flex"
       onKeyDown={(event) => {
-        if (event.key === "Escape" && isOpen) setIsOpen(false);
+        if (event.key !== "Escape" || !isOpen) return;
+        // Focus may be on the details, which unmount; keep it on the control so Enter reopens them.
+        buttonRef.current?.focus({ preventScroll: true });
+        setIsOpen(false);
       }}
     >
       <button
+        ref={buttonRef}
         type="button"
         aria-label="Details"
         aria-expanded={isOpen}
