@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   getDismissalDocument,
+  isFocusLeavingInfoDetails,
   isPressOutsideInfoDetails,
 } from "~/components/InfoTooltip";
 
@@ -38,6 +39,26 @@ describe("isPressOutsideInfoDetails", () => {
   });
 });
 
+describe("isFocusLeavingInfoDetails", () => {
+  it("closes when Tab moves focus outside the control", () => {
+    expect(isFocusLeavingInfoDetails({ nextFocus: elsewhere, container })).toBe(
+      true,
+    );
+  });
+
+  it("stays open when focus moves between the trigger and its details", () => {
+    expect(isFocusLeavingInfoDetails({ nextFocus: details, container })).toBe(
+      false,
+    );
+  });
+
+  it("stays open when the window loses focus", () => {
+    expect(isFocusLeavingInfoDetails({ nextFocus: null, container })).toBe(
+      false,
+    );
+  });
+});
+
 describe("getDismissalDocument", () => {
   it("listens on the pop-out window that holds the control", () => {
     const popoutDocument = { id: "popout" } as unknown as Document;
@@ -45,5 +66,15 @@ describe("getDismissalDocument", () => {
     expect(getDismissalDocument({ ownerDocument: popoutDocument })).toBe(
       popoutDocument,
     );
+  });
+
+  it("falls back to the main document once the container has unmounted", () => {
+    const mainDocument = { id: "main" } as unknown as Document;
+    vi.stubGlobal("document", mainDocument);
+    try {
+      expect(getDismissalDocument(null)).toBe(mainDocument);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

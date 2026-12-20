@@ -6,6 +6,16 @@ type InfoTooltipProps = {
   openOnClick?: boolean;
 };
 
+// Focus moving to another element outside the control closes the details, so Tab doesn't leave
+// them covering the view. A null target means the window lost focus, which leaves them open.
+export const isFocusLeavingInfoDetails = ({
+  nextFocus,
+  container,
+}: {
+  nextFocus: Node | null;
+  container: Pick<Node, "contains"> | null;
+}): boolean => nextFocus !== null && !container?.contains(nextFocus);
+
 export const isPressOutsideInfoDetails = ({
   target,
   container,
@@ -81,6 +91,16 @@ const ClickableInfoDetails = ({
         // Focus may be on the details, which unmount; keep it on the control so Enter reopens them.
         buttonRef.current?.focus({ preventScroll: true });
         setIsOpen(false);
+      }}
+      onBlur={(event) => {
+        if (
+          isFocusLeavingInfoDetails({
+            nextFocus: event.relatedTarget,
+            container: containerRef.current,
+          })
+        ) {
+          setIsOpen(false);
+        }
       }}
     >
       <button
