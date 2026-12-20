@@ -55,7 +55,10 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/id/:id",
-        headers: [{ key: "Content-Security-Policy", value: "img-src 'none'" }],
+        headers: [
+          { key: "Content-Security-Policy", value: "img-src 'none'" },
+          { key: "X-Robots-Tag", value: "noindex" },
+        ],
       },
       {
         source: "/auth/token",

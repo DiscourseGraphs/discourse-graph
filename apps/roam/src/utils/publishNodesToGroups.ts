@@ -1,4 +1,4 @@
-import { getFeatureFlag } from "~/components/settings/utils/accessors";
+import { isWebPublishingEnabled } from "./webPublishing";
 import {
   CrossAppNode,
   CrossAppRelation,
@@ -358,10 +358,7 @@ export const publishNodesToGroups = async ({
       "Publish imported nodes from their original graph or vault. Select only local nodes to publish to the web.",
     );
   const availableGroupIds = new Set(await getAvailableGroupIds(client));
-  if (
-    groupIds.includes(EVERYONE_UID) &&
-    getFeatureFlag("Enable web publishing")
-  )
+  if (groupIds.includes(EVERYONE_UID) && isWebPublishingEnabled())
     availableGroupIds.add(EVERYONE_UID);
   const requestedGroupIds = new Set(groupIds);
   groupIds = [...intersection(requestedGroupIds, availableGroupIds)];

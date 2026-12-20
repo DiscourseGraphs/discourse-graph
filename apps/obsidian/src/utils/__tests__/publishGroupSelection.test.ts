@@ -1,4 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import type { TFile } from "obsidian";
+import type DiscourseGraphPlugin from "~/index";
 import { EVERYONE_UID } from "@repo/database/lib/groups";
 import {
   buildPublishGroupPickerItems,
@@ -6,6 +8,7 @@ import {
   isPublishToAllItem,
   isPublishToWebItem,
   PUBLISH_TO_WEB_LABEL,
+  publishToWebWithNotice,
 } from "~/utils/publishGroupSelection";
 
 describe("isPublishedToWeb", () => {
@@ -70,5 +73,19 @@ describe("buildPublishGroupPickerItems", () => {
       publishedToWeb: false,
     });
     expect(items.filter(isPublishToWebItem)).toHaveLength(1);
+  });
+});
+
+describe("publishToWebWithNotice", () => {
+  it("does nothing with the admin flag on", async () => {
+    const getFileCache = vi.fn();
+    const plugin = {
+      settings: { webPublishingEnabled: true },
+      app: { metadataCache: { getFileCache } },
+    } as unknown as DiscourseGraphPlugin;
+
+    await publishToWebWithNotice({ plugin, file: {} as TFile });
+
+    expect(getFileCache).not.toHaveBeenCalled();
   });
 });

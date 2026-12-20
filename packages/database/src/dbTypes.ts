@@ -790,6 +790,28 @@ export type Database = {
           },
         ];
       };
+      mcp_session: {
+        Row: {
+          account_id: string;
+          created: string;
+          label: string;
+          session_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          account_id: string;
+          created?: string;
+          label: string;
+          session_id: string;
+        };
+        Update: {
+          account_id?: string;
+          created?: string;
+          label?: string;
+          session_id?: string;
+        };
+        Relationships: [];
+      };
       PlatformAccount: {
         Row: {
           account_local_id: string;
@@ -2155,6 +2177,7 @@ export type Database = {
         Args: { source_local_id_: string; space_id_: number };
         Returns: boolean;
       };
+      is_mcp_session: { Args: Record<PropertyKey, never>; Returns: boolean };
       match_content_embeddings: {
         Args: {
           current_document_id?: number;
@@ -2177,6 +2200,8 @@ export type Database = {
           text_content: string;
         }[];
       };
+      mcp_access_token_hook: { Args: { event: Json }; Returns: Json };
+      mcp_guard: { Args: Record<PropertyKey, never>; Returns: undefined };
       my_accessible_resources: {
         Args: Record<PropertyKey, never>;
         Returns: Database["public"]["CompositeTypes"]["accessible_resource"][];
@@ -2226,6 +2251,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      register_mcp_session: { Args: { label: string }; Returns: undefined };
       rid_or_local_id_to_concept_db_id: {
         Args: { default_space_id: number; rid: string };
         Returns: number;

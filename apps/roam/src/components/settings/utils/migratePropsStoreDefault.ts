@@ -27,7 +27,6 @@ export const migratePropsStoreDefault = async (
   try {
     const featureFlags = getBlockProps(featureFlagsUid);
     if (featureFlags[PROPS_STORE_DEFAULT_MIGRATION_KEY] === true) {
-      console.log(`${LOG_PREFIX} skipped (already migrated)`);
       return;
     }
 

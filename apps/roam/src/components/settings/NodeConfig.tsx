@@ -302,7 +302,7 @@ const NodeConfig = ({
   );
 
   return (
-    <div className="dg-settings-node-config flex flex-col gap-6 p-1">
+    <div className="flex flex-col gap-6 p-1">
       <SettingsGroup {...sectionProps(NODE_CONFIG_SECTIONS.identity)}>
         <SettingItemRow
           label="Index"

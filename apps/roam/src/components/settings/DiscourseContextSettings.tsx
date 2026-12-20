@@ -7,6 +7,7 @@ import {
 } from "~/utils/pageRefObserverHandlers";
 import { setSetting } from "~/utils/extensionSettings";
 import { PersonalFlagPanel } from "./components/BlockPropSettingPanels";
+import DiscourseContextOverlayExample from "./components/DiscourseContextOverlayExample";
 import { PERSONAL_KEYS } from "./utils/settingKeys";
 import { type SettingsSnapshot } from "./utils/accessors";
 import { ROAM_DOCS, withDocsLink } from "./utils/docs";
@@ -28,6 +29,7 @@ const DiscourseContextSettings = ({
           ROAM_DOCS.discourseContextOverlay,
         )}
         settingKeys={[PERSONAL_KEYS.discourseContextOverlay]}
+        example={<DiscourseContextOverlayExample />}
         initialValue={personalSettings[PERSONAL_KEYS.discourseContextOverlay]}
         onChange={(checked) => {
           void setSetting("discourse-context-overlay", checked);

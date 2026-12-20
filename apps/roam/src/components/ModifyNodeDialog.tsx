@@ -328,6 +328,7 @@ const ModifyNodeDialog = ({
           parentUid,
           // due to query format
           inputs: { NODETEXT: content.text, NODEUID: pageUid },
+          useLocalQuery: true,
         });
         const imagePlaceholderUid = results.allProcessedResults[0]?.uid;
         await createOrUpdateImageBlock(imagePlaceholderUid);

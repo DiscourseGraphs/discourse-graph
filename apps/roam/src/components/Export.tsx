@@ -25,7 +25,6 @@ import renderOverlay, {
 } from "roamjs-components/util/renderOverlay";
 import getExportTypes, { updateExportProgress } from "~/utils/getExportTypes";
 import nanoid from "nanoid";
-import apiPost from "roamjs-components/util/apiPost";
 import getCurrentPageUid from "roamjs-components/dom/getCurrentPageUid";
 import getPageTitleByPageUid from "roamjs-components/queries/getPageTitleByPageUid";
 import getExtensionAPI from "roamjs-components/util/extensionApiContext";
@@ -38,8 +37,7 @@ import findDiscourseNode from "../utils/findDiscourseNode";
 import { DEFAULT_CANVAS_PAGE_FORMAT } from "~/index";
 import { Column } from "~/utils/types";
 import { render as renderToast } from "roamjs-components/components/Toast";
-import { getNodeEnv } from "roamjs-components/util/env";
-import apiGet from "roamjs-components/util/apiGet";
+import { nextApiRoot } from "@repo/utils/execContext";
 import apiPut from "roamjs-components/util/apiPut";
 import { ExportGithub } from "./ExportGithub";
 import isLiveBlock from "roamjs-components/queries/isLiveBlock";
@@ -88,6 +86,7 @@ import posthog from "posthog-js";
 import {
   EVERYONE_UID,
   getMyGroups,
+  getPublicEndpointIds,
   type MyGroup,
 } from "@repo/database/lib/groups";
 import { spaceUriAndLocalIdToRid } from "@repo/database/lib/rid";
@@ -102,9 +101,9 @@ import { summarizeAssetResults } from "~/utils/publishNodeAssets";
 import { getLoggedInClient, getSupabaseContext } from "~/utils/supabaseContext";
 import {
   bulkReadSettings,
-  getFeatureFlag,
   isNodeSharingEnabled,
 } from "~/components/settings/utils/accessors";
+import { isWebPublishingEnabled } from "~/utils/webPublishing";
 import StoredRelationsWarning from "~/components/StoredRelationsWarning";
 import refreshConfigTree from "~/utils/refreshConfigTree";
 import ExportOptions from "./ExportOptions";
@@ -171,6 +170,11 @@ const EXPORT_DESTINATIONS = [
   { id: "github", label: "Send to GitHub", active: true },
 ];
 const SEND_TO_DESTINATIONS = ["page", "graph"];
+// Vercel rejects bodies over 4.5 MB without CORS headers, so the browser
+// cannot see that status; check the size before sending instead.
+const MAX_PDF_REQUEST_BYTES = 4_400_000;
+const PDF_TOO_LARGE_MESSAGE =
+  "This export is too large for PDF. Select fewer pages, or choose another format.";
 const INITIAL_PANEL_TO_TAB_ID: Record<
   NonNullable<ExportDialogProps["initialPanel"]>,
   string
@@ -247,7 +251,7 @@ const ExportDialog: ExportDialogComponent = ({
     useState<(typeof SEND_TO_DESTINATIONS)[number]>("page");
   const isSendToGraph = activeSendToDestination === "graph";
   const [livePages, setLivePages] = useState<Result[]>([]);
-  const webEnabled = getFeatureFlag("Enable web publishing");
+  const webEnabled = isWebPublishingEnabled();
   const sharingEnabled = useMemo(() => isNodeSharingEnabled(), []);
   const [selectedTabId, setSelectedTabId] = useState("sendto");
   useEffect(() => {
@@ -282,7 +286,9 @@ const ExportDialog: ExportDialogComponent = ({
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
   const [groupsError, setGroupsError] = useState("");
   const [publishError, setPublishError] = useState("");
-  const [publishToWeb, setPublishToWeb] = useState(false);
+  const [allNodesPublishedToWeb, setAllNodesPublishedToWeb] = useState(false);
+  const [publishToWebOverride, setPublishToWebOverride] = useState<boolean>();
+  const publishToWeb = publishToWebOverride ?? allNodesPublishedToWeb;
   const [confirmWebOpen, setConfirmWebOpen] = useState(false);
 
   const publishableNodes = useMemo(
@@ -811,31 +817,36 @@ const ExportDialog: ExportDialogComponent = ({
     files: { title: string; content: string }[],
     filename: string,
   ) => {
-    const preparedFiles = files.map((f) => ({
-      title: JSON.stringify(f.title),
-      content: JSON.stringify(f.content),
-    }));
-    const domain =
-      getNodeEnv() === "development"
-        ? "http://localhost:3003"
-        : "https://api.samepage.network";
-
+    const reportFailure = (reason: string, userMessage: string): void => {
+      setError(userMessage);
+      posthog.capture("Export Dialog: Export Failed", {
+        exportType: "PDF",
+        destination: activeExportDestination,
+        error: reason,
+      });
+    };
+    const body = JSON.stringify({ files });
+    if (new Blob([body]).size > MAX_PDF_REQUEST_BYTES) {
+      reportFailure("request too large", PDF_TOO_LARGE_MESSAGE);
+      return;
+    }
     try {
-      const response = await apiPost({
-        domain,
-        path: "pdf",
-        data: { files: preparedFiles, filename },
+      const response = await fetch(`${nextApiRoot()}/pdf`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
       });
-      const responseData = JSON.parse(response.data);
-      const path = JSON.parse(responseData.body);
-      const download = await apiGet<ArrayBuffer>({
-        domain: "https://samepage.network",
-        path,
-        buffer: true,
-      });
-
-      if (download) {
-        const blob = new Blob([download], { type: "application/zip" });
+      if (response.status === 413) {
+        reportFailure("response too large", PDF_TOO_LARGE_MESSAGE);
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(
+          `PDF export failed: ${response.status} ${await response.text()}`,
+        );
+      }
+      const blob = await response.blob();
+      if (blob.size) {
         saveAs(blob, `${filename}.zip`);
         posthog.capture("Export Dialog: Export Completed", {
           exportType: "PDF",
@@ -845,12 +856,10 @@ const ExportDialog: ExportDialogComponent = ({
       }
       closeDialog();
     } catch (e) {
-      setError("Failed to export files.");
-      posthog.capture("Export Dialog: Export Failed", {
-        exportType: "PDF",
-        destination: activeExportDestination,
-        error: (e as Error).message ?? "unknown error",
-      });
+      reportFailure(
+        (e as Error).message ?? "unknown error",
+        "Failed to export files.",
+      );
     }
   };
   useEffect(() => {
@@ -858,7 +867,8 @@ const ExportDialog: ExportDialogComponent = ({
     setGroupsLoaded(false);
     setSelectedGroupIds([]);
     setGroupsError("");
-    setPublishToWeb(false);
+    setAllNodesPublishedToWeb(false);
+    setPublishToWebOverride(undefined);
     setConfirmWebOpen(false);
   }, [isOpen]);
   useEffect(() => {
@@ -874,23 +884,36 @@ const ExportDialog: ExportDialogComponent = ({
         const groups = await getMyGroups(client);
         const context = await getSupabaseContext();
         let preselectedGroupIds: string[] = [];
-        if (context && groups.length && publishableNodes.length) {
-          const publishedIdsByGroup = await getAllPublishedIdsByGroup({
-            client,
-            spaceId: context.spaceId,
-            groupIds: groups.map((g) => g.id),
-            sourceLocalIds: publishableNodes.map(({ uid }) => uid),
-          });
-          const isPublishedEverywhere = (id: string): boolean =>
-            publishableNodes.every(({ uid }) =>
-              publishedIdsByGroup[id].has(uid),
-            );
-          preselectedGroupIds = groups
-            .map((g) => g.id)
-            .filter(isPublishedEverywhere);
+        let preselectWeb = false;
+        if (context && publishableNodes.length) {
+          const spaceId = context.spaceId;
+          const groupIds = groups.map(({ id }) => id);
+          const sourceLocalIds = publishableNodes.map(({ uid }) => uid);
+          const [publishedIdsByGroup, publicNodeIds] = await Promise.all([
+            getAllPublishedIdsByGroup({
+              client,
+              spaceId,
+              groupIds,
+              sourceLocalIds,
+            }),
+            webEnabled
+              ? getPublicEndpointIds({
+                  spaceId,
+                  endpoints: sourceLocalIds.map((id) => ({ id })),
+                }).catch((error: unknown) => {
+                  console.error("Could not load web publishing status:", error);
+                  return new Set<string>();
+                })
+              : new Set<string>(),
+          ]);
+          preselectedGroupIds = groupIds.filter((id) =>
+            sourceLocalIds.every((uid) => publishedIdsByGroup[id].has(uid)),
+          );
+          preselectWeb = sourceLocalIds.every((uid) => publicNodeIds.has(uid));
         }
         if (!active) return;
         setSelectedGroupIds(preselectedGroupIds);
+        setAllNodesPublishedToWeb(preselectWeb);
         setMyGroups(groups);
       } catch (e) {
         if (active)
@@ -905,7 +928,7 @@ const ExportDialog: ExportDialogComponent = ({
     return () => {
       active = false;
     };
-  }, [sharingEnabled, isOpen, selectedTabId, publishableNodes]);
+  }, [sharingEnabled, isOpen, selectedTabId, publishableNodes, webEnabled]);
 
   const requestPublish = (): void => {
     if (webEnabled && publishToWeb) setConfirmWebOpen(true);
@@ -1343,7 +1366,9 @@ const ExportDialog: ExportDialogComponent = ({
                   checked={publishToWeb}
                   label="Publish to the web"
                   onChange={(e) =>
-                    setPublishToWeb((e.target as HTMLInputElement).checked)
+                    setPublishToWebOverride(
+                      (e.target as HTMLInputElement).checked,
+                    )
                   }
                 />
                 <div className="mb-2.5 text-xs opacity-75">

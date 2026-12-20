@@ -662,10 +662,16 @@ const CurrentRelationships = ({
 export const RelationshipSection = ({
   activeFile,
 }: RelationshipSectionProps) => {
+  const plugin = usePlugin();
   const [relationsVersion, setRelationsVersion] = useState(0);
   const onRelationsChange = useCallback(() => {
     setRelationsVersion((v) => v + 1);
   }, []);
+
+  useEffect(
+    () => plugin.relationsIndex.onChange(onRelationsChange),
+    [plugin, onRelationsChange],
+  );
 
   return (
     <div className="relationship-manager">

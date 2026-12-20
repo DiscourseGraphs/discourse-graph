@@ -1,4 +1,4 @@
-ALTER TABLE public.sync_info ADD COLUMN claim_id uuid;
+ALTER TABLE public.sync_info ADD COLUMN IF NOT EXISTS claim_id uuid;
 
 CREATE OR REPLACE FUNCTION public.end_sync_task(
     s_target bigint,

@@ -1,5 +1,6 @@
 /* eslint @typescript-eslint/no-explicit-any : 0 */
 import assert from "assert";
+import { spawnSync } from "node:child_process";
 import { Given, When, Then, world, type DataTable } from "@cucumber/cucumber";
 import {
   createClient,
@@ -74,6 +75,7 @@ const SPACE_ANONYMOUS_PASSWORD = "abcdefgh";
 const EVERYONE_UID = "00000000-0000-0000-0000-000000000000";
 
 Given("the database is blank", async () => {
+  world.mcpSessions = {};
   const client = getServiceClient();
   let r = await client.from("Content").delete().neq("id", -1);
   assert.equal(r.error, null);
@@ -2247,5 +2249,469 @@ Then(
         .insert(substituteLocalReferencesRow(row, localRefs) as any);
       assert.equal(response.error?.code, CHECK_VIOLATION, JSON.stringify(row));
     }
+  },
+);
+
+const MCP_READER = "mcp_reader";
+
+const tokenClaims = (token: string): { role: string; session_id: string } =>
+  JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString()) as {
+    role: string;
+    session_id: string;
+  };
+
+const newSessionClient = (): SupabaseClient =>
+  untyped(
+    createClient<Database, "public">(
+      process.env.SUPABASE_URL!,
+      process.env.SUPABASE_PUBLISHABLE_KEY!,
+      { auth: { persistSession: false, autoRefreshToken: false } },
+    ),
+  );
+
+// A client that sends a fixed access token, as a holder of a stale token would.
+const tokenClient = (token: string): SupabaseClient =>
+  untyped(
+    createClient<Database, "public">(
+      process.env.SUPABASE_URL!,
+      process.env.SUPABASE_PUBLISHABLE_KEY!,
+      {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { headers: { Authorization: `Bearer ${token}` } },
+      },
+    ),
+  );
+
+type McpSession = {
+  client: SupabaseClient;
+  sessionId: string;
+  spaceId: number;
+  // Issued at sign-in, before the session registered, so the hook left it authenticated.
+  preRegisterToken: string;
+};
+
+const mcpSessionNamed = (label: string): McpSession => {
+  const sessions = (world.mcpSessions || {}) as Record<string, McpSession>;
+  const session = sessions[label];
+  if (!session) assert.fail(`no session registered as ${label}`);
+  return session;
+};
+
+// The plugin's handoff: a second session registers itself, then refreshes so the hook names mcp_reader.
+const handOverSession = async (
+  spaceId: number,
+  label: string,
+): Promise<McpSession> => {
+  const client = newSessionClient();
+  const login = await client.auth.signInWithPassword({
+    email: spaceAnonUserEmail("Roam", spaceId),
+    password: SPACE_ANONYMOUS_PASSWORD,
+  });
+  assert.equal(login.error, null);
+  const preRegisterToken = login.data.session!.access_token;
+  const response = await client.rpc("register_mcp_session", { label });
+  assert.equal(response.error, null);
+  const refreshed = await client.auth.refreshSession();
+  assert.equal(refreshed.error, null);
+  const session: McpSession = {
+    client,
+    sessionId: tokenClaims(preRegisterToken).session_id,
+    spaceId,
+    preRegisterToken,
+  };
+  const sessions = (world.mcpSessions || {}) as Record<string, McpSession>;
+  sessions[label] = session;
+  world.mcpSessions = sessions;
+  return session;
+};
+
+const spaceIdOf = (spaceName: string): number => {
+  const spaceId = ((world.localRefs || {}) as LocalRefsType)[spaceName];
+  if (typeof spaceId !== "number") assert.fail("spaceId not a number");
+  return spaceId;
+};
+
+// One handed-over session per space and scenario, reused by the steps that need any MCP session.
+const getMcpSessionClient = async (
+  spaceName: string,
+): Promise<{ spaceId: number; client: SupabaseClient }> => {
+  const label = `MCP of ${spaceName}`;
+  const sessions = (world.mcpSessions || {}) as Record<string, McpSession>;
+  if (sessions[label]) return sessions[label];
+  return handOverSession(spaceIdOf(spaceName), label);
+};
+
+const sortedRows = (rows: unknown[] | null): string[] =>
+  (rows || []).map((row) => JSON.stringify(row)).sort();
+
+// The row counts keep the comparison from passing on two empty reads.
+Then(
+  "an MCP session of space {word} should read the same rows as its plugin session:",
+  async (spaceName: string, table: DataTable) => {
+    const { client: pluginClient } = await getSpaceClient(spaceName);
+    const { client: mcpClient } = await getMcpSessionClient(spaceName);
+    for (const { view, rows } of table.hashes()) {
+      const expected = await untyped(pluginClient).from(view!).select("*");
+      assert.equal(expected.error, null, view);
+      const actual = await mcpClient.from(view!).select("*");
+      assert.equal(actual.error, null, view);
+      assert.equal(actual.data?.length, Number(rows), view);
+      assert.deepEqual(
+        sortedRows(actual.data),
+        sortedRows(expected.data),
+        view,
+      );
+    }
+  },
+);
+
+Then(
+  "an MCP session of space {word} should embed the same rows as its plugin session:",
+  async (spaceName: string, table: DataTable) => {
+    const { client: pluginClient } = await getSpaceClient(spaceName);
+    const { client: mcpClient } = await getMcpSessionClient(spaceName);
+    for (const { view, relationship } of table.hashes()) {
+      const columns = `id, ${relationship}(id)`;
+      const expected = await untyped(pluginClient).from(view!).select(columns);
+      assert.equal(expected.error, null, relationship);
+      const actual = await mcpClient.from(view!).select(columns);
+      assert.equal(actual.error, null, relationship);
+      assert.notEqual(actual.data?.length, 0, relationship);
+      assert.deepEqual(
+        sortedRows(actual.data),
+        sortedRows(expected.data),
+        relationship,
+      );
+    }
+  },
+);
+
+// The update and delete filters match existing rows, so a granted write would change them.
+Then(
+  "an MCP session of space {word} is refused insert, update and delete on {word}",
+  async (spaceName: string, tableName: string) => {
+    const { spaceId, client } = await getMcpSessionClient(spaceName);
+    const responses = [
+      await client.from(tableName).insert({ space_id: spaceId }),
+      await client
+        .from(tableName)
+        .update({ space_id: spaceId })
+        .eq("space_id", spaceId),
+      await client.from(tableName).delete().eq("space_id", spaceId),
+    ];
+    // A row-level security refusal has the same code, so the message tells a missing privilege apart.
+    for (const response of responses) {
+      assert.equal(response.error?.code, INSUFFICIENT_PRIVILEGE);
+      assert.match(response.error?.message ?? "", /^permission denied for /);
+    }
+  },
+);
+
+Then(
+  "an MCP session of space {word} gets a permission error calling {word} with {string}",
+  async (spaceName: string, functionName: string, args: string) => {
+    const { client } = await getMcpSessionClient(spaceName);
+    const response = await client.rpc(functionName, JSON.parse(args));
+    // Some write functions raise this code themselves, so the message proves EXECUTE is what's missing.
+    assert.equal(response.error?.code, INSUFFICIENT_PRIVILEGE);
+    assert.match(
+      response.error?.message ?? "",
+      /^permission denied for function /,
+    );
+  },
+);
+
+// Privileges are catalog facts that the API doesn't expose, so these steps ask Postgres through the CLI.
+const queryCatalog = (sql: string): Record<string, string>[] => {
+  const result = spawnSync(
+    "supabase",
+    ["db", "query", sql, "--local", "-o", "json", "--agent", "no"],
+    { encoding: "utf8" },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout) as Record<string, string>[];
+};
+
+// Must match [api] schemas in config.toml.
+const API_SCHEMAS = `('public', 'graphql_public')`;
+
+// Callable also needs USAGE on the schema, which mcp_reader lacks on graphql_public.
+const MCP_READER_FUNCTIONS = `
+  FROM pg_catalog.pg_proc p
+  JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname IN ${API_SCHEMAS}
+    AND has_schema_privilege('${MCP_READER}', n.oid, 'USAGE')
+    AND has_function_privilege('${MCP_READER}', p.oid, 'EXECUTE')`;
+
+Then("mcp_reader can execute only these functions:", (table: DataTable) => {
+  const rows = queryCatalog(`
+    SELECT p.proname || '(' || coalesce((
+      SELECT string_agg(t.typname, ', ' ORDER BY a.position)
+      FROM unnest(p.proargtypes) WITH ORDINALITY AS a (type_oid, position)
+      JOIN pg_catalog.pg_type t ON t.oid = a.type_oid), '') || ')' AS function
+    ${MCP_READER_FUNCTIONS}`);
+  assert.deepEqual(
+    rows.map((row) => row.function).sort(),
+    table
+      .hashes()
+      .map((row) => row.function)
+      .sort(),
+  );
+});
+
+// Every function that writes is volatile, so this catches a write function added to the allowlist.
+Then(
+  "none of the functions mcp_reader can execute is declared volatile",
+  () => {
+    const rows = queryCatalog(
+      `SELECT p.proname AS function ${MCP_READER_FUNCTIONS} AND p.provolatile = 'v'`,
+    );
+    assert.deepEqual(rows, []);
+  },
+);
+
+Then(
+  "mcp_reader has only these privileges on tables and views:",
+  (table: DataTable) => {
+    const rows = queryCatalog(`
+      SELECT c.relname AS relation, string_agg(privilege, ',' ORDER BY privilege) AS privileges
+      FROM pg_catalog.pg_class c
+      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+      CROSS JOIN unnest(ARRAY['DELETE', 'INSERT', 'REFERENCES', 'SELECT', 'TRIGGER', 'TRUNCATE', 'UPDATE']) AS privilege
+      WHERE n.nspname IN ${API_SCHEMAS} AND c.relkind IN ('r', 'v', 'm', 'p', 'f')
+        -- These four can also be granted per column, which has_table_privilege doesn't see.
+        AND CASE
+          WHEN privilege IN ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES')
+            THEN has_any_column_privilege('${MCP_READER}', c.oid, privilege)
+          ELSE has_table_privilege('${MCP_READER}', c.oid, privilege)
+        END
+      GROUP BY c.relname ORDER BY c.relname`);
+    assert.deepEqual(rows, table.hashes());
+  },
+);
+
+// nextval needs USAGE on a sequence, so a sequence grant would be a write path.
+// CASE keeps Postgres from testing the privilege on a relation that isn't a sequence, which raises.
+// PL/pgSQL caches a function's plans per connection, so only a new one shows mcp_reader reaching a name it can't use.
+Then("mcp_reader passes mcp_guard on a new database connection", () => {
+  const claims = JSON.stringify({
+    role: MCP_READER,
+    session_id: "00000000-0000-0000-0000-000000000000",
+  });
+  const rows = queryCatalog(
+    `SELECT set_config('role', '${MCP_READER}', true), set_config('request.jwt.claims', '${claims}', true), public.mcp_guard()::text AS guard`,
+  );
+  assert.equal(rows.length, 1);
+});
+
+Then("mcp_reader has no privilege on sequences", () => {
+  const rows = queryCatalog(`
+    SELECT c.relname AS sequence
+    FROM pg_catalog.pg_class c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND CASE WHEN c.relkind = 'S'
+        THEN has_sequence_privilege('${MCP_READER}', c.oid, 'USAGE, SELECT, UPDATE') END`);
+  assert.deepEqual(rows, []);
+});
+
+When(
+  "a new session of space {word} registers itself as {string}",
+  async (spaceName: string, label: string) => {
+    await handOverSession(spaceIdOf(spaceName), label);
+  },
+);
+
+Then(
+  "the registry should hold the session registered as {string} for space {word}",
+  async (label: string, spaceName: string) => {
+    const { sessionId, spaceId, client } = mcpSessionNamed(label);
+    assert.equal(
+      spaceId,
+      ((world.localRefs || {}) as LocalRefsType)[spaceName],
+    );
+    const user = await client.auth.getUser();
+    assert.equal(user.error, null);
+    const response = await getServiceClient()
+      .from("mcp_session")
+      .select("session_id, account_id, label")
+      .eq("session_id", sessionId);
+    assert.equal(response.error, null);
+    assert.deepEqual(response.data, [
+      { session_id: sessionId, account_id: user.data.user!.id, label },
+    ]);
+  },
+);
+
+const UNIQUE_VIOLATION = "23505";
+
+// Both of the session's tokens are refused before the insert: mcp_reader can't execute it, and mcp_guard stops the older one.
+// So the service role inserts the duplicate, to check the primary key itself.
+Then(
+  "the session registered as {string} fails to register again as {string}",
+  async (label: string, newLabel: string) => {
+    const { client, preRegisterToken, sessionId } = mcpSessionNamed(label);
+    for (const caller of [client, tokenClient(preRegisterToken)]) {
+      const response = await caller.rpc("register_mcp_session", {
+        label: newLabel,
+      });
+      assert.equal(response.error?.code, INSUFFICIENT_PRIVILEGE);
+    }
+    const user = await client.auth.getUser();
+    assert.equal(user.error, null);
+    const duplicate = await getServiceClient().from("mcp_session").insert({
+      session_id: sessionId,
+      account_id: user.data.user!.id,
+      label: newLabel,
+    });
+    assert.equal(duplicate.error?.code, UNIQUE_VIOLATION);
+  },
+);
+
+Then(
+  "the session registered as {string} has a token with role {word}",
+  async (label: string, role: string) => {
+    const session = await mcpSessionNamed(label).client.auth.getSession();
+    assert.equal(tokenClaims(session.data.session!.access_token).role, role);
+  },
+);
+
+Then(
+  "the session registered as {string} had a token with role {word} before it registered",
+  (label: string, role: string) => {
+    assert.equal(
+      tokenClaims(mcpSessionNamed(label).preRegisterToken).role,
+      role,
+    );
+  },
+);
+
+// The MCP gets only the refresh token, and its first act is to refresh it.
+When(
+  "an MCP refreshes the session registered as {string} with its refresh token",
+  async (label: string) => {
+    const handedOver = mcpSessionNamed(label);
+    const session = await handedOver.client.auth.getSession();
+    const mcpClient = newSessionClient();
+    const refreshed = await mcpClient.auth.refreshSession({
+      refresh_token: session.data.session!.refresh_token,
+    });
+    assert.equal(refreshed.error, null);
+    handedOver.client = mcpClient;
+  },
+);
+
+Then(
+  "a user logged in space {word} has a token with role {word}, also after a refresh",
+  async (spaceName: string, role: string) => {
+    const { client } = await getSpaceClient(spaceName);
+    const session = await client.auth.getSession();
+    assert.equal(tokenClaims(session.data.session!.access_token).role, role);
+    const refreshed = await client.auth.refreshSession();
+    assert.equal(refreshed.error, null);
+    assert.equal(tokenClaims(refreshed.data.session!.access_token).role, role);
+  },
+);
+
+// This is the token a handed-over session holds when the hook is off: authenticated, with a registered session_id.
+Then(
+  "the pre-registration token of {string} is refused reading {word}",
+  async (label: string, view: string) => {
+    const response = await tokenClient(mcpSessionNamed(label).preRegisterToken)
+      .from(view)
+      .select("*");
+    assert.equal(response.error?.code, INSUFFICIENT_PRIVILEGE);
+    assert.match(response.error?.message ?? "", /read-only/);
+  },
+);
+
+Then(
+  "the pre-registration token of {string} is refused calling {word} with {string}",
+  async (label: string, functionName: string, args: string) => {
+    const response = await tokenClient(
+      mcpSessionNamed(label).preRegisterToken,
+    ).rpc(functionName, JSON.parse(args));
+    assert.equal(response.error?.code, INSUFFICIENT_PRIVILEGE);
+    assert.match(response.error?.message ?? "", /read-only/);
+  },
+);
+
+const ASSET_PROBE = "mcp-session-probe";
+const MCP_READER_UPLOAD_REFUSAL = /row-level security|permission denied/;
+
+// Storage skips mcp_guard, so these check its write policies. No upsert, as the plugins upload:
+// an upsert also needs the select policy, which hides unreferenced files.
+const expectUploadRefused = async (
+  client: SupabaseClient,
+  reason: RegExp,
+): Promise<void> => {
+  const upload = await client.storage
+    .from("assets")
+    .upload(ASSET_PROBE, new Blob(["probe"]));
+  const service = getServiceClient().storage.from("assets");
+  const listed = await service.list("", { search: ASSET_PROBE });
+  assert.equal(listed.error, null);
+  // A probe that landed is removed before asserting, so one regression doesn't fail later scenarios.
+  if (listed.data?.length) await service.remove([ASSET_PROBE]);
+  assert.match(upload.error?.message ?? "uploaded", reason);
+  assert.deepEqual(listed.data, []);
+};
+
+Then(
+  "the session registered as {string} is refused uploading a file",
+  // The write policies name authenticated only, so mcp_reader has no policy to pass.
+  (label: string) =>
+    expectUploadRefused(
+      mcpSessionNamed(label).client,
+      MCP_READER_UPLOAD_REFUSAL,
+    ),
+);
+
+Then(
+  "the pre-registration token of {string} is refused uploading a file",
+  (label: string) =>
+    expectUploadRefused(
+      tokenClient(mcpSessionNamed(label).preRegisterToken),
+      /row-level security/,
+    ),
+);
+
+// Removes the file again, so the bucket holds nothing between scenarios.
+Then(
+  "a user logged in space {word} can upload a file",
+  async (spaceName: string) => {
+    const { client } = await getSpaceClient(spaceName);
+    const upload = await client.storage
+      .from("assets")
+      .upload(ASSET_PROBE, new Blob(["probe"]));
+    assert.equal(upload.error, null);
+    const removed = await getServiceClient()
+      .storage.from("assets")
+      .remove([ASSET_PROBE]);
+    assert.equal(removed.error, null);
+  },
+);
+
+When(
+  "the session registered as {string} signs itself out",
+  async (label: string) => {
+    const { client } = mcpSessionNamed(label);
+    const response = await client.auth.signOut({ scope: "local" });
+    assert.equal(response.error, null);
+  },
+);
+
+Then(
+  "a user logged in space {word} is refused the update and delete privileges on {word}",
+  async (spaceName: string, tableName: string) => {
+    const { client } = await getSpaceClient(spaceName);
+    const table = untyped(client).from(tableName);
+    const update = await table.update({ label: "renamed" }).neq("label", "");
+    assert.equal(update.error?.code, INSUFFICIENT_PRIVILEGE);
+    const remove = await untyped(client)
+      .from(tableName)
+      .delete()
+      .neq("label", "");
+    assert.equal(remove.error?.code, INSUFFICIENT_PRIVILEGE);
   },
 );
