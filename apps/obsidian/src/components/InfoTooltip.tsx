@@ -88,6 +88,8 @@ const ClickableInfoDetails = ({
       className="inline-flex"
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !isOpen) return;
+        // Obsidian otherwise also handles this Escape and moves focus to the editor.
+        event.stopPropagation();
         // Focus may be on the details, which unmount; keep it on the control so Enter reopens them.
         buttonRef.current?.focus({ preventScroll: true });
         setIsOpen(false);
