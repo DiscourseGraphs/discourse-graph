@@ -6,21 +6,15 @@ type InfoTooltipProps = {
   openOnClick?: boolean;
 };
 
-type InfoDetailsDocumentEvent =
-  | { type: "pointerdown"; target: Node | null }
-  | { type: "keydown"; key: string };
-
-export const shouldCloseInfoDetails = ({
-  event,
+export const isPressOutsideInfoDetails = ({
+  target,
   container,
 }: {
-  event: InfoDetailsDocumentEvent;
+  target: Node | null;
   container: Pick<Node, "contains"> | null;
-}): boolean => {
-  if (event.type === "keydown") return event.key === "Escape";
+}): boolean =>
   // A press on the trigger is inside the container, so its click toggles the details closed instead.
-  return !container?.contains(event.target);
-};
+  !container?.contains(target);
 
 // Obsidian can move this view into a pop-out window, which has its own document.
 export const getDismissalDocument = (
@@ -48,18 +42,8 @@ const ClickableInfoDetails = ({
 
     const handlePointerDown = (event: PointerEvent): void => {
       if (
-        shouldCloseInfoDetails({
-          event: { type: "pointerdown", target: event.target as Node | null },
-          container: containerRef.current,
-        })
-      ) {
-        setIsOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (
-        shouldCloseInfoDetails({
-          event: { type: "keydown", key: event.key },
+        isPressOutsideInfoDetails({
+          target: event.target as Node | null,
           container: containerRef.current,
         })
       ) {
@@ -67,12 +51,15 @@ const ClickableInfoDetails = ({
       }
     };
 
+    // Capture phase, so views that stop pointer events (such as a canvas) still close the details.
     const dismissalDocument = getDismissalDocument(containerRef.current);
-    dismissalDocument.addEventListener("pointerdown", handlePointerDown);
-    dismissalDocument.addEventListener("keydown", handleKeyDown);
+    dismissalDocument.addEventListener("pointerdown", handlePointerDown, true);
     return () => {
-      dismissalDocument.removeEventListener("pointerdown", handlePointerDown);
-      dismissalDocument.removeEventListener("keydown", handleKeyDown);
+      dismissalDocument.removeEventListener(
+        "pointerdown",
+        handlePointerDown,
+        true,
+      );
     };
   }, [isOpen]);
 
@@ -87,6 +74,9 @@ const ClickableInfoDetails = ({
         aria-expanded={isOpen}
         aria-controls={isOpen ? detailsId : undefined}
         onClick={() => setIsOpen((open) => !open)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && isOpen) setIsOpen(false);
+        }}
         className={`${ICON_BUTTON_CLASS} [--no-tooltip:true]`}
       >
         <InfoIcon />

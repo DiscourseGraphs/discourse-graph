@@ -155,6 +155,7 @@ const DiscourseContext = ({ activeFile }: DiscourseContextProps) => {
                 View only
               </span>
               <InfoTooltip
+                key={activeFile.path}
                 openOnClick
                 content={
                   `Imported from ${formattedVaultName}. ` +
