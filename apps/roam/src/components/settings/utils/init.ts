@@ -19,12 +19,17 @@ import {
   readAllLegacyGlobalSettings,
   readAllLegacyPersonalSettings,
   readAllLegacyDiscourseNodeSettings,
+  getLegacyStoredRelationsEnabled,
 } from "./accessors";
 import {
   migrateGraphLevel,
   migratePersonalSettings,
 } from "./migrateLegacyToBlockProps";
-import { getTopLevelBlockPropsConfig } from "~/components/settings/utils/zodSchema";
+import {
+  getTopLevelBlockPropsConfig,
+  PersonalSettingsSchema,
+} from "~/components/settings/utils/zodSchema";
+import { PERSONAL_KEYS } from "./settingKeys";
 import { DG_BLOCK_PROP_SETTINGS_PAGE_TITLE } from "./zodSchema";
 import toFlexRegex from "roamjs-components/util/toFlexRegex";
 import refreshConfigTree from "~/utils/refreshConfigTree";
@@ -164,7 +169,18 @@ const initializeSettingsBlockProps = async (
         Object.keys(existingProps).length === 0 ||
         !schema.safeParse(existingProps).success
       ) {
-        await setBlockPropsAsync(uid, defaults, false);
+        await setBlockPropsAsync(
+          uid,
+          schema === PersonalSettingsSchema
+            ? {
+                ...defaults,
+                // Seed the old-store choice, not the schema's true; reads fall back to this block.
+                [PERSONAL_KEYS.reifiedRelationTriples]:
+                  getLegacyStoredRelationsEnabled(),
+              }
+            : defaults,
+          false,
+        );
       }
 
       // Reconcile placeholder relation keys with real block UIDs.

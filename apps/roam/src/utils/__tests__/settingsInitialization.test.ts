@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   internalError: vi.fn(),
   migrateGraphLevel: vi.fn(),
   migratePersonalSettings: vi.fn(),
+  getStoredRelationsEnabled: vi.fn(),
 }));
 
 vi.mock("roamjs-components/queries/getPageUidByPageTitle", () => ({
@@ -29,7 +30,9 @@ vi.mock("~/utils/refreshConfigTree", () => ({ default: vi.fn() }));
 vi.mock("~/utils/discourseConfigRef", () => ({
   default: { tree: [{ text: "grammar" }] },
 }));
-vi.mock("~/components/settings/utils/accessors", () => ({}));
+vi.mock("~/components/settings/utils/accessors", () => ({
+  getLegacyStoredRelationsEnabled: mocks.getStoredRelationsEnabled,
+}));
 vi.mock("~/components/settings/utils/migrateLegacyToBlockProps", () => ({
   migrateGraphLevel: mocks.migrateGraphLevel,
   migratePersonalSettings: mocks.migratePersonalSettings,
@@ -164,4 +167,34 @@ describe("settings initialization before migration", () => {
       expect(mocks.migratePersonalSettings).toHaveBeenCalledOnce();
     },
   );
+
+  it.each([false, true])(
+    "seeds an empty personal block with the resolved stored relations choice (%s)",
+    async (storedRelationsEnabled) => {
+      props["user-uid"] = {};
+      mocks.getStoredRelationsEnabled.mockReturnValue(storedRelationsEnabled);
+
+      await initSchema();
+
+      expect(mocks.setBlockPropsAsync).toHaveBeenCalledWith(
+        "user-uid",
+        {
+          ...PersonalSettingsSchema.parse({}),
+          "Reified relation triples": storedRelationsEnabled,
+        },
+        false,
+      );
+    },
+  );
+
+  it("leaves a valid personal block untouched", async () => {
+    await initSchema();
+
+    expect(mocks.getStoredRelationsEnabled).not.toHaveBeenCalled();
+    expect(mocks.setBlockPropsAsync).not.toHaveBeenCalledWith(
+      "user-uid",
+      expect.anything(),
+      false,
+    );
+  });
 });
