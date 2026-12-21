@@ -171,7 +171,7 @@ const initializeSettingsBlockProps = async (
           schema === PersonalSettingsSchema
             ? {
                 ...defaults,
-                // Seed the old-store choice, not the schema's true; reads fall back to this block.
+                // Seed the old-store choice, not the schema's true: reads use this block until the personal migration writes it.
                 [PERSONAL_KEYS.reifiedRelationTriples]:
                   getLegacyStoredRelationsEnabled(),
               }

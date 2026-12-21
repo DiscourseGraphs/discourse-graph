@@ -4,12 +4,10 @@ import type { SettingsSnapshot } from "~/components/settings/utils/accessors";
 import type { DiscourseRelation } from "~/utils/getDiscourseRelations";
 
 const mocks = vi.hoisted(() => ({
-  bulkReadSettings: vi.fn(),
   getAllRelations: vi.fn(),
 }));
 
 vi.mock("~/components/settings/utils/accessors", () => ({
-  bulkReadSettings: mocks.bulkReadSettings,
   getAllRelations: mocks.getAllRelations,
 }));
 
@@ -48,19 +46,14 @@ describe("getDiscourseRelations store selection", () => {
   });
 
   it("reads relations from block props even when the legacy tree has relations", () => {
-    const settings = {} as SettingsSnapshot;
-    mocks.bulkReadSettings.mockReturnValue(settings);
-
     expect(getDiscourseRelations()).toEqual([PROPS_RELATION]);
-    expect(mocks.bulkReadSettings).toHaveBeenCalledOnce();
-    expect(mocks.getAllRelations).toHaveBeenCalledWith(settings);
+    expect(mocks.getAllRelations).toHaveBeenCalledWith(undefined);
   });
 
-  it("uses a passed snapshot instead of reading settings again", () => {
+  it("passes a given snapshot on instead of reading settings again", () => {
     const snapshot = {} as SettingsSnapshot;
 
     expect(getDiscourseRelations(snapshot)).toEqual([PROPS_RELATION]);
-    expect(mocks.bulkReadSettings).not.toHaveBeenCalled();
     expect(mocks.getAllRelations).toHaveBeenCalledWith(snapshot);
   });
 });

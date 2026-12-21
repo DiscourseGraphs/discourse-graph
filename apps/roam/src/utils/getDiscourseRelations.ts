@@ -1,5 +1,4 @@
 import {
-  bulkReadSettings,
   getAllRelations,
   type SettingsSnapshot,
 } from "~/components/settings/utils/accessors";
@@ -14,9 +13,7 @@ export type DiscourseRelation = {
   complement: string;
 };
 
-const getDiscourseRelations = (snapshot?: SettingsSnapshot) => {
-  const settings = snapshot ?? bulkReadSettings();
-  return getAllRelations(settings);
-};
+const getDiscourseRelations = (snapshot?: SettingsSnapshot) =>
+  getAllRelations(snapshot);
 
 export default getDiscourseRelations;
