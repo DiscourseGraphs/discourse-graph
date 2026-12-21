@@ -269,7 +269,7 @@ const ExportDialog: ExportDialogComponent = ({
   );
 
   // Option panels also write legacy config blocks, so refresh the tree as SettingsDialog
-  // does, but only if they were opened: refreshConfigTree re-reads every node page.
+  // does, but only if they were opened.
   const closeDialog = (): void => {
     if (exportOptionsOpened.current) refreshConfigTree();
     onClose();

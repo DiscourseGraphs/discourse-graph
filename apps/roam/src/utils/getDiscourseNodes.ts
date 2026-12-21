@@ -72,7 +72,7 @@ const DEFAULT_NODES: DiscourseNode[] = [
   },
 ];
 
-const getDiscourseNodes = () => {
+const getDiscourseNodes = (): DiscourseNode[] => {
   const configuredNodes = getAllDiscourseNodes();
   const configuredNodeTexts = new Set(configuredNodes.map((n) => n.text));
   const defaultNodes = DEFAULT_NODES.filter(

@@ -13,7 +13,8 @@ export type DiscourseRelation = {
   complement: string;
 };
 
-const getDiscourseRelations = (snapshot?: SettingsSnapshot) =>
-  getAllRelations(snapshot);
+const getDiscourseRelations = (
+  snapshot?: SettingsSnapshot,
+): DiscourseRelation[] => getAllRelations(snapshot);
 
 export default getDiscourseRelations;

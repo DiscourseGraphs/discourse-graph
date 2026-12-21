@@ -21,7 +21,7 @@ import {
   pullBlockToTreeNode,
   collectUids,
 } from "./exportUtils";
-import { type SettingsSnapshot } from "~/components/settings/utils/accessors";
+import type { SettingsSnapshot } from "~/components/settings/utils/accessors";
 
 export const updateExportProgress = (detail: {
   progress: number;
