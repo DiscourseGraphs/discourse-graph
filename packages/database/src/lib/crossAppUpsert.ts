@@ -41,10 +41,16 @@ type UpsertEntry = {
   localId: LocalId;
   kind: UpsertKind;
   concept: LocalConceptDataInput;
+  references: string[];
 };
 
-type UpsertFailure = Omit<UpsertEntry, "concept"> & {
-  reason: "unique_conflict" | "error";
+type UpsertFailure = Pick<UpsertEntry, "localId" | "kind"> & {
+  reason: "unique_conflict" | "error" | "dependency_failed";
+};
+
+type UpsertResults = {
+  upserted: Record<LocalId, number>;
+  failed: UpsertFailure[];
 };
 
 export type StoredSchema = Pick<
@@ -355,28 +361,14 @@ const relatedConcepts = (concept: LocalConceptDataInput): string[] =>
 // upsert_concepts resolves a reference only to a row already written. Local ids
 // are caller input and may be "constructor", so they key a Map, not an object.
 // The walk keeps its own stack: a chain of thousands of references would overflow
-// the call stack. A reference written as a RID in this space names the same row
-// as its local id, so it is looked up by that local id.
-const orderByDependency = ({
-  entries,
-  spaceUrl,
-}: {
-  entries: UpsertEntry[];
-  spaceUrl: string;
-}): UpsertEntry[] => {
+// the call stack.
+const orderByDependency = (entries: UpsertEntry[]): UpsertEntry[] => {
   const byId = new Map(entries.map((e) => [e.localId, e]));
   const processed = new Set<string>();
   const ordered: UpsertEntry[] = [];
-  const toLocalId = (reference: string): string => {
-    const { spaceUri, sourceLocalId } = ridToSpaceUriAndLocalId(reference);
-    return spaceUri === spaceUrl ? sourceLocalId : reference;
-  };
   const enter = (entry: UpsertEntry) => {
     processed.add(entry.localId);
-    return {
-      entry,
-      pending: relatedConcepts(entry.concept).map(toLocalId).reverse(),
-    };
+    return { entry, pending: [...entry.references].reverse() };
   };
   for (const root of entries) {
     if (processed.has(root.localId)) continue;
@@ -425,16 +417,23 @@ export const toOrderedEntries = ({
     nodes: crossAppNodeToDbConcept,
     relations: crossAppRelationToDbConcept,
   };
+  // A reference written as a RID in this space names the same row as its local
+  // id, so it is listed by that local id.
+  const toLocalId = (reference: string): string => {
+    const { spaceUri, sourceLocalId } = ridToSpaceUriAndLocalId(reference);
+    return spaceUri === spaceUrl ? sourceLocalId : reference;
+  };
   const toEntries = <K extends UpsertKind>(kind: K): UpsertEntry[] =>
-    (data[kind] ?? []).map((item) => ({
-      localId: item.localId,
-      kind,
-      concept: converters[kind](item),
-    }));
-  return orderByDependency({
-    entries: UPSERT_KINDS.flatMap((kind) => toEntries(kind)),
-    spaceUrl,
-  });
+    (data[kind] ?? []).map((item) => {
+      const concept = converters[kind](item);
+      return {
+        localId: item.localId,
+        kind,
+        concept,
+        references: relatedConcepts(concept).map(toLocalId),
+      };
+    });
+  return orderByDependency(UPSERT_KINDS.flatMap((kind) => toEntries(kind)));
 };
 
 // upsert_concepts returns one id per input row, in input order: -1 for any
@@ -445,7 +444,7 @@ export const mapUpsertResults = ({
 }: {
   entries: UpsertEntry[];
   ids: number[];
-}): { upserted: Record<LocalId, number>; failed: UpsertFailure[] } => {
+}): UpsertResults => {
   const upserted: [LocalId, number][] = [];
   const failed: UpsertFailure[] = [];
   entries.forEach(({ localId, kind }, index) => {
@@ -459,4 +458,73 @@ export const mapUpsertResults = ({
       });
   });
   return { upserted: Object.fromEntries(upserted), failed };
+};
+
+const SCHEMA_KINDS: UpsertKind[] = [
+  "nodeSchemas",
+  "relationTypeSchemas",
+  "relationTripleSchemas",
+];
+
+const toBatches = (entries: UpsertEntry[]): UpsertEntry[][] => {
+  const levels = new Map<string, number>();
+  const schemaBatches: UpsertEntry[][] = [];
+  const instances: UpsertEntry[] = [];
+  for (const entry of entries) {
+    if (!SCHEMA_KINDS.includes(entry.kind)) {
+      instances.push(entry);
+      continue;
+    }
+    const level =
+      Math.max(-1, ...entry.references.map((id) => levels.get(id) ?? -1)) + 1;
+    levels.set(entry.localId, level);
+    (schemaBatches[level] ??= []).push(entry);
+  }
+  return [...schemaBatches, instances].filter((batch) => batch.length > 0);
+};
+
+type UpsertResponse<Data, RpcError> =
+  | { data: Data; error: null }
+  | { data: null; error: RpcError };
+
+export const upsertEntries = async <RpcError>({
+  entries,
+  upsert,
+}: {
+  entries: UpsertEntry[];
+  upsert: (
+    concepts: LocalConceptDataInput[],
+  ) => PromiseLike<UpsertResponse<number[], RpcError>>;
+}): Promise<UpsertResponse<UpsertResults, RpcError>> => {
+  const blocked = new Set<string>();
+  const upserted: [LocalId, number][] = [];
+  const failed: UpsertFailure[] = [];
+  for (const batch of toBatches(entries)) {
+    const sent: UpsertEntry[] = [];
+    for (const entry of batch) {
+      if (!entry.references.some((id) => blocked.has(id))) {
+        sent.push(entry);
+        continue;
+      }
+      blocked.add(entry.localId);
+      failed.push({
+        localId: entry.localId,
+        kind: entry.kind,
+        reason: "dependency_failed",
+      });
+    }
+    if (sent.length === 0) continue;
+    const response = await upsert(sent.map((entry) => entry.concept));
+    if (response.data === null) return { data: null, error: response.error };
+    const results = mapUpsertResults({ entries: sent, ids: response.data });
+    for (const pair of Object.entries(results.upserted)) upserted.push(pair);
+    for (const failure of results.failed) {
+      failed.push(failure);
+      blocked.add(failure.localId);
+    }
+  }
+  return {
+    data: { upserted: Object.fromEntries(upserted), failed },
+    error: null,
+  };
 };

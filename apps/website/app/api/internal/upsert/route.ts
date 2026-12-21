@@ -5,10 +5,11 @@ import {
 } from "@supabase/supabase-js";
 import {
   findMissingSchemas,
-  mapUpsertResults,
+  findSchemaKindIssues,
   parseUpsertData,
   schemaReferences,
   toOrderedEntries,
+  upsertEntries,
 } from "@repo/database/lib/crossAppUpsert";
 import internalError from "~/utils/internalErrorSsr";
 import cors from "~/utils/llm/cors";
@@ -95,7 +96,7 @@ export const POST = async (request: NextRequest): Promise<NextResponse> => {
         ? { data: [], error: null }
         : await client
             .from("my_concepts")
-            .select("source_local_id, literal_content")
+            .select("source_local_id, literal_content, is_relation")
             .eq("space_id", spaceId)
             .eq("is_schema", true)
             .in("source_local_id", references);
@@ -106,18 +107,28 @@ export const POST = async (request: NextRequest): Promise<NextResponse> => {
         error: "Referenced schemas are in neither the body nor this space",
         missing,
       });
+    const kindIssues = findSchemaKindIssues({
+      data,
+      storedSchemas: stored.data,
+    });
+    if (kindIssues.length > 0)
+      return respond(400, {
+        error: "A node or relation is typed by a schema of the other kind",
+        issues: kindIssues,
+      });
 
     const entries = toOrderedEntries({
       data,
       storedSchemas: stored.data,
       spaceUrl: space.data.url,
     });
-    const upsert = await client.rpc("upsert_concepts", {
-      v_space_id: spaceId,
-      data: entries.map((e) => e.concept),
+    const upsert = await upsertEntries({
+      entries,
+      upsert: (concepts) =>
+        client.rpc("upsert_concepts", { v_space_id: spaceId, data: concepts }),
     });
     if (upsert.error) return fail(500, upsert.error);
-    return respond(200, mapUpsertResults({ entries, ids: upsert.data }));
+    return respond(200, upsert.data);
   } catch (e: unknown) {
     return handleRouteError(request, e, "/api/internal/upsert");
   }

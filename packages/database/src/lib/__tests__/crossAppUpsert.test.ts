@@ -8,6 +8,7 @@ import type {
   CrossAppRelationTypeSchema,
   CrossAppUpsertData,
 } from "../../crossAppContracts";
+import type { LocalConceptDataInput } from "../../inputTypes";
 import {
   findMissingSchemas,
   findSchemaKindIssues,
@@ -15,6 +16,7 @@ import {
   parseUpsertData,
   schemaReferences,
   toOrderedEntries,
+  upsertEntries,
   type StoredSchema,
 } from "../crossAppUpsert";
 
@@ -726,5 +728,137 @@ describe("mapUpsertResults", () => {
       100 + entries.findIndex((e) => e.localId === "source-1"),
     );
     expect(Object.keys(upserted)).toHaveLength(entries.length - 2);
+  });
+});
+
+describe("upsertEntries", () => {
+  const entriesOf = (
+    data: CrossAppUpsertData,
+  ): ReturnType<typeof toOrderedEntries> =>
+    toOrderedEntries({ data, storedSchemas: [], spaceUrl: SPACE_URL });
+
+  const database = (failures: Record<string, number> = {}) => {
+    const calls: string[][] = [];
+    const upsert = (concepts: LocalConceptDataInput[]) => {
+      const localIds = concepts.map((concept) => concept.source_local_id ?? "");
+      calls.push(localIds);
+      return Promise.resolve({
+        data: localIds.map(
+          (localId, index) => failures[localId] ?? calls.length * 100 + index,
+        ),
+        error: null,
+      });
+    };
+    return { calls, upsert };
+  };
+
+  it("writes each schema in a call after the schemas it references, then every node and relation in one call", async () => {
+    const { calls, upsert } = database();
+    const { data } = await upsertEntries({ entries: entriesOf(graph), upsert });
+    expect(calls).toEqual([
+      ["source-type", "claim-type", "supports"],
+      ["evidence-type"],
+      ["evidence-supports-claim"],
+      ["source-1", "evidence-1", "claim-1", "relation-1"],
+    ]);
+    expect(data?.failed).toEqual([]);
+    expect(data?.upserted).toMatchObject({
+      "source-type": 100,
+      "evidence-type": 200,
+      "relation-1": 403,
+    });
+    expect(Object.keys(data?.upserted ?? {})).toHaveLength(9);
+  });
+
+  it("sends nothing that references a failed schema, through any chain of references", async () => {
+    const { calls, upsert } = database({ "evidence-type": -1 });
+    const { data } = await upsertEntries({ entries: entriesOf(graph), upsert });
+    expect(calls).toEqual([
+      ["source-type", "claim-type", "supports"],
+      ["evidence-type"],
+      ["source-1", "claim-1"],
+    ]);
+    expect(data?.failed).toEqual([
+      {
+        localId: "evidence-type",
+        kind: "nodeSchemas",
+        reason: "unique_conflict",
+      },
+      {
+        localId: "evidence-supports-claim",
+        kind: "relationTripleSchemas",
+        reason: "dependency_failed",
+      },
+      { localId: "evidence-1", kind: "nodes", reason: "dependency_failed" },
+      { localId: "relation-1", kind: "relations", reason: "dependency_failed" },
+    ]);
+    expect(Object.keys(data?.upserted ?? {}).sort()).toEqual([
+      "claim-1",
+      "claim-type",
+      "source-1",
+      "source-type",
+      "supports",
+    ]);
+  });
+
+  it("holds back a node that cites a held-back node by a RID in this space", async () => {
+    const { calls, upsert } = database({ "source-type": -2 });
+    const { data } = await upsertEntries({
+      entries: entriesOf({
+        nodeSchemas: [claimType, sourceType],
+        nodes: [
+          node("claim-1", "claim-type", { source: `${SPACE_URL}/source-1` }),
+          node("source-1", "source-type"),
+        ],
+      }),
+      upsert,
+    });
+    expect(calls).toEqual([["claim-type", "source-type"]]);
+    expect(data?.failed).toEqual([
+      { localId: "source-type", kind: "nodeSchemas", reason: "error" },
+      { localId: "source-1", kind: "nodes", reason: "dependency_failed" },
+      { localId: "claim-1", kind: "nodes", reason: "dependency_failed" },
+    ]);
+  });
+
+  it("still sends a relation when one of its nodes fails", async () => {
+    const { calls, upsert } = database({ "claim-1": -1 });
+    const { data } = await upsertEntries({ entries: entriesOf(graph), upsert });
+    expect(calls.at(-1)).toEqual([
+      "source-1",
+      "evidence-1",
+      "claim-1",
+      "relation-1",
+    ]);
+    expect(data?.failed).toEqual([
+      { localId: "claim-1", kind: "nodes", reason: "unique_conflict" },
+    ]);
+  });
+
+  it("returns the error of a call that fails and makes no call after it", async () => {
+    const error = new Error("upsert failed");
+    let calls = 0;
+    const result = await upsertEntries({
+      entries: entriesOf(graph),
+      upsert: (concepts) => {
+        calls += 1;
+        return Promise.resolve(
+          calls === 2
+            ? { data: null, error }
+            : { data: concepts.map((_, index) => index), error: null },
+        );
+      },
+    });
+    expect(result).toEqual({ data: null, error });
+    expect(calls).toBe(2);
+  });
+
+  it("makes no call for a body without items", async () => {
+    const { calls, upsert } = database();
+    expect(await upsertEntries({ entries: entriesOf({}), upsert })).toEqual({
+      data: { upserted: {}, failed: [] },
+      error: null,
+    });
+    expect(calls).toEqual([]);
   });
 });

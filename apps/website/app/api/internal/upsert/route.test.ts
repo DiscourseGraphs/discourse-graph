@@ -24,15 +24,27 @@ type Result = { data: unknown; error: unknown };
 const node = {
   localId: "claim-1",
   createdAt: "2026-11-13T10:00:00Z",
+  modifiedAt: "2026-11-13T11:00:00Z",
   authorId: "account-1",
   nodeType: "claim-type",
   coreTitle: "Sleep helps memory",
   content: { direct: { value: "CLM - Sleep helps memory" } },
 };
 
+const claimType = {
+  localId: "claim-type",
+  createdAt: "2026-11-13T10:00:00Z",
+  authorId: "account-1",
+  label: "Claim",
+};
+
 const storedClaimType: Result = {
   data: [
-    { source_local_id: "claim-type", literal_content: { label: "Claim" } },
+    {
+      source_local_id: "claim-type",
+      literal_content: { label: "Claim" },
+      is_relation: false,
+    },
   ],
   error: null,
 };
@@ -61,8 +73,9 @@ const fakeClient = ({
   authError?: Error | null;
   editorSpaceIds?: number[];
   stored?: Result;
-  upsert?: Result;
+  upsert?: Result | Result[];
 } = {}): { rpc: Mock; from: Mock } => {
+  const upserts = Array.isArray(upsert) ? [...upsert] : undefined;
   const client = {
     auth: {
       getUser: () =>
@@ -73,7 +86,9 @@ const fakeClient = ({
     },
     rpc: vi.fn((fn: string) =>
       Promise.resolve(
-        fn === "my_space_ids" ? { data: editorSpaceIds, error: null } : upsert,
+        fn === "my_space_ids"
+          ? { data: editorSpaceIds, error: null }
+          : (upserts?.shift() ?? upsert),
       ),
     ),
     from: vi.fn((table: string) =>
@@ -252,6 +267,49 @@ describe("POST /api/internal/upsert", () => {
     expect(rpc).not.toHaveBeenCalledWith("upsert_concepts", expect.anything());
   });
 
+  it.each([
+    {
+      when: "a node is typed by a relation schema already in the space",
+      body: { nodes: [node] },
+      path: ["nodes", 0, "nodeType"],
+    },
+    {
+      when: "a relation is typed by a node schema in the body",
+      body: {
+        nodeSchemas: [claimType],
+        relations: [
+          {
+            localId: "relation-1",
+            createdAt: "2026-11-13T10:00:00Z",
+            authorId: "account-1",
+            relationType: "claim-type",
+            source: "claim-1",
+            destination: "claim-2",
+          },
+        ],
+      },
+      path: ["relations", 0, "relationType"],
+    },
+  ])("answers 400 when $when, writing nothing", async ({ body, path }) => {
+    const { rpc } = fakeClient({
+      stored: {
+        data: [
+          {
+            source_local_id: "claim-type",
+            literal_content: { label: "Claim" },
+            is_relation: true,
+          },
+        ],
+        error: null,
+      },
+    });
+    await expectResponse(await post({ body }), {
+      status: 400,
+      body: { issues: [{ path }] },
+    });
+    expect(rpc).not.toHaveBeenCalledWith("upsert_concepts", expect.anything());
+  });
+
   it("answers 500 and reports it when the upsert fails", async () => {
     const error = new PostgrestError({
       message: "upsert failed",
@@ -302,17 +360,60 @@ describe("POST /api/internal/upsert", () => {
     });
   });
 
-  it("answers 200 to an empty body after an empty upsert", async () => {
+  it("writes a schema in a call before the node that uses it", async () => {
+    const { rpc } = fakeClient({
+      upsert: [
+        { data: [41], error: null },
+        { data: [42], error: null },
+      ],
+    });
+    await expectResponse(
+      await post({ body: { nodes: [node], nodeSchemas: [claimType] } }),
+      {
+        status: 200,
+        body: { upserted: { "claim-type": 41, "claim-1": 42 }, failed: [] },
+      },
+    );
+    expect(
+      rpc.mock.calls.filter(([fn]) => fn === "upsert_concepts"),
+    ).toMatchObject([
+      ["upsert_concepts", { data: [{ source_local_id: "claim-type" }] }],
+      ["upsert_concepts", { data: [{ source_local_id: "claim-1" }] }],
+    ]);
+  });
+
+  it("fails a node whose schema failed to save, without writing it", async () => {
+    const { rpc } = fakeClient({ upsert: [{ data: [-1], error: null }] });
+    await expectResponse(
+      await post({ body: { nodes: [node], nodeSchemas: [claimType] } }),
+      {
+        status: 200,
+        body: {
+          upserted: {},
+          failed: [
+            {
+              localId: "claim-type",
+              kind: "nodeSchemas",
+              reason: "unique_conflict",
+            },
+            { localId: "claim-1", kind: "nodes", reason: "dependency_failed" },
+          ],
+        },
+      },
+    );
+    expect(
+      rpc.mock.calls.filter(([fn]) => fn === "upsert_concepts"),
+    ).toHaveLength(1);
+  });
+
+  it("answers 200 to an empty body, writing nothing", async () => {
     const { rpc, from } = fakeClient();
     await expectResponse(await post(), {
       status: 200,
       body: { upserted: {}, failed: [] },
     });
     expect(from).not.toHaveBeenCalledWith("my_concepts");
-    expect(rpc).toHaveBeenCalledWith("upsert_concepts", {
-      v_space_id: 5,
-      data: [],
-    });
+    expect(rpc).not.toHaveBeenCalledWith("upsert_concepts", expect.anything());
   });
 
   it("answers a CORS preflight", async () => {
