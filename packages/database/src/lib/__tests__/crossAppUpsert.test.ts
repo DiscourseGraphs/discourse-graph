@@ -1,3 +1,4 @@
+import { PostgrestError } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import type {
   CrossAppBase,
@@ -836,7 +837,12 @@ describe("upsertEntries", () => {
   });
 
   it("returns the error of a call that fails and makes no call after it", async () => {
-    const error = new Error("upsert failed");
+    const error = new PostgrestError({
+      message: "upsert failed",
+      details: "",
+      hint: "",
+      code: "XX000",
+    });
     let calls = 0;
     const result = await upsertEntries({
       entries: entriesOf(graph),

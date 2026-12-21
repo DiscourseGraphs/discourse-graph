@@ -1,3 +1,4 @@
+import type { PostgrestError } from "@supabase/supabase-js";
 import type { ZodIssue } from "zod";
 import type {
   CrossAppBase,
@@ -460,42 +461,38 @@ export const mapUpsertResults = ({
   return { upserted: Object.fromEntries(upserted), failed };
 };
 
-const SCHEMA_KINDS: UpsertKind[] = [
-  "nodeSchemas",
-  "relationTypeSchemas",
-  "relationTripleSchemas",
-];
-
 const toBatches = (entries: UpsertEntry[]): UpsertEntry[][] => {
   const levels = new Map<string, number>();
   const schemaBatches: UpsertEntry[][] = [];
   const instances: UpsertEntry[] = [];
   for (const entry of entries) {
-    if (!SCHEMA_KINDS.includes(entry.kind)) {
+    if (!entry.concept.is_schema) {
       instances.push(entry);
       continue;
     }
-    const level =
-      Math.max(-1, ...entry.references.map((id) => levels.get(id) ?? -1)) + 1;
+    const level = entry.references.reduce(
+      (above, id) => Math.max(above, (levels.get(id) ?? -1) + 1),
+      0,
+    );
     levels.set(entry.localId, level);
     (schemaBatches[level] ??= []).push(entry);
   }
   return [...schemaBatches, instances].filter((batch) => batch.length > 0);
 };
 
-type UpsertResponse<Data, RpcError> =
+type UpsertResponse<Data> =
   | { data: Data; error: null }
-  | { data: null; error: RpcError };
+  | { data: null; error: PostgrestError };
 
-export const upsertEntries = async <RpcError>({
+export const upsertEntries = async ({
   entries,
   upsert,
 }: {
   entries: UpsertEntry[];
   upsert: (
     concepts: LocalConceptDataInput[],
-  ) => PromiseLike<UpsertResponse<number[], RpcError>>;
-}): Promise<UpsertResponse<UpsertResults, RpcError>> => {
+  ) => PromiseLike<UpsertResponse<number[]>>;
+}): Promise<UpsertResponse<UpsertResults>> => {
   const blocked = new Set<string>();
   const upserted: [LocalId, number][] = [];
   const failed: UpsertFailure[] = [];

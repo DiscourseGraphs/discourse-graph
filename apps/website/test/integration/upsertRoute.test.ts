@@ -9,9 +9,15 @@ import {
 } from "@repo/database/lib/contextFunctions";
 import { POST } from "../../app/api/internal/upsert/route";
 
-const SUPABASE_URL = process.env.SUPABASE_URL!;
-const ANON_KEY = process.env.SUPABASE_PUBLISHABLE_KEY!;
-const SERVICE_KEY = process.env.SUPABASE_SECRET_KEY!;
+const env = (name: string): string => {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is not set`);
+  return value;
+};
+
+const SUPABASE_URL = env("SUPABASE_URL");
+const ANON_KEY = env("SUPABASE_PUBLISHABLE_KEY");
+const SERVICE_KEY = env("SUPABASE_SECRET_KEY");
 const PASSWORD = "abcdefgh";
 const CREATED = "2026-12-01T10:00:00Z";
 const EDITED = "2026-12-02T10:00:00Z";
