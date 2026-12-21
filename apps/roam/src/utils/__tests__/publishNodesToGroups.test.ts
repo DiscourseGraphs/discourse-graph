@@ -109,7 +109,18 @@ vi.mock("~/components/settings/utils/accessors", () => ({
   getFeatureFlag: mocks.getFeatureFlag,
 }));
 
+// Keeps the real switch by default, so tests can opt in to web publishing being
+// turned back on.
+vi.mock("~/utils/webPublishing", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("~/utils/webPublishing")>();
+  return {
+    ...actual,
+    isWebPublishingEnabled: vi.fn(actual.isWebPublishingEnabled),
+  };
+});
+
 import { publishNodesToGroups } from "~/utils/publishNodesToGroups";
+import { isWebPublishingEnabled } from "~/utils/webPublishing";
 
 const SPACE_ID = 42;
 const GROUP_ID = "group-1";
@@ -477,8 +488,58 @@ describe("publishNodesToGroups", () => {
     expect(upsertCalls).toHaveLength(0);
   });
 
-  it("publishes to the web for someone in no group", async () => {
-    mocks.getFeatureFlag.mockReturnValueOnce(true);
+  describe("with the web publishing admin flag on", () => {
+    const everyone = "00000000-0000-0000-0000-000000000000";
+    const grantedGroupIds = (
+      upsertCalls: { table: string; rows: Record<string, unknown>[] }[],
+    ): unknown[] =>
+      upsertCalls
+        .filter(({ table }) => table === "ResourceAccess")
+        .flatMap(({ rows }) => rows)
+        .map((row) => row.account_uid);
+
+    beforeEach(() => {
+      mocks.getFeatureFlag.mockReturnValue(true);
+    });
+
+    afterEach(() => {
+      mocks.getFeatureFlag.mockReturnValue(false);
+    });
+
+    it("still refuses a public grant", async () => {
+      const { client, upsertCalls } = makeFakeClient({});
+
+      const result = await publishNodesToGroups({
+        client,
+        spaceId: SPACE_ID,
+        groupIds: [everyone],
+        nodes: [makeCrossAppNode({ uid: "node-1", title: "CLM - public" })],
+      });
+
+      expect(result.okGroupIds).toEqual([]);
+      expect(result.failedGroupIds).toEqual([everyone]);
+      expect(upsertCalls).toHaveLength(0);
+    });
+
+    it("publishes to the requested group without the public grant", async () => {
+      const { client, upsertCalls } = makeFakeClient({});
+
+      const result = await publishNodesToGroups({
+        client,
+        spaceId: SPACE_ID,
+        groupIds: [GROUP_ID, everyone],
+        nodes: [makeCrossAppNode({ uid: "node-1", title: "CLM - claim" })],
+      });
+
+      expect(result.okGroupIds).toEqual([GROUP_ID]);
+      expect(result.failedGroupIds).toEqual([everyone]);
+      expect(grantedGroupIds(upsertCalls)).toContain(GROUP_ID);
+      expect(grantedGroupIds(upsertCalls)).not.toContain(everyone);
+    });
+  });
+
+  it("publishes to the web for someone in no group once it is turned back on", async () => {
+    vi.mocked(isWebPublishingEnabled).mockReturnValueOnce(true);
     const everyone = "00000000-0000-0000-0000-000000000000";
     mocks.getAvailableGroupIds.mockResolvedValue([]);
     const { client, upsertCalls } = makeFakeClient({});
@@ -729,7 +790,7 @@ describe("publishNodesToGroups", () => {
       "checks an imported public endpoint with ordinary groups $groups",
       async ({ groups }) => {
         const everyone = "00000000-0000-0000-0000-000000000000";
-        mocks.getFeatureFlag.mockReturnValueOnce(true);
+        vi.mocked(isWebPublishingEnabled).mockReturnValueOnce(true);
         mocks.getPublicEndpointIds.mockResolvedValueOnce(
           new Set([IMPORTED_UID]),
         );

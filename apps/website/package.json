@@ -17,6 +17,7 @@
     "test:integration:nodb": "vitest run --config vitest.integration.config.ts --tags-filter '!database'"
   },
   "dependencies": {
+    "@react-pdf/renderer": "^4.9.2",
     "@repo/database": "workspace:*",
     "@repo/ui": "workspace:*",
     "@supabase/ssr": "catalog:",
@@ -24,6 +25,7 @@
     "@supabase/auth-js": "catalog:",
     "clsx": "^2.1.1",
     "gray-matter": "^4.0.3",
+    "jszip": "^3.10.0",
     "lucide-react": "^0.540.0",
     "micromark": "4.0.2",
     "micromark-extension-gfm": "3.0.0",
@@ -35,6 +37,8 @@
     "posthog-node": "^5.34.2",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "resend": "^4.0.1",
     "sonner": "^2.0.7",
     "zod": "^3.24.1"

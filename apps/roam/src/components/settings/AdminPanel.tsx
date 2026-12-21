@@ -25,6 +25,7 @@ import {
   getLoggedInClient,
   SupabaseContext,
 } from "~/utils/supabaseContext";
+import { WEB_PUBLISHING_AVAILABLE } from "~/utils/webPublishing";
 import {
   getConcepts,
   getSchemaConcepts,
@@ -366,11 +367,13 @@ const FeatureFlagsTab = (): React.ReactElement => {
         onAfterChange={(checked) => setAdvancedNodeSearchValue(checked)}
       />
 
-      <FeatureFlagPanel
-        title="Publish to the web"
-        description="Show the public publishing option in the node sharing dialog."
-        featureKey="Enable web publishing"
-      />
+      {WEB_PUBLISHING_AVAILABLE && (
+        <FeatureFlagPanel
+          title="Publish to the web"
+          description="Show the public publishing option in the node sharing dialog."
+          featureKey="Enable web publishing"
+        />
+      )}
 
       <FeatureFlagPanel
         title="Node sharing"

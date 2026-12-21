@@ -94,7 +94,7 @@ export default runExtension(async (onloadArgs) => {
   addGraphViewNodeStyling();
 
   registerCommandPaletteCommands(onloadArgs);
-  const unregisterSlashCommands = registerSlashCommands();
+  const unregisterSlashCommands = registerSlashCommands(onloadArgs);
   createSettingsPanel(onloadArgs);
 
   registerSmartBlock(onloadArgs);

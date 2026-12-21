@@ -11,6 +11,7 @@ import {
   readAllLegacyGlobalSettings,
   readAllLegacyPersonalSettings,
   readAllLegacyDiscourseNodeSettings,
+  getValidPersonalProps,
 } from "./accessors";
 import {
   FeatureFlagsSchema,
@@ -314,7 +315,10 @@ export const migratePersonalSettings = async (
     return false;
   }
 
-  const legacyPersonal = readAllLegacyPersonalSettings();
+  // A re-added dev extension starts with empty settings; keep graph values for missing keys.
+  const legacyPersonal = readAllLegacyPersonalSettings(
+    getValidPersonalProps(getBlockProps(personalUid)),
+  );
   const ok = await migrateSection({
     label: "Personal",
     blockUid: personalUid,

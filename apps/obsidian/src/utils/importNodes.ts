@@ -1497,7 +1497,6 @@ const importSourceDocumentRelations = async ({
         title: "",
         spaceName: "",
         groupId: "",
-        selected: false,
       });
     }
   }
@@ -2002,7 +2001,6 @@ export const refreshImportedFile = async ({
         spaceName,
         groupId:
           (frontmatter.publishedToGroups as string[] | undefined)?.[0] ?? "",
-        selected: false,
       },
     ],
   });

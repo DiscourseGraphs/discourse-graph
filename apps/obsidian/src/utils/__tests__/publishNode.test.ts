@@ -647,6 +647,21 @@ describe("publishNodeToGroup", () => {
     expect(getLoggedInClient).not.toHaveBeenCalled();
   });
 
+  it("rejects public grants with the admin flag on before accessing the database", async () => {
+    vi.mocked(getLoggedInClient).mockClear();
+    await expect(
+      publishNodeToGroup({
+        plugin: {
+          settings: { webPublishingEnabled: true },
+        } as DiscourseGraphPlugin,
+        file: {} as TFile,
+        frontmatter: { nodeInstanceId: "private" },
+        myGroup: "00000000-0000-0000-0000-000000000000",
+      }),
+    ).rejects.toThrow("Web publishing is disabled");
+    expect(getLoggedInClient).not.toHaveBeenCalled();
+  });
+
   it("publishes the node's relations after its space access", async () => {
     const { result, calls } = await runPublishToGroup();
 
