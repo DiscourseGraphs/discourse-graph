@@ -1,5 +1,6 @@
 import { type ReactElement, useEffect, useId, useRef, useState } from "react";
-import { setIcon, setTooltip } from "obsidian";
+import { Component, setIcon, setTooltip } from "obsidian";
+import { usePlugin } from "~/components/PluginContext";
 
 type InfoTooltipProps = {
   content: string;
@@ -31,6 +32,47 @@ export const getDismissalDocument = (
   container: Pick<Node, "ownerDocument"> | null,
 ): Document => container?.ownerDocument ?? document;
 
+/**
+ * Watches for the press or window move that dismisses open details, and returns the function that
+ * stops watching. The watcher is a child of `owner`, so unloading the plugin also removes it.
+ */
+export const watchInfoDetailsDismissal = ({
+  owner,
+  container,
+  onDismiss,
+}: {
+  owner: Pick<Component, "addChild" | "removeChild">;
+  container: HTMLElement | null;
+  onDismiss: () => void;
+}): (() => void) => {
+  const watcher = new Component();
+  // Loaded first: unloading a component that was never loaded leaves its listeners attached.
+  watcher.load();
+  // Capture phase, so views that stop pointer events (such as a canvas) still close the details.
+  watcher.registerDomEvent(
+    getDismissalDocument(container),
+    "pointerdown",
+    (event) => {
+      if (
+        isPressOutsideInfoDetails({
+          target: event.target as Node | null,
+          container,
+        })
+      ) {
+        onDismiss();
+      }
+    },
+    true,
+  );
+  // The listener above belongs to the old window once the view moves to another one.
+  const stopWatchingWindow = container?.onWindowMigrated(onDismiss);
+  if (stopWatchingWindow) watcher.register(stopWatchingWindow);
+  owner.addChild(watcher);
+  return () => {
+    owner.removeChild(watcher);
+  };
+};
+
 const InfoIcon = (): ReactElement => (
   <div ref={(el) => (el && setIcon(el, "info")) || undefined} />
 );
@@ -43,6 +85,7 @@ const ClickableInfoDetails = ({
 }: {
   content: string;
 }): ReactElement => {
+  const plugin = usePlugin();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLSpanElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -51,34 +94,12 @@ const ClickableInfoDetails = ({
 
   useEffect(() => {
     if (!isOpen) return;
-
-    const handlePointerDown = (event: PointerEvent): void => {
-      if (
-        isPressOutsideInfoDetails({
-          target: event.target as Node | null,
-          container: containerRef.current,
-        })
-      ) {
-        setIsOpen(false);
-      }
-    };
-
-    // Capture phase, so views that stop pointer events (such as a canvas) still close the details.
-    const dismissalDocument = getDismissalDocument(containerRef.current);
-    dismissalDocument.addEventListener("pointerdown", handlePointerDown, true);
-    // The listener above belongs to the old window once the view moves to another one.
-    const stopWatchingWindow = containerRef.current?.onWindowMigrated(() =>
-      setIsOpen(false),
-    );
-    return () => {
-      dismissalDocument.removeEventListener(
-        "pointerdown",
-        handlePointerDown,
-        true,
-      );
-      stopWatchingWindow?.();
-    };
-  }, [isOpen]);
+    return watchInfoDetailsDismissal({
+      owner: plugin,
+      container: containerRef.current,
+      onDismiss: () => setIsOpen(false),
+    });
+  }, [isOpen, plugin]);
 
   // The details are positioned against the caller's nearest positioned ancestor, not this
   // icon, so the caller decides how wide they may grow in a narrow pane.

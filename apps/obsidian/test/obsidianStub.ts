@@ -10,6 +10,7 @@
 import { parse as parseYamlUpstream } from "yaml";
 import type {
   Debouncer,
+  EventRef,
   FileStats,
   TFolder as ObsidianTFolder,
   Vault,
@@ -133,10 +134,87 @@ export const debounce = <T extends unknown[], V>(
   return debouncer;
 };
 
+/**
+ * Reimplements Obsidian's lifecycle, read from obsidian.asar (1.8.9 and
+ * 1.16.1 match, except that 1.16.1 also collects promises from `onload`): `addChild`
+ * loads the child when the parent is loaded, `removeChild` unloads it, and
+ * `unload` unloads children before running registered cleanups, newest
+ * first. Unloading a component that was never loaded does nothing, so its
+ * registrations stay in place.
+ */
+type ChildComponent = { load: () => void; unload: () => void };
+
+export class Component {
+  private loaded = false;
+  private cleanups: (() => unknown)[] = [];
+  private children: ChildComponent[] = [];
+
+  load(): void {
+    if (this.loaded) return;
+    this.loaded = true;
+    this.onload();
+    for (const child of this.children.slice()) child.load();
+  }
+
+  onload(): void {}
+
+  unload(): void {
+    if (!this.loaded) return;
+    this.loaded = false;
+    while (this.children.length > 0) this.children.pop()?.unload();
+    while (this.cleanups.length > 0) this.cleanups.pop()?.();
+    this.onunload();
+  }
+
+  onunload(): void {}
+
+  addChild<T extends ChildComponent>(component: T): T {
+    this.children.push(component);
+    if (this.loaded) component.load();
+    return component;
+  }
+
+  removeChild<T extends ChildComponent>(component: T): T {
+    const index = this.children.indexOf(component);
+    if (index !== -1) {
+      this.children.splice(index, 1);
+      component.unload();
+    }
+    return component;
+  }
+
+  register(cb: () => unknown): void {
+    this.cleanups.push(cb);
+  }
+
+  registerEvent(eventRef: EventRef): void {
+    this.register(() =>
+      (
+        eventRef as unknown as { e: { offref: (ref: EventRef) => void } }
+      ).e.offref(eventRef),
+    );
+  }
+
+  // eslint-disable-next-line max-params -- mirrors Obsidian's registerDomEvent signature
+  registerDomEvent(
+    el: Window | Document | HTMLElement,
+    type: string,
+    callback: (this: HTMLElement, ev: Event) => unknown,
+    options?: boolean | AddEventListenerOptions,
+  ): void {
+    el.addEventListener(type, callback, options);
+    this.register(() => el.removeEventListener(type, callback, options));
+  }
+
+  registerInterval(id: number): number {
+    this.register(() => clearInterval(id));
+    return id;
+  }
+}
+
 // --- Shells ----------------------------------------------------------------
 
 export class Events {}
-export class Component {}
 export class Modal {}
 export class Plugin {}
 export class SuggestModal {}
