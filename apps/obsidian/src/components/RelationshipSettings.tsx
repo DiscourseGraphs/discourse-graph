@@ -317,6 +317,12 @@ const RelationshipSettings = () => {
             </div>
           )}
 
+          <div className="mt-4 flex gap-2">
+            <button onClick={handleAddRelation} className="p-2">
+              Add relation
+            </button>
+          </div>
+
           {importedRelations.length > 0 && (
             <div className="border-modifier-border mt-6 border-t pt-4">
               <h4 className="text-muted mb-2 text-sm font-semibold uppercase tracking-wide">
@@ -328,12 +334,6 @@ const RelationshipSettings = () => {
               })}
             </div>
           )}
-
-          <div className="mt-4 flex gap-2">
-            <button onClick={handleAddRelation} className="p-2">
-              Add relation
-            </button>
-          </div>
         </>
       )}
     </div>
