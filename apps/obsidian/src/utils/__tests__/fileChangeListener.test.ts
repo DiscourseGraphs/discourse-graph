@@ -6,7 +6,6 @@ import { syncDiscourseNodeChanges } from "~/utils/syncDgNodesToSupabase";
 
 vi.mock("~/utils/syncDgNodesToSupabase", () => ({
   syncDiscourseNodeChanges: vi.fn(),
-  cleanupOrphanedNodes: vi.fn(),
 }));
 
 const DEBOUNCE_DELAY_MS = 5000;
@@ -15,10 +14,7 @@ const NOTE_PATH = "Claims/A claim.md";
 
 type VaultHandler = (file: TAbstractFile, oldPath?: string) => void;
 
-const setup = (): {
-  listener: FileChangeListener;
-  modify: (path: string) => void;
-} => {
+const setup = (): { modify: (path: string) => void } => {
   const handlers = new Map<string, VaultHandler>();
   const plugin = {
     settings: { nodeTypes: [{ id: NODE_TYPE_ID }] },
@@ -28,21 +24,17 @@ const setup = (): {
           handlers.set(name, handler);
           return {};
         },
-        offref: () => {},
       },
       metadataCache: {
         on: () => ({}),
-        off: () => {},
         getFileCache: () => ({ frontmatter: { nodeTypeId: NODE_TYPE_ID } }),
       },
     },
   } as unknown as DiscourseGraphPlugin;
 
-  const listener = new FileChangeListener(plugin);
-  listener.initialize();
+  new FileChangeListener(plugin).initialize();
 
   return {
-    listener,
     modify: (path) => {
       const handler = handlers.get("modify");
       if (!handler) throw new Error("No modify handler registered");
@@ -71,7 +63,7 @@ describe("FileChangeListener", () => {
           }),
       )
       .mockResolvedValue(undefined);
-    const { listener, modify } = setup();
+    const { modify } = setup();
 
     modify(NOTE_PATH);
     await vi.advanceTimersByTimeAsync(DEBOUNCE_DELAY_MS);
@@ -82,10 +74,10 @@ describe("FileChangeListener", () => {
     await vi.advanceTimersByTimeAsync(DEBOUNCE_DELAY_MS);
 
     expect(syncDiscourseNodeChanges).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(syncDiscourseNodeChanges).mock.calls[1]?.[1]).toEqual(
+    expect(syncDiscourseNodeChanges).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
       new Map([[NOTE_PATH, ["content"]]]),
     );
-
-    listener.cleanup();
   });
 });
