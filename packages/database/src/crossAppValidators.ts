@@ -50,6 +50,7 @@ export const crossAppNodeSchemaValidator = crossAppSchemaBaseValidator.extend({
   template: z.string().optional(),
   templateTitle: z.string().optional(),
   format: z.string().optional(),
+  color: z.string().optional(),
   slotDefinitions: z.record(z.string().optional()).optional(),
 });
 
@@ -57,6 +58,7 @@ export const crossAppRelationTypeSchemaValidator =
   crossAppSchemaBaseValidator.extend({
     label: z.string(),
     complement: z.string(),
+    color: z.string().optional(),
   });
 
 const relationTripleEndpointsShape = {
@@ -102,6 +104,7 @@ const crossAppAssetValidator = z
   .strict();
 
 export const crossAppNodeValidator = crossAppBaseValidator.extend({
+  modifiedAt: dateValidator,
   nodeType: z.string(),
   coreTitle: z.string(),
   slots: z.record(z.string()).optional(),

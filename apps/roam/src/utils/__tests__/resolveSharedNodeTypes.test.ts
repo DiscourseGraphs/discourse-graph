@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DGSupabaseClient } from "@repo/database/lib/client";
-import type { DbCrossAppNode } from "@repo/database/lib/dbToCrossAppConverters";
+import type { CrossAppNodeWithRid } from "@repo/database/crossAppContracts";
 import {
   getNodeTypeRid,
   type SharedNodeSpace,
@@ -64,7 +64,7 @@ const space: SharedNodeSpace = {
 
 const spaces = { [space.url]: space };
 
-const sharedNode: DbCrossAppNode = {
+const sharedNode: CrossAppNodeWithRid = {
   rid: "orn:obsidian.note:vault-a/node-1",
   localId: "node-1",
   nodeType: REMOTE_TYPE_UID,
@@ -199,6 +199,24 @@ describe("resolveSharedNodeTypes", () => {
       rows: [
         schemaRow({
           format: null,
+          source_data_format: "[[EVD]] - {content} - {Source}",
+        }),
+      ],
+    });
+    mockedCreateDiscourseNodeType.mockResolvedValue(evidenceType);
+
+    await resolveSharedNodeTypes({ client, sharedNodes: [sharedNode], spaces });
+
+    expect(mockedCreateDiscourseNodeType).toHaveBeenCalledWith(
+      expect.objectContaining({ format: "[[EVD]] - {content} - {Source}" }),
+    );
+  });
+
+  it("falls back to the source_data format when the contract format is empty", async () => {
+    const { client } = makeClient({
+      rows: [
+        schemaRow({
+          format: "",
           source_data_format: "[[EVD]] - {content} - {Source}",
         }),
       ],

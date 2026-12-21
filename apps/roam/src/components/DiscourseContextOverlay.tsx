@@ -240,6 +240,60 @@ const useDiscourseContext = (uid: string, tag: string) => {
   return { loading, results, refs, score, refresh };
 };
 
+export const DiscourseContextPopover = ({
+  id,
+  iconColor,
+  textColor,
+  opacity = "100",
+  uid,
+  loading,
+  score,
+  refs,
+  results,
+  refresh,
+  preview,
+  isOpen,
+  onInteraction,
+}: DiscourseContextOverlayBaseProps & {
+  uid: string;
+  loading: boolean;
+  score: string | number;
+  refs: number;
+  results: DiscourseData["results"];
+  refresh?: (ignoreCache?: boolean) => void;
+  preview?: boolean;
+  isOpen?: boolean;
+  onInteraction?: (nextOpenState: boolean) => void;
+}) => (
+  <Popover
+    autoFocus={false}
+    isOpen={isOpen}
+    onInteraction={onInteraction}
+    content={
+      <div className="roamjs-discourse-context-popover relative max-w-3xl p-4">
+        <ContextContent
+          uid={uid}
+          results={results}
+          overlayRefresh={refresh}
+          preview={preview}
+        />
+      </div>
+    }
+    target={
+      <DiscourseContextButton
+        id={id}
+        iconColor={iconColor}
+        textColor={textColor}
+        loading={loading}
+        score={score}
+        refs={refs}
+        opacity={opacity}
+      ></DiscourseContextButton>
+    }
+    position={Position.BOTTOM}
+  />
+);
+
 const DiscourseContextPopupOverlay = ({
   tag,
   id,
@@ -255,29 +309,17 @@ const DiscourseContextPopupOverlay = ({
     uidTag,
   );
   return (
-    <Popover
-      autoFocus={false}
-      content={
-        <div className="roamjs-discourse-context-popover relative max-w-3xl p-4">
-          <ContextContent
-            uid={tagUid}
-            results={results}
-            overlayRefresh={refresh}
-          />
-        </div>
-      }
-      target={
-        <DiscourseContextButton
-          id={id}
-          iconColor={iconColor}
-          textColor={textColor}
-          loading={loading}
-          score={score}
-          refs={refs}
-          opacity={opacity}
-        ></DiscourseContextButton>
-      }
-      position={Position.BOTTOM}
+    <DiscourseContextPopover
+      id={id}
+      iconColor={iconColor}
+      textColor={textColor}
+      opacity={opacity}
+      uid={tagUid}
+      loading={loading}
+      score={score}
+      refs={refs}
+      results={results}
+      refresh={refresh}
     />
   );
 };

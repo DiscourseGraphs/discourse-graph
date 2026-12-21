@@ -10,6 +10,7 @@ import type {
 } from "../../crossAppContracts";
 import {
   findMissingSchemas,
+  findSchemaKindIssues,
   mapUpsertResults,
   parseUpsertData,
   schemaReferences,
@@ -62,6 +63,7 @@ const node = (
   slots?: Record<string, string>,
 ): CrossAppNode => ({
   ...base(localId),
+  modifiedAt: new Date("2026-06-14T12:00:00Z"),
   nodeType,
   coreTitle: localId,
   content: { direct: { value: localId } },
@@ -95,6 +97,13 @@ const storedSupports: StoredSchema = {
     label: "supports",
     complement: "is supported by",
   },
+  is_relation: true,
+};
+
+const storedClaimType: StoredSchema = {
+  source_local_id: "claim-type",
+  literal_content: { label: "Claim" },
+  is_relation: false,
 };
 
 const SPACE_URL = "https://roamresearch.com/#/app/graph-a";
@@ -183,6 +192,20 @@ describe("parseUpsertData", () => {
         ],
       }),
     ),
+    {
+      when: "has an item whose rid names another local id",
+      body: {
+        nodeSchemas: [
+          toJson({ ...claimType, rid: `${SPACE_URL}/source-type` }),
+        ],
+      },
+      issues: [
+        {
+          path: ["nodeSchemas", 0, "rid"],
+          message: "The rid names a local id other than the item's localId",
+        },
+      ],
+    },
     {
       when: "has inline content with its own rid",
       body: {
@@ -292,6 +315,63 @@ describe("parseUpsertData", () => {
     });
   });
 
+  const claimWithEmbedding = (embedding: object): JsonObject => {
+    const claim = node("claim-1", "claim-type");
+    return toJson({
+      ...claim,
+      content: { direct: { ...claim.content.direct, embedding } },
+    });
+  };
+
+  it.each([
+    {
+      when: "names no model",
+      embedding: { value: new Array<number>(1536).fill(0) },
+    },
+    {
+      when: "names openai_text_embedding_3_small_1536",
+      embedding: {
+        value: new Array<number>(1536).fill(0),
+        embedding: "openai_text_embedding_3_small_1536",
+      },
+    },
+  ])(
+    "accepts an inline embedding of 1,536 values that $when",
+    ({ embedding }) => {
+      expect(parse({ nodes: [claimWithEmbedding(embedding)] }).success).toBe(
+        true,
+      );
+    },
+  );
+
+  it.each([
+    {
+      when: "a model the database has no table for",
+      embedding: {
+        value: new Array<number>(512).fill(0),
+        embedding: "openai_text_embedding_3_small_512",
+      },
+      issue: {
+        path: ["nodes", 0, "content", "direct", "embedding", "embedding"],
+        message:
+          "The database stores only openai_text_embedding_3_small_1536 embeddings",
+      },
+    },
+    {
+      when: "a vector that is not 1,536 values long",
+      embedding: { value: [0.1, 0.2] },
+      issue: {
+        path: ["nodes", 0, "content", "direct", "embedding", "value"],
+        message: "The database stores only embeddings of 1536 values",
+      },
+    },
+  ])("refuses an inline embedding with $when", ({ embedding, issue }) => {
+    expect(parse({ nodes: [claimWithEmbedding(embedding)] })).toEqual({
+      success: false,
+      issues: [issue],
+    });
+  });
+
   it("refuses a key outside the five root types", () => {
     expect(parse({ edges: [] })).toMatchObject({
       success: false,
@@ -354,13 +434,7 @@ describe("findMissingSchemas", () => {
     expect(
       findMissingSchemas({
         data: nodesOnly,
-        storedSchemas: [
-          storedSupports,
-          {
-            source_local_id: "claim-type",
-            literal_content: { label: "Claim" },
-          },
-        ],
+        storedSchemas: [storedSupports, storedClaimType],
       }).sort(),
     ).toEqual(["evidence-type"]);
   });
@@ -370,12 +444,108 @@ describe("findMissingSchemas", () => {
       findMissingSchemas({
         data: { relationTripleSchemas: [evidenceSupportsClaim] },
         storedSchemas: [
-          { source_local_id: "supports", literal_content: { label: "x" } },
-          { source_local_id: "evidence-type", literal_content: {} },
-          { source_local_id: "claim-type", literal_content: {} },
+          {
+            source_local_id: "supports",
+            literal_content: { label: "x" },
+            is_relation: true,
+          },
+          {
+            source_local_id: "evidence-type",
+            literal_content: {},
+            is_relation: false,
+          },
+          {
+            source_local_id: "claim-type",
+            literal_content: {},
+            is_relation: false,
+          },
         ],
       }),
     ).toEqual(["supports"]);
+  });
+});
+
+describe("findSchemaKindIssues", () => {
+  const NODE_ISSUE = {
+    path: ["nodes", 0, "nodeType"],
+    message: "A node's type can't be a relation schema",
+  };
+  const RELATION_ISSUE = {
+    path: ["relations", 0, "relationType"],
+    message: "A relation's type can't be a node schema",
+  };
+
+  it("finds nothing in a body whose nodes and relations name schemas of their own kind", () => {
+    expect(findSchemaKindIssues({ data: graph, storedSchemas: [] })).toEqual(
+      [],
+    );
+    expect(
+      findSchemaKindIssues({
+        data: {
+          nodes: [node("claim-1", "claim-type")],
+          relations: [{ ...relation, relationType: "supports" }],
+        },
+        storedSchemas: [storedSupports, storedClaimType],
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    {
+      when: "a relation type in the body",
+      data: {
+        relationTypeSchemas: [supports],
+        nodes: [node("claim-1", "supports")],
+      },
+      storedSchemas: [],
+    },
+    {
+      when: "a relation triple in the body",
+      data: {
+        relationTripleSchemas: [evidenceSupportsClaim],
+        nodes: [node("claim-1", "evidence-supports-claim")],
+      },
+      storedSchemas: [],
+    },
+    {
+      when: "a relation schema already in the space",
+      data: { nodes: [node("claim-1", "supports")] },
+      storedSchemas: [storedSupports],
+    },
+  ])("refuses a node whose type is $when", ({ data, storedSchemas }) => {
+    expect(findSchemaKindIssues({ data, storedSchemas })).toEqual([NODE_ISSUE]);
+  });
+
+  it.each([
+    {
+      when: "a node schema in the body",
+      data: {
+        nodeSchemas: [claimType],
+        relations: [{ ...relation, relationType: "claim-type" }],
+      },
+      storedSchemas: [],
+    },
+    {
+      when: "a node schema already in the space",
+      data: { relations: [{ ...relation, relationType: "claim-type" }] },
+      storedSchemas: [storedClaimType],
+    },
+  ])("refuses a relation whose type is $when", ({ data, storedSchemas }) => {
+    expect(findSchemaKindIssues({ data, storedSchemas })).toEqual([
+      RELATION_ISSUE,
+    ]);
+  });
+
+  it("goes by the body's schema when the space has one of the other kind under the same local id", () => {
+    expect(
+      findSchemaKindIssues({
+        data: {
+          nodeSchemas: [{ ...claimType, localId: "supports" }],
+          nodes: [node("claim-1", "supports")],
+        },
+        storedSchemas: [storedSupports],
+      }),
+    ).toEqual([]);
   });
 });
 
@@ -502,18 +672,26 @@ describe("toOrderedEntries", () => {
     },
   );
 
-  it("writes a last_modified on every row of a body whose items omit modifiedAt", () => {
-    expect(JSON.stringify(graph)).not.toContain("modifiedAt");
+  it("writes createdAt as last_modified for every schema and relation that omits modifiedAt", () => {
+    expect(JSON.stringify({ ...graph, nodes: [] })).not.toContain("modifiedAt");
     const parsed = parse(toJson(graph));
     if (!parsed.success) throw new Error("The graph did not parse");
-    const rows = toOrderedEntries({
+    const entries = toOrderedEntries({
       data: parsed.data,
       storedSchemas: [],
       spaceUrl: SPACE_URL,
-    }).flatMap(({ concept }) => [concept, ...(concept.contents_inline ?? [])]);
-    expect(rows.map((row) => row.last_modified)).toEqual(
-      new Array<string>(12).fill("2026-06-14T11:00:00.000Z"),
-    );
+    });
+    expect(
+      entries
+        .filter(({ kind }) => kind !== "nodes")
+        .map(({ concept }) => concept.last_modified),
+    ).toEqual(new Array<string>(6).fill("2026-06-14T11:00:00.000Z"));
+    expect(
+      entries
+        .filter(({ kind }) => kind === "nodes")
+        .flatMap(({ concept }) => [concept, ...(concept.contents_inline ?? [])])
+        .map((row) => row.last_modified),
+    ).toEqual(new Array<string>(6).fill("2026-06-14T12:00:00.000Z"));
   });
 
   it("throws for a triple whose relation type was not found", () => {

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import type {
   CrossAppNode,
   CrossAppNodeSchema,
+  CrossAppNodeWithRid,
   CrossAppRelation,
   CrossAppRelationTripleSchema,
   CrossAppRelationTypeSchema,
@@ -9,7 +10,6 @@ import type {
 import {
   crossAppNodeSchemaToDbConcept,
   crossAppNodeToDbConcept,
-  crossAppNodeToDbContent,
   crossAppRelationToDbConcept,
   crossAppRelationTripleSchemaToDbConcept,
   crossAppRelationTypeSchemaToDbConcept,
@@ -28,6 +28,7 @@ const baseNode: CrossAppNode = {
   rid: "orn:obsidian.note:vault-a/node-1",
   createdAt: new Date("2026-06-14T11:00:00Z"),
   authorId: "account-local-1",
+  modifiedAt: new Date("2026-06-14T12:00:00Z"),
   nodeType: "concept-1",
   coreTitle: "REM sleep and recall",
   content: { direct: { value: "EVD - REM sleep and recall" } },
@@ -57,6 +58,17 @@ describe("crossAppNodeSchemaToDbConcept", () => {
       format: "[[CLM]] - {content}",
       template: "Claim template",
       template_content: "* Evidence\n",
+    });
+  });
+
+  it("maps color to literal_content.color", () => {
+    const concept = crossAppNodeSchemaToDbConcept({
+      ...baseSchema,
+      color: "#7DA13E",
+    });
+    expect(concept.literal_content).toEqual({
+      label: "Some concept",
+      color: "#7DA13E",
     });
   });
 
@@ -93,7 +105,43 @@ describe("crossAppNodeSchemaToDbConcept", () => {
   });
 });
 
+describe("crossAppRelationTypeSchemaToDbConcept", () => {
+  const relationType = {
+    ...baseSchema,
+    label: "supports",
+    complement: "is supported by",
+  };
+
+  it("maps color to literal_content.color", () => {
+    expect(
+      crossAppRelationTypeSchemaToDbConcept({ ...relationType, color: "green" })
+        .literal_content,
+    ).toStrictEqual({
+      roles: ["source", "destination"],
+      label: "supports",
+      complement: "is supported by",
+      color: "green",
+    });
+  });
+
+  it("leaves color out of literal_content when the relation type has none", () => {
+    expect(
+      crossAppRelationTypeSchemaToDbConcept(relationType).literal_content,
+    ).toStrictEqual({
+      roles: ["source", "destination"],
+      label: "supports",
+      complement: "is supported by",
+    });
+  });
+});
+
 describe("crossAppNodeToDbConcept", () => {
+  it("requires a modification time for every node and a RID for identified nodes", () => {
+    expectTypeOf<CrossAppNode["modifiedAt"]>().toEqualTypeOf<Date>();
+    expectTypeOf<CrossAppNode["rid"]>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<CrossAppNodeWithRid["rid"]>().toEqualTypeOf<string>();
+  });
+
   it("stores node slots as local reference content", () => {
     expect(
       crossAppNodeToDbConcept({
@@ -183,10 +231,6 @@ describe("an item without modifiedAt", () => {
       convert: () => crossAppNodeSchemaToDbConcept(baseSchema),
     },
     {
-      converter: "crossAppNodeToDbConcept",
-      convert: () => crossAppNodeToDbConcept(baseNode),
-    },
-    {
       converter: "crossAppRelationTypeSchemaToDbConcept",
       convert: () => crossAppRelationTypeSchemaToDbConcept(relationType),
     },
@@ -202,25 +246,6 @@ describe("an item without modifiedAt", () => {
     expect(convert()).toMatchObject({
       created: CREATED,
       last_modified: CREATED,
-    });
-  });
-
-  it("crossAppNodeToDbContent writes the content's own createdAt as last_modified", () => {
-    const content = crossAppNodeToDbContent(
-      {
-        ...baseNode,
-        content: {
-          direct: {
-            value: "EVD - REM sleep and recall",
-            createdAt: new Date("2026-06-15T09:00:00Z"),
-          },
-        },
-      },
-      "direct",
-    );
-    expect(content).toMatchObject({
-      created: "2026-06-15T09:00:00.000Z",
-      last_modified: "2026-06-15T09:00:00.000Z",
     });
   });
 });

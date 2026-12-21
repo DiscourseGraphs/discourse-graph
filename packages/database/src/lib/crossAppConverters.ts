@@ -13,6 +13,9 @@ import { Enums, CompositeTypes } from "../dbTypes";
 
 type InlineEmbeddingInput = CompositeTypes<"inline_embedding_input">;
 
+export const DEFAULT_EMBEDDING_NAME: Enums<"EmbeddingName"> =
+  "openai_text_embedding_3_small_1536";
+
 const crossAppEmbeddingToDbEmbedding = (
   embedding: CrossAppEmbedding | undefined,
 ): InlineEmbeddingInput | undefined =>
@@ -20,7 +23,7 @@ const crossAppEmbeddingToDbEmbedding = (
     ? undefined
     : {
         vector: embedding.value,
-        model: embedding.embedding || "openai_text_embedding_3_small_1536",
+        model: embedding.embedding || DEFAULT_EMBEDDING_NAME,
       };
 
 const filterUndefined = <T extends Record<string, unknown>>(data: T): T => {
@@ -44,7 +47,7 @@ const inlineCrossAppContentToDbContent = (
     content_type: content.contentType || "text/plain",
     variant,
     created: content.createdAt?.toISOString(),
-    last_modified: (content.modifiedAt ?? content.createdAt)?.toISOString(),
+    last_modified: content.modifiedAt?.toISOString(),
     author_local_id: content.authorId,
     embedding_inline: crossAppEmbeddingToDbEmbedding(content.embedding),
   });
@@ -95,7 +98,7 @@ export const crossAppNodeToDbConcept = (
       crossAppNodeToDbContent(node, "full"),
     ]),
     created: node.createdAt?.toISOString(),
-    last_modified: (node.modifiedAt ?? node.createdAt)?.toISOString(),
+    last_modified: node.modifiedAt?.toISOString(),
     local_reference_content: node.slots,
   });
 };
@@ -109,6 +112,7 @@ export const crossAppNodeSchemaToDbConcept = (
     template: node.templateTitle,
     template_content: node.template,
     format: node.format,
+    color: node.color,
     roles: slots.length > 0 ? slots : undefined,
   });
   const referenceContent = slots.length ? node.slotDefinitions : undefined;
@@ -141,11 +145,12 @@ export const crossAppRelationTypeSchemaToDbConcept = (
     name: node.label,
     author_local_id: node.authorId,
     is_schema: true,
-    literal_content: {
+    literal_content: filterUndefined({
       roles: ["source", "destination"],
       label: node.label,
       complement: node.complement,
-    },
+      color: node.color,
+    }),
     created: node.createdAt?.toISOString(),
     last_modified: (node.modifiedAt ?? node.createdAt)?.toISOString(),
   });

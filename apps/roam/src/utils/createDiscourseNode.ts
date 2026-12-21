@@ -40,6 +40,8 @@ const stripTemplateUids = (nodes: InputTextNode[]): InputTextNode[] =>
     };
   });
 
+const SMARTBLOCK_WAIT_MS = 5000;
+
 const handleImageCreation = async ({
   pageUid,
   discourseNodes,
@@ -47,6 +49,7 @@ const handleImageCreation = async ({
   imageUrl,
   extensionAPI,
   text,
+  templateReady,
 }: {
   pageUid: string;
   discourseNodes: ReturnType<typeof getDiscourseNodes>;
@@ -54,6 +57,7 @@ const handleImageCreation = async ({
   imageUrl?: string;
   extensionAPI?: OnloadArgs["extensionAPI"];
   text: string;
+  templateReady?: Promise<unknown>;
 }) => {
   const canvasSettings = Object.fromEntries(
     discourseNodes.map((n) => [n.type, { ...n.canvasSettings }]),
@@ -83,12 +87,25 @@ const handleImageCreation = async ({
 
     if (keyImageOption === "query-builder") {
       if (!extensionAPI) return;
+      if (templateReady) {
+        // The query must see the template's blocks. Bounded so a SmartBlock stuck on a prompt
+        // can't hang conversion; on timeout the image is inserted at the top of the page.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          templateReady,
+          new Promise((resolve) => {
+            timer = setTimeout(resolve, SMARTBLOCK_WAIT_MS);
+          }),
+        ]);
+        clearTimeout(timer);
+      }
 
       const parentUid = resolveQueryBuilderRef({ queryRef: qbAlias });
       const results = await runQuery({
         extensionAPI,
         parentUid,
         inputs: { NODETEXT: text, NODEUID: pageUid },
+        useLocalQuery: true,
       });
       const imagePlaceholderUid = results.allProcessedResults[0]?.uid;
       await createOrUpdateImageBlock(imagePlaceholderUid);
@@ -163,10 +180,15 @@ export const createBlocksFromTemplate = async ({
     canUseLegacySmartBlock &&
     window.roamjs?.extension?.smartblocks
   ) {
-    void window.roamjs.extension.smartblocks?.triggerSmartblock({
-      srcUid: legacyTemplateNode.uid,
-      targetUid: pageUid,
-    });
+    // SmartBlock errors must not block node creation.
+    const templateReady = Promise.resolve()
+      .then(() =>
+        window.roamjs?.extension?.smartblocks?.triggerSmartblock({
+          srcUid: legacyTemplateNode.uid,
+          targetUid: pageUid,
+        }),
+      )
+      .catch(() => undefined);
     await handleImageCreation({
       pageUid,
       discourseNodes,
@@ -174,6 +196,7 @@ export const createBlocksFromTemplate = async ({
       imageUrl,
       extensionAPI,
       text,
+      templateReady,
     });
   } else {
     await createBlocks();
