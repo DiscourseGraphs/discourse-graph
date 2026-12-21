@@ -8,7 +8,7 @@ import {
 } from "obsidian";
 import { createRoot, Root } from "react-dom/client";
 import DiscourseGraphPlugin from "~/index";
-import { extractContentFromTitle } from "@repo/database/lib/extractContentFromTitle";
+import { extractNodeContent } from "~/utils/createNode";
 import { RelationshipSection } from "~/components/RelationshipSection";
 import { InfoTooltip } from "~/components/InfoTooltip";
 import { VIEW_TYPE_DISCOURSE_CONTEXT } from "~/types";
@@ -170,7 +170,7 @@ const DiscourseContext = ({ activeFile }: DiscourseContextProps) => {
           {nodeType.format && (
             <div className="mb-1 mt-2">
               <span className="font-bold">Content: </span>
-              {extractContentFromTitle(nodeType.format, activeFile.basename)}
+              {extractNodeContent(activeFile.basename, nodeType.format)}
             </div>
           )}
 

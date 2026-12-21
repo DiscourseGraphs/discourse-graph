@@ -68,6 +68,17 @@ describe("discourseNodeInstanceToLocalConcept core_title", () => {
       literal_content: { core_title: "sleep improves memory" },
     });
   });
+
+  it("extracts the content when the format's unsupported placeholder left no text in the file name", () => {
+    expect(
+      conceptFor({
+        format: "EVD - {content} - {Source}",
+        basename: "EVD - sleep improves memory -",
+      }),
+    ).toMatchObject({
+      literal_content: { core_title: "sleep improves memory" },
+    });
+  });
 });
 
 describe("discourseNodeInstanceToLocalConcept source", () => {

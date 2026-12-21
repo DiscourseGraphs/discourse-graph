@@ -10,7 +10,7 @@ import type { DiscourseNodeInVault } from "./getDiscourseNodes";
 import type { LocalConceptDataInput } from "@repo/database/inputTypes";
 import type { ObsidianDiscourseNodeData } from "./syncDgNodesToSupabase";
 import type { Json } from "@repo/database/dbTypes";
-import { extractContentFromTitle } from "@repo/database/lib/extractContentFromTitle";
+import { extractNodeContent } from "./createNode";
 import { SOURCE_SLOT } from "~/constants";
 
 /**
@@ -175,9 +175,9 @@ export const discourseNodeInstanceToLocalConcept = ({
     nodeData.frontmatter;
   const literal_content: Record<string, Json> = {
     label: nodeData.file.basename,
-    core_title: extractContentFromTitle(
-      nodeTypesById[nodeData.nodeTypeId]?.format ?? "",
+    core_title: extractNodeContent(
       nodeData.file.basename,
+      nodeTypesById[nodeData.nodeTypeId]?.format ?? "",
     ),
     source_data: otherData as unknown as Json,
   };

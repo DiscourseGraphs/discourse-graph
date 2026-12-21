@@ -1,6 +1,13 @@
-import { describe, expect, it } from "vitest";
+import type { Editor } from "obsidian";
+import { TFile } from "obsidian";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type DiscourseGraphPlugin from "~/index";
 import type { DiscourseNode } from "~/types";
-import { formatNodeName } from "~/utils/createNode";
+import {
+  createDiscourseNode,
+  extractNodeContent,
+  formatNodeName,
+} from "~/utils/createNode";
 
 const CORE_TITLE = "REM sleep aids recall";
 
@@ -46,4 +53,124 @@ describe("formatNodeName", () => {
       expect(formatNodeName(CORE_TITLE, nodeTypeWithFormat(format))).toBeNull();
     },
   );
+});
+
+const UNSUPPORTED_PLACEHOLDER_FORMATS = [
+  "EVD - {content} - {Source}",
+  "CLM - {content} ({Year})",
+  "{Source} - {content} - {Author} - {Source}",
+  "(EVD) {content} - {Source}.",
+];
+
+describe("extractNodeContent", () => {
+  it.each(UNSUPPORTED_PLACEHOLDER_FORMATS)(
+    "reads the core title back from the file name local creation gives %s",
+    (format) => {
+      const fileName = formatNodeName(
+        CORE_TITLE,
+        nodeTypeWithFormat(format),
+      )?.trim();
+      expect(extractNodeContent(fileName ?? "", format)).toBe(CORE_TITLE);
+    },
+  );
+
+  it.each(UNSUPPORTED_PLACEHOLDER_FORMATS)(
+    "reads the core title back from the file name import gives %s",
+    (format) => {
+      const fileName = formatNodeName(CORE_TITLE, nodeTypeWithFormat(format))
+        ?.replace(/\s+/g, " ")
+        .trim();
+      expect(extractNodeContent(fileName ?? "", format)).toBe(CORE_TITLE);
+    },
+  );
+
+  it("keeps a core title that contains the format's separator whole", () => {
+    expect(
+      extractNodeContent(
+        "EVD - REM sleep - aids recall -",
+        "EVD - {content} - {Source}",
+      ),
+    ).toBe("REM sleep - aids recall");
+  });
+
+  it.each([
+    "EVD - REM sleep aids recall - @Walker 2017",
+    "EVD - REM sleep aids recall - (.*?)",
+  ])(
+    "still reads %s, named before unsupported placeholders were removed",
+    (fileName) => {
+      expect(extractNodeContent(fileName, "EVD - {content} - {Source}")).toBe(
+        CORE_TITLE,
+      );
+    },
+  );
+
+  it.each([
+    [
+      "CLM - {content}",
+      "CLM - REM sleep  aids recall",
+      "REM sleep  aids recall",
+    ],
+    ["CLM - {content}", "REM sleep aids recall", "REM sleep aids recall"],
+    [
+      "EVD - {Source}",
+      "EVD - REM sleep aids recall",
+      "EVD - REM sleep aids recall",
+    ],
+  ])(
+    "reads the format %s and the file name %s as before",
+    (format, fileName, expected) => {
+      expect(extractNodeContent(fileName, format)).toBe(expected);
+    },
+  );
+});
+
+describe("createDiscourseNode", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("names the file and the inserted link without the space an unsupported trailing placeholder leaves", async () => {
+    const element = () => ({
+      appendChild: vi.fn(),
+      addEventListener: vi.fn(),
+      classList: { add: vi.fn() },
+    });
+    vi.stubGlobal(
+      "DocumentFragment",
+      class {
+        appendChild = vi.fn();
+      },
+    );
+    vi.stubGlobal("createSpan", element);
+    vi.stubGlobal("createEl", element);
+    const create = vi.fn((path: string) => {
+      const file = new TFile();
+      file.path = path;
+      return Promise.resolve(file);
+    });
+    const replaceSelection = vi.fn();
+
+    const file = await createDiscourseNode({
+      plugin: {
+        app: {
+          metadataCache: { getFirstLinkpathDest: () => null },
+          vault: { create },
+          fileManager: { processFrontMatter: vi.fn() },
+        },
+        settings: { nodesFolderPath: "" },
+      } as unknown as DiscourseGraphPlugin,
+      nodeType: nodeTypeWithFormat("EVD - {content} - {Source}"),
+      text: CORE_TITLE,
+      editor: {
+        somethingSelected: () => true,
+        replaceSelection,
+      } as unknown as Editor,
+    });
+
+    expect(file?.path).toBe("EVD - REM sleep aids recall -.md");
+    expect(replaceSelection).toHaveBeenCalledWith(
+      "[[EVD - REM sleep aids recall -]]",
+    );
+  });
 });
