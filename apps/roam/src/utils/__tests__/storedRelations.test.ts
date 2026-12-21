@@ -10,7 +10,10 @@ vi.mock("roamjs-components/queries/getBasicTreeByParentUid", () => ({
 
 import { getSetting } from "~/utils/extensionSettings";
 import { getStoredRelationsEnabled } from "~/utils/storedRelations";
-import { PERSONAL_MIGRATION_MARKER } from "~/components/settings/utils/migrationMarkers";
+import {
+  GRAPH_MIGRATION_MARKER,
+  PERSONAL_MIGRATION_MARKER,
+} from "~/components/settings/utils/migrationMarkers";
 
 const BEFORE_CUTOFF = Date.parse("2025-07-16T00:00:00.000Z");
 const AFTER_CUTOFF = Date.parse("2026-04-01T00:00:00.000Z");
@@ -40,10 +43,7 @@ const stubGraph = ({
       pull: () => ({
         ":create/time": createdAt,
         ":block/children": [
-          {
-            ":block/string": "Feature Flags",
-            ":block/props": { "Use new settings store": newStore },
-          },
+          ...(newStore ? [{ ":block/string": GRAPH_MIGRATION_MARKER }] : []),
           ...(blockValue === undefined
             ? []
             : [
@@ -108,7 +108,7 @@ describe("getStoredRelationsEnabled", () => {
     },
   );
 
-  it("reads the old store when the new settings store is off", () => {
+  it("reads the old store on a graph that has not migrated", () => {
     stubGraph({
       newStore: false,
       migrated: true,
