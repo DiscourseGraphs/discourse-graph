@@ -15,9 +15,6 @@ const env = (name: string): string => {
   return value;
 };
 
-const SUPABASE_URL = env("SUPABASE_URL");
-const ANON_KEY = env("SUPABASE_PUBLISHABLE_KEY");
-const SERVICE_KEY = env("SUPABASE_SECRET_KEY");
 const PASSWORD = "abcdefgh";
 const CREATED = "2026-12-01T10:00:00Z";
 const EDITED = "2026-12-02T10:00:00Z";
@@ -46,7 +43,10 @@ describe(
       if (!space.data)
         throw new Error(`Failed to create the space: ${space.error?.message}`);
       spaceId = space.data.id;
-      client = createClient<Database, "public">(SUPABASE_URL, ANON_KEY);
+      client = createClient<Database, "public">(
+        env("SUPABASE_URL"),
+        env("SUPABASE_PUBLISHABLE_KEY"),
+      );
       const signIn = await client.auth.signInWithPassword({
         email: spaceAnonUserEmail("Roam", spaceId),
         password: PASSWORD,
@@ -59,8 +59,8 @@ describe(
 
     afterAll(async () => {
       const service = createClient<Database, "public">(
-        SUPABASE_URL,
-        SERVICE_KEY,
+        env("SUPABASE_URL"),
+        env("SUPABASE_SECRET_KEY"),
       );
       if (userId) await service.auth.admin.deleteUser(userId);
       if (spaceId) await service.from("Space").delete().eq("id", spaceId);
