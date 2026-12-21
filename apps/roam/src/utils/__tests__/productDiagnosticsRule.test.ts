@@ -36,7 +36,7 @@ const loadReporting = async () => {
 
 describe("product diagnostics before and after this user's personal migration", () => {
   let personalMigrated: boolean;
-  let legacyOptOut: boolean;
+  let legacyOptOut: boolean | undefined;
   let personalOptOut: boolean;
 
   beforeEach(() => {
@@ -49,7 +49,9 @@ describe("product diagnostics before and after this user's personal migration", 
     mocks.sendErrorEmail.mockResolvedValue(undefined);
     mocks.getSetting.mockImplementation((key: string, defaultValue) => {
       if (key === PERSONAL_MIGRATION_MARKER) return personalMigrated;
-      if (key === "disallow-diagnostics") return legacyOptOut;
+      if (key === "disallow-diagnostics") {
+        return legacyOptOut ?? (defaultValue as unknown);
+      }
       return defaultValue as unknown;
     });
     mocks.posthog.init.mockImplementation(
@@ -76,6 +78,18 @@ describe("product diagnostics before and after this user's personal migration", 
 
   it("never captures, holds or emails a report from a user who opted out in the legacy store while their personal migration has not completed", async () => {
     legacyOptOut = true;
+    const { internalError, initPostHog } = await loadReporting();
+
+    internalError({ error: MIGRATION_ERROR, type: "DG Block Props Migration" });
+    initPostHog();
+
+    expect(mocks.posthog.captureException).not.toHaveBeenCalled();
+    expect(mocks.sendErrorEmail).not.toHaveBeenCalled();
+  });
+
+  it("never captures, holds or emails a report from a user whose block opts out, when a re-added dev extension cleared the legacy store and the personal marker", async () => {
+    legacyOptOut = undefined;
+    personalOptOut = true;
     const { internalError, initPostHog } = await loadReporting();
 
     internalError({ error: MIGRATION_ERROR, type: "DG Block Props Migration" });

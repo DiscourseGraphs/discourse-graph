@@ -903,7 +903,11 @@ export const getValidPersonalProps = (
     ? props
     : undefined;
 
-export const bulkReadSettings = (): SettingsSnapshot => {
+const readSettingsBlockProps = (): {
+  featureFlagsProps: json;
+  globalProps: json;
+  personalProps: json;
+} => {
   const pageResult = window.roamAlphaAPI.pull(
     "[{:block/children [:block/string :block/props]}]",
     [":node/title", DG_BLOCK_PROP_SETTINGS_PAGE_TITLE],
@@ -935,6 +939,13 @@ export const bulkReadSettings = (): SettingsSnapshot => {
     }
   }
 
+  return { featureFlagsProps, globalProps, personalProps };
+};
+
+export const bulkReadSettings = (): SettingsSnapshot => {
+  const { featureFlagsProps, globalProps, personalProps } =
+    readSettingsBlockProps();
+
   const featureFlags = FeatureFlagsSchema.parse(featureFlagsProps || {});
 
   return {
@@ -952,7 +963,10 @@ export const isProductDiagnosticsDisabled = (
         PERSONAL_KEYS.disableProductDiagnostics
       ]
     : Boolean(
-        getLegacyPersonalSetting([PERSONAL_KEYS.disableProductDiagnostics]),
+        getLegacyPersonalSetting(
+          [PERSONAL_KEYS.disableProductDiagnostics],
+          getValidPersonalProps(readSettingsBlockProps().personalProps),
+        ),
       );
 
 export const setPersonalSettingAsync = async (

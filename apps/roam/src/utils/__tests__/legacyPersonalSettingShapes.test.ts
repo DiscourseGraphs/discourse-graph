@@ -31,7 +31,7 @@ describe("legacy personal setting shapes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (globalThis as { window: unknown }).window = {
-      roamAlphaAPI: { user: { uid: () => "user-a" } },
+      roamAlphaAPI: { user: { uid: () => "user-a" }, pull: () => null },
     };
   });
 

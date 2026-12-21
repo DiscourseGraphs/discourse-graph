@@ -25,8 +25,8 @@ describe("personal settings migration readiness", () => {
   let currentUser: string;
   let includePersonalBlock: boolean;
   let migratedUsers: Set<string>;
-  let personalOptOut: boolean;
-  let legacyOptOut: boolean;
+  let personalOptOut: boolean | string;
+  let legacyOptOut: boolean | undefined;
   const pull = vi.fn();
 
   beforeEach(() => {
@@ -41,7 +41,7 @@ describe("personal settings migration readiness", () => {
       }
       // The old marker cannot prove the previous fire-and-forget writes succeeded.
       if (key === "dg-personal-settings-migrated") return true;
-      if (key === "disallow-diagnostics") return legacyOptOut;
+      if (key === "disallow-diagnostics") return legacyOptOut ?? defaultValue;
       return defaultValue;
     });
     (globalThis as { window: unknown }).window = {
@@ -73,16 +73,45 @@ describe("personal settings migration readiness", () => {
   });
 
   it.each([
-    [true, true],
-    [false, false],
+    [true, false, true],
+    [false, true, false],
   ])(
-    "follows the legacy opt-out without reading block props while this user's personal migration has not completed (opted out: %s)",
-    (optedOut, expectedDisabled) => {
+    "follows the legacy opt-out over block props while this user's personal migration has not completed (legacy: %s, block: %s)",
+    (legacy, block, expectedDisabled) => {
       migratedUsers = new Set();
-      legacyOptOut = optedOut;
+      legacyOptOut = legacy;
+      personalOptOut = block;
 
       expect(isProductDiagnosticsDisabled()).toBe(expectedDisabled);
-      expect(pull).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([true, false])(
+    "follows the user's block opt-out (%s) when a re-added dev extension cleared the legacy store and the personal marker",
+    (block) => {
+      migratedUsers = new Set();
+      legacyOptOut = undefined;
+      personalOptOut = block;
+
+      expect(isProductDiagnosticsDisabled()).toBe(block);
+    },
+  );
+
+  it.each([
+    ["has no personal block yet", false, false],
+    ["has a personal block that fails validation", true, "yes"],
+  ])(
+    "follows the legacy opt-out alone when this user %s",
+    (_state, hasBlock, blockValue) => {
+      migratedUsers = new Set();
+      includePersonalBlock = hasBlock;
+      personalOptOut = blockValue;
+
+      expect(isProductDiagnosticsDisabled()).toBe(true);
+
+      legacyOptOut = undefined;
+
+      expect(isProductDiagnosticsDisabled()).toBe(false);
     },
   );
 
