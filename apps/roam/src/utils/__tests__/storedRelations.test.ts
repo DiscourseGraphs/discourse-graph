@@ -19,13 +19,13 @@ const BEFORE_CUTOFF = Date.parse("2025-07-16T00:00:00.000Z");
 const AFTER_CUTOFF = Date.parse("2026-04-01T00:00:00.000Z");
 
 const stubGraph = ({
-  newStore,
+  graphMigrated,
   migrated,
   extensionValue,
   blockValue,
   createdAt = BEFORE_CUTOFF,
 }: {
-  newStore: boolean;
+  graphMigrated: boolean;
   migrated: boolean;
   extensionValue?: boolean;
   blockValue?: boolean | null;
@@ -43,7 +43,9 @@ const stubGraph = ({
       pull: () => ({
         ":create/time": createdAt,
         ":block/children": [
-          ...(newStore ? [{ ":block/string": GRAPH_MIGRATION_MARKER }] : []),
+          ...(graphMigrated
+            ? [{ ":block/string": GRAPH_MIGRATION_MARKER }]
+            : []),
           ...(blockValue === undefined
             ? []
             : [
@@ -71,7 +73,7 @@ afterEach(() => {
 describe("getStoredRelationsEnabled", () => {
   it("reads the personal block over a stale extension setting", () => {
     stubGraph({
-      newStore: true,
+      graphMigrated: true,
       migrated: true,
       blockValue: true,
       extensionValue: false,
@@ -82,14 +84,14 @@ describe("getStoredRelationsEnabled", () => {
   it.each([true, false])(
     "keeps the block choice (%s) after a re-added dev extension clears the marker",
     (blockValue) => {
-      stubGraph({ newStore: true, migrated: false, blockValue });
+      stubGraph({ graphMigrated: true, migrated: false, blockValue });
       expect(getStoredRelationsEnabled()).toBe(blockValue);
     },
   );
 
   it("lets an unmigrated collaborator's old-store value win over block defaults", () => {
     stubGraph({
-      newStore: true,
+      graphMigrated: true,
       migrated: false,
       blockValue: true,
       extensionValue: false,
@@ -103,14 +105,14 @@ describe("getStoredRelationsEnabled", () => {
   ])(
     "uses the install default for a user with no block or old-store value (created %d)",
     (createdAt, expected) => {
-      stubGraph({ newStore: true, migrated: false, createdAt });
+      stubGraph({ graphMigrated: true, migrated: false, createdAt });
       expect(getStoredRelationsEnabled()).toBe(expected);
     },
   );
 
   it("reads the old store on a graph that has not migrated", () => {
     stubGraph({
-      newStore: false,
+      graphMigrated: false,
       migrated: true,
       blockValue: false,
       extensionValue: true,
@@ -119,7 +121,7 @@ describe("getStoredRelationsEnabled", () => {
   });
 
   it("uses the install default when the user's block lacks the key", () => {
-    stubGraph({ newStore: true, migrated: false, blockValue: null });
+    stubGraph({ graphMigrated: true, migrated: false, blockValue: null });
     expect(getStoredRelationsEnabled()).toBe(false);
   });
 });

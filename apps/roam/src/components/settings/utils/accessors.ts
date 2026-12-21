@@ -934,7 +934,7 @@ export const bulkReadSettings = (): SettingsSnapshot => {
     globalSettings: GlobalSettingsSchema.parse(globalProps || {}),
     // Another user can migrate the graph before this user's personal migration.
     // Startup reads (including the diagnostics opt-out) must wait for their data.
-    // Re-adding a dev extension clears the marker; the user's block fills keys the old store lacks.
+    // Re-adding a dev extension clears the personal marker; the user's block fills keys the old store lacks.
     personalSettings:
       getSetting<boolean>(PERSONAL_MIGRATION_MARKER, false) === true
         ? PersonalSettingsSchema.parse(personalProps || {})
