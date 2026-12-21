@@ -70,7 +70,7 @@ describe("extractNodeContent", () => {
         CORE_TITLE,
         nodeTypeWithFormat(format),
       )?.trim();
-      expect(extractNodeContent(fileName ?? "", format)).toBe(CORE_TITLE);
+      expect(extractNodeContent(format, fileName ?? "")).toBe(CORE_TITLE);
     },
   );
 
@@ -80,28 +80,36 @@ describe("extractNodeContent", () => {
       const fileName = formatNodeName(CORE_TITLE, nodeTypeWithFormat(format))
         ?.replace(/\s+/g, " ")
         .trim();
-      expect(extractNodeContent(fileName ?? "", format)).toBe(CORE_TITLE);
+      expect(extractNodeContent(format, fileName ?? "")).toBe(CORE_TITLE);
     },
   );
 
-  it("keeps a core title that contains the format's separator whole", () => {
-    expect(
-      extractNodeContent(
-        "EVD - REM sleep - aids recall -",
-        "EVD - {content} - {Source}",
-      ),
-    ).toBe("REM sleep - aids recall");
+  it.each([
+    ["EVD - REM sleep - aids recall -", "REM sleep - aids recall"],
+    ["EVD - REM  sleep aids recall -", "REM  sleep aids recall"],
+  ])("keeps the core title of %s whole", (fileName, expected) => {
+    expect(extractNodeContent("EVD - {content} - {Source}", fileName)).toBe(
+      expected,
+    );
   });
 
   it.each([
     "EVD - REM sleep aids recall - @Walker 2017",
     "EVD - REM sleep aids recall - (.*?)",
+    "EVD - REM sleep aids recall - ",
   ])(
-    "still reads %s, named before unsupported placeholders were removed",
+    "still reads %s, named before local creation trimmed file names",
     (fileName) => {
-      expect(extractNodeContent(fileName, "EVD - {content} - {Source}")).toBe(
+      expect(extractNodeContent("EVD - {content} - {Source}", fileName)).toBe(
         CORE_TITLE,
       );
+    },
+  );
+
+  it.each([" CLM - REM sleep aids recall", "CLM - REM sleep aids recall"])(
+    "reads %s with a format that starts with a space",
+    (fileName) => {
+      expect(extractNodeContent(" CLM - {content}", fileName)).toBe(CORE_TITLE);
     },
   );
 
@@ -120,7 +128,7 @@ describe("extractNodeContent", () => {
   ])(
     "reads the format %s and the file name %s as before",
     (format, fileName, expected) => {
-      expect(extractNodeContent(fileName, format)).toBe(expected);
+      expect(extractNodeContent(format, fileName)).toBe(expected);
     },
   );
 });

@@ -6,7 +6,7 @@ import {
   decorateTitle,
 } from "@repo/database/lib/decorateTitle";
 import { extractContentFromTitle } from "@repo/database/lib/extractContentFromTitle";
-import { getDiscourseNodeFormatExpression } from "@repo/database/lib/getDiscourseNodeFormatExpression";
+import { getDiscourseNodeFormatInnerExpression } from "@repo/database/lib/getDiscourseNodeFormatExpression";
 import { checkInvalidChars } from "./validateNodeType";
 import { applyTemplate } from "./templates";
 import type DiscourseGraphPlugin from "~/index";
@@ -16,9 +16,6 @@ const removeUnsupportedPlaceholders = (format: string): string =>
   format.replace(FORMAT_PLACEHOLDER, (placeholder) =>
     placeholder.toLowerCase() === CONTENT_PLACEHOLDER ? placeholder : "",
   );
-
-const collapseWhitespace = (text: string): string =>
-  text.replace(/\s+/g, " ").trim();
 
 export const formatNodeName = (
   text: string,
@@ -32,19 +29,14 @@ export const formatNodeName = (
   );
 };
 
-// Inverse of formatNodeName for a file name. A file name loses the outer
-// whitespace that a removed placeholder leaves behind, so `EVD - X -` no longer
-// matches the stored format `EVD - {content} - {Source}`. Match the format
-// without its unsupported placeholders first: the stored format would split a
-// core title that contains the separator. Files named before placeholders were
-// removed still match the stored format.
-export const extractNodeContent = (title: string, format: string): string => {
-  const titleFormat = removeUnsupportedPlaceholders(format);
-  if (titleFormat === format) return extractContentFromTitle(format, title);
+export const extractNodeContent = (format: string, title: string): string => {
+  const fileNameFormat = removeUnsupportedPlaceholders(format).trim();
+  if (fileNameFormat === format) return extractContentFromTitle(format, title);
 
-  const content = getDiscourseNodeFormatExpression(
-    collapseWhitespace(titleFormat),
-  ).exec(collapseWhitespace(title))?.[1];
+  const content = new RegExp(
+    `^${getDiscourseNodeFormatInnerExpression(fileNameFormat).replace(/\s+/g, "\\s+")}$`,
+    "s",
+  ).exec(title.trim())?.[1];
   return content === undefined
     ? extractContentFromTitle(format, title)
     : content.trim();

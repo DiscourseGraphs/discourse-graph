@@ -5,7 +5,6 @@ import type {
   CrossAppRelationTripleSchema,
   CrossAppRelationTypeSchema,
 } from "@repo/database/crossAppContracts";
-import { extractContentFromTitle } from "@repo/database/lib/extractContentFromTitle";
 import { SOURCE_SLOT } from "~/constants";
 import type {
   DiscourseNode,
@@ -14,6 +13,7 @@ import type {
   RelationInstance,
 } from "~/types";
 import type { DiscourseNodeInVault } from "./getDiscourseNodes";
+import { extractNodeContent } from "./createNode";
 import { referenceIdOf } from "./sourceSlot";
 import type { ObsidianDiscourseNodeData } from "./syncDgNodesToSupabase";
 import type { ChangedNodeContent } from "./upsertNodesAsContentWithEmbeddings";
@@ -91,7 +91,7 @@ export const nodeInstanceToCrossApp = ({
   return {
     localId: nodeData.nodeInstanceId,
     nodeType: nodeData.nodeTypeId,
-    coreTitle: extractContentFromTitle(format ?? "", title),
+    coreTitle: extractNodeContent(format ?? "", title),
     authorId: accountLocalId,
     createdAt: new Date(nodeData.created),
     modifiedAt: new Date(nodeData.last_modified),

@@ -170,7 +170,7 @@ const DiscourseContext = ({ activeFile }: DiscourseContextProps) => {
           {nodeType.format && (
             <div className="mb-1 mt-2">
               <span className="font-bold">Content: </span>
-              {extractNodeContent(activeFile.basename, nodeType.format)}
+              {extractNodeContent(nodeType.format, activeFile.basename)}
             </div>
           )}
 
