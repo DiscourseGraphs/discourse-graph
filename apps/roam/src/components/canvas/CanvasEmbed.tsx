@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Button } from "@blueprintjs/core";
 import posthog from "posthog-js";
 import ExtensionApiContextProvider from "roamjs-components/components/ExtensionApiContext";
@@ -12,6 +12,10 @@ import { TldrawCanvas } from "./Tldraw";
 
 const BLOCK_TEXT_REGEX = /\{\{dg-canvas:\s*\[\[(.+?)\]\]\s*\}\}/i;
 
+// Linked references (main window and sidebar) and Query Builder results can repeat one canvas many times.
+const DEFERRED_CANVAS_EMBED_SELECTOR =
+  ".rm-reference-main, .roamjs-query-results-view";
+
 const extractCanvasTitle = (button: HTMLElement): string | null => {
   const blockUid = getBlockUidFromTarget(button);
   if (!blockUid) return null;
@@ -22,16 +26,26 @@ const extractCanvasTitle = (button: HTMLElement): string | null => {
   return match[1].trim();
 };
 
-const CanvasEmbedPlaceholder = ({ message }: { message: string }) => (
-  <div
-    className="flex items-center justify-center rounded-md border border-dashed border-gray-300 text-sm"
-    style={{ height: "100px" }}
-  >
-    {message}
+const CanvasEmbedPlaceholder = ({
+  children,
+}: {
+  children: React.ReactNode;
+}) => (
+  <div className="flex h-24 items-center justify-center gap-2 rounded-md border border-dashed border-gray-300 px-2 text-sm">
+    {children}
   </div>
 );
 
-const handleEditBlock = (location: { blockUid: string; windowId: string }) => {
+type EmbedLocation = { blockUid: string; windowId: string };
+
+const loadedEmbeds = new Set<string>();
+const getEmbedKey = (
+  { blockUid, windowId }: EmbedLocation,
+  title: string,
+): string | null =>
+  windowId ? `${window.location.hash}|${windowId}|${blockUid}|${title}` : null;
+
+const handleEditBlock = (location: EmbedLocation) => {
   posthog.capture("Canvas Embed: Edit Block Clicked");
   void window.roamAlphaAPI.ui.setBlockFocusAndSelection({
     location: {
@@ -46,9 +60,9 @@ const CanvasEmbedChrome = ({
   location,
 }: {
   title: string;
-  location: { blockUid: string; windowId: string };
+  location: EmbedLocation;
 }) => (
-  <div className="relative h-full w-full">
+  <div className="relative h-96 w-full">
     <TldrawCanvas title={title} />
     <Button
       className="absolute bottom-2 right-8 z-20"
@@ -60,6 +74,42 @@ const CanvasEmbedChrome = ({
     />
   </div>
 );
+
+const DeferredCanvasEmbed = ({
+  title,
+  location,
+}: {
+  title: string;
+  location: EmbedLocation;
+}) => {
+  const embedKey = getEmbedKey(location, title);
+  const [loaded, setLoaded] = useState(
+    () => !!embedKey && loadedEmbeds.has(embedKey),
+  );
+  if (loaded) return <CanvasEmbedChrome title={title} location={location} />;
+  return (
+    <CanvasEmbedPlaceholder>
+      <Button
+        className="min-w-0"
+        icon="media"
+        title={title}
+        onClick={() => {
+          posthog.capture("Canvas Embed: Load Clicked");
+          if (embedKey) loadedEmbeds.add(embedKey);
+          setLoaded(true);
+        }}
+      >
+        <span className="block truncate">Load canvas: {title}</span>
+      </Button>
+      <Button
+        icon="edit"
+        minimal
+        title="Edit Block"
+        onClick={() => handleEditBlock(location)}
+      />
+    </CanvasEmbedPlaceholder>
+  );
+};
 
 export const renderCanvasEmbed = (
   button: HTMLElement,
@@ -77,7 +127,7 @@ export const renderCanvasEmbed = (
     const wrapper = document.createElement("div");
     button.parentElement.appendChild(wrapper);
     renderWithUnmount(
-      <CanvasEmbedPlaceholder message={`Canvas not found: ${title}`} />,
+      <CanvasEmbedPlaceholder>{`Canvas not found: ${title}`}</CanvasEmbedPlaceholder>,
       wrapper,
     );
     return;
@@ -87,13 +137,16 @@ export const renderCanvasEmbed = (
 
   const wrapper = document.createElement("div");
   wrapper.className = "dg-canvas-embed my-2 w-full overflow-hidden rounded-md";
-  wrapper.style.height = "400px";
   wrapper.onmousedown = (e: MouseEvent) => e.stopPropagation();
   button.parentElement.appendChild(wrapper);
 
   renderWithUnmount(
     <ExtensionApiContextProvider {...onloadArgs}>
-      <CanvasEmbedChrome title={title} location={location} />
+      {button.closest(DEFERRED_CANVAS_EMBED_SELECTOR) ? (
+        <DeferredCanvasEmbed title={title} location={location} />
+      ) : (
+        <CanvasEmbedChrome title={title} location={location} />
+      )}
     </ExtensionApiContextProvider>,
     wrapper,
   );
