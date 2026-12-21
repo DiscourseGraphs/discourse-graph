@@ -550,6 +550,32 @@ describe("findSchemaKindIssues", () => {
       }),
     ).toEqual([]);
   });
+
+  it("refuses a triple whose relation is a node schema in the body, though the space has a relation type under that local id", () => {
+    expect(
+      findSchemaKindIssues({
+        data: {
+          nodeSchemas: [{ ...claimType, localId: "supports" }],
+          relationTripleSchemas: [evidenceSupportsClaim],
+        },
+        storedSchemas: [storedSupports],
+      }),
+    ).toEqual([
+      {
+        path: ["relationTripleSchemas", 0, "relation"],
+        message: "A triple's relation can't be a node schema",
+      },
+    ]);
+  });
+
+  it("accepts a triple whose relation is a relation type already in the space", () => {
+    expect(
+      findSchemaKindIssues({
+        data: { relationTripleSchemas: [evidenceSupportsClaim] },
+        storedSchemas: [storedSupports],
+      }),
+    ).toEqual([]);
+  });
 });
 
 describe("toOrderedEntries", () => {

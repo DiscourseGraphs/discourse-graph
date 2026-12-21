@@ -290,13 +290,30 @@ describe("POST /api/internal/upsert", () => {
       },
       path: ["relations", 0, "relationType"],
     },
+    {
+      when: "a triple's relation is a node schema in the body and a relation type in the space",
+      body: {
+        nodeSchemas: [claimType],
+        relationTripleSchemas: [
+          {
+            localId: "triple-1",
+            createdAt: "2026-11-13T10:00:00Z",
+            authorId: "account-1",
+            relation: "claim-type",
+            sourceType: "claim-type",
+            destinationType: "claim-type",
+          },
+        ],
+      },
+      path: ["relationTripleSchemas", 0, "relation"],
+    },
   ])("answers 400 when $when, writing nothing", async ({ body, path }) => {
     const { rpc } = fakeClient({
       stored: {
         data: [
           {
             source_local_id: "claim-type",
-            literal_content: { label: "Claim" },
+            literal_content: { label: "Claim", complement: "Claimed by" },
             is_relation: true,
           },
         ],

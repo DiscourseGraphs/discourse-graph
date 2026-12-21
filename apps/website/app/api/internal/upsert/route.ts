@@ -113,7 +113,7 @@ export const POST = async (request: NextRequest): Promise<NextResponse> => {
     });
     if (kindIssues.length > 0)
       return respond(400, {
-        error: "A node or relation is typed by a schema of the other kind",
+        error: "The body references a schema of the other kind",
         issues: kindIssues,
       });
 

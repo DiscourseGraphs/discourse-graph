@@ -348,6 +348,17 @@ export const findSchemaKindIssues = ({
           ]
         : [],
     ),
+    ...(data.relationTripleSchemas ?? []).flatMap((schema, index) =>
+      schema.relation !== undefined &&
+      isRelationSchemaById.get(schema.relation) === false
+        ? [
+            {
+              path: ["relationTripleSchemas", index, "relation"],
+              message: "A triple's relation can't be a node schema",
+            },
+          ]
+        : [],
+    ),
   ];
 };
 
