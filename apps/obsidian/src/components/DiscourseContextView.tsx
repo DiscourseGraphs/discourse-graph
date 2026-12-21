@@ -8,7 +8,6 @@ import {
 } from "obsidian";
 import { createRoot, Root } from "react-dom/client";
 import DiscourseGraphPlugin from "~/index";
-import { extractNodeContent } from "~/utils/createNode";
 import { RelationshipSection } from "~/components/RelationshipSection";
 import { InfoTooltip } from "~/components/InfoTooltip";
 import { VIEW_TYPE_DISCOURSE_CONTEXT } from "~/types";
@@ -164,13 +163,6 @@ const DiscourseContext = ({ activeFile }: DiscourseContextProps) => {
                   "Direct edits will be overwritten when refreshed."
                 }
               />
-            </div>
-          )}
-
-          {nodeType.format && (
-            <div className="mb-1 mt-2">
-              <span className="font-bold">Content: </span>
-              {extractNodeContent(nodeType.format, activeFile.basename)}
             </div>
           )}
 
