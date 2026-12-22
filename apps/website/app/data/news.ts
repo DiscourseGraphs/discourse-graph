@@ -52,7 +52,7 @@ const STATIC_EVENT_SOURCES: StaticEventSource[] = [
   {
     date: "2025-02-23",
     dateLabel: "February 23-24, 2025",
-    href: "https://iosp.io/schedule",
+    href: "https://www.iosp.science/",
     linkText: "View full schedule",
     location: "Denver Museum of Nature and Science",
     title: "IOSP '25 Winter Workshop: Discourse Graphs",
