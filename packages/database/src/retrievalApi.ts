@@ -71,7 +71,15 @@ export type RetrievalError = z.infer<typeof retrievalErrorSchema>;
 
 export const retrievalResponseSchema = <T extends z.ZodTypeAny>(
   dataSchema: T,
-) =>
+): z.ZodUnion<
+  [
+    z.ZodObject<{ requestId: z.ZodString; data: T }, "strict">,
+    z.ZodObject<
+      { requestId: z.ZodString; error: typeof retrievalErrorSchema },
+      "strict"
+    >,
+  ]
+> =>
   z.union([
     z.object({ requestId: z.string(), data: dataSchema }).strict(),
     z.object({ requestId: z.string(), error: retrievalErrorSchema }).strict(),
