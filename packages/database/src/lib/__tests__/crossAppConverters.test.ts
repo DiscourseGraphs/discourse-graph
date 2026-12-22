@@ -3,10 +3,15 @@ import type {
   CrossAppNode,
   CrossAppNodeSchema,
   CrossAppNodeWithRid,
+  CrossAppRelation,
+  CrossAppRelationTripleSchema,
+  CrossAppRelationTypeSchema,
 } from "../../crossAppContracts";
 import {
   crossAppNodeSchemaToDbConcept,
   crossAppNodeToDbConcept,
+  crossAppRelationToDbConcept,
+  crossAppRelationTripleSchemaToDbConcept,
   crossAppRelationTypeSchemaToDbConcept,
 } from "../crossAppConverters";
 
@@ -190,5 +195,57 @@ describe("crossAppNodeToDbConcept", () => {
         ({ variant }) => variant,
       ),
     ).toEqual(["direct"]);
+  });
+});
+
+describe("an item without modifiedAt", () => {
+  const CREATED = "2026-06-14T11:00:00.000Z";
+  const relationType: CrossAppRelationTypeSchema = {
+    localId: "supports",
+    createdAt: new Date(CREATED),
+    authorId: "account-local-1",
+    label: "supports",
+    complement: "is supported by",
+  };
+  const triple: CrossAppRelationTripleSchema = {
+    localId: "node-supports-concept",
+    createdAt: new Date(CREATED),
+    authorId: "account-local-1",
+    label: "supports",
+    complement: "is supported by",
+    sourceType: "concept-1",
+    destinationType: "concept-1",
+  };
+  const relation: CrossAppRelation = {
+    localId: "relation-1",
+    createdAt: new Date(CREATED),
+    authorId: "account-local-1",
+    relationType: "node-supports-concept",
+    source: "node-2",
+    destination: "node-1",
+  };
+
+  it.each([
+    {
+      converter: "crossAppNodeSchemaToDbConcept",
+      convert: () => crossAppNodeSchemaToDbConcept(baseSchema),
+    },
+    {
+      converter: "crossAppRelationTypeSchemaToDbConcept",
+      convert: () => crossAppRelationTypeSchemaToDbConcept(relationType),
+    },
+    {
+      converter: "crossAppRelationTripleSchemaToDbConcept",
+      convert: () => crossAppRelationTripleSchemaToDbConcept(triple),
+    },
+    {
+      converter: "crossAppRelationToDbConcept",
+      convert: () => crossAppRelationToDbConcept(relation),
+    },
+  ])("$converter writes its createdAt as last_modified", ({ convert }) => {
+    expect(convert()).toMatchObject({
+      created: CREATED,
+      last_modified: CREATED,
+    });
   });
 });

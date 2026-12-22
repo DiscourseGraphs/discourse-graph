@@ -13,6 +13,9 @@ import { Enums, CompositeTypes } from "../dbTypes";
 
 type InlineEmbeddingInput = CompositeTypes<"inline_embedding_input">;
 
+export const DEFAULT_EMBEDDING_NAME: Enums<"EmbeddingName"> =
+  "openai_text_embedding_3_small_1536";
+
 const crossAppEmbeddingToDbEmbedding = (
   embedding: CrossAppEmbedding | undefined,
 ): InlineEmbeddingInput | undefined =>
@@ -20,7 +23,7 @@ const crossAppEmbeddingToDbEmbedding = (
     ? undefined
     : {
         vector: embedding.value,
-        model: embedding.embedding || "openai_text_embedding_3_small_1536",
+        model: embedding.embedding || DEFAULT_EMBEDDING_NAME,
       };
 
 const filterUndefined = <T extends Record<string, unknown>>(data: T): T => {
@@ -126,7 +129,7 @@ export const crossAppNodeSchemaToDbConcept = (
       Object.keys(literalInfo).length > 0 ? literalInfo : undefined,
     local_reference_content: referenceContent,
     created: node.createdAt?.toISOString(),
-    last_modified: node.modifiedAt?.toISOString(),
+    last_modified: (node.modifiedAt ?? node.createdAt)?.toISOString(),
   });
 };
 
@@ -149,14 +152,13 @@ export const crossAppRelationTypeSchemaToDbConcept = (
       color: node.color,
     }),
     created: node.createdAt?.toISOString(),
-    last_modified: node.modifiedAt?.toISOString(),
+    last_modified: (node.modifiedAt ?? node.createdAt)?.toISOString(),
   });
 };
 
 export const crossAppRelationTripleSchemaToDbConcept = (
   node: CrossAppRelationTripleSchema,
-  // used in Obsidian, not yet in Roam.
-  relationType?: CrossAppRelationTypeSchema,
+  relationType?: Pick<CrossAppRelationTypeSchema, "label" | "complement">,
 ): LocalConceptDataInput | undefined => {
   if (!("label" in node) && relationType === undefined) return undefined;
   const label = "label" in node ? node.label : relationType!.label;
@@ -182,7 +184,7 @@ export const crossAppRelationTripleSchemaToDbConcept = (
       destination: node.destinationType,
     },
     created: node.createdAt?.toISOString(),
-    last_modified: node.modifiedAt?.toISOString(),
+    last_modified: (node.modifiedAt ?? node.createdAt)?.toISOString(),
   });
 };
 
@@ -204,6 +206,6 @@ export const crossAppRelationToDbConcept = (
       destination: node.destination,
     },
     created: node.createdAt?.toISOString(),
-    last_modified: node.modifiedAt?.toISOString(),
+    last_modified: (node.modifiedAt ?? node.createdAt)?.toISOString(),
   });
 };
