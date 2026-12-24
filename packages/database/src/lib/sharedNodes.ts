@@ -8,6 +8,8 @@ import {
 } from "./dbToCrossAppConverters";
 import type { Tables } from "../dbTypes";
 
+export class SharedNodeUnreadableError extends Error {}
+
 export type SharedNodeSpace = Pick<
   Tables<"my_spaces">,
   "id" | "name" | "platform" | "url"
@@ -230,7 +232,9 @@ export const getSharedNodeByRid = async ({
   const [node] = listing.nodes;
   if (!node) {
     if (conceptsResponse.data.length === 0) return null;
-    throw new Error(`${rid} is shared but could not be read`);
+    throw new SharedNodeUnreadableError(
+      `${rid} is shared but could not be read`,
+    );
   }
   return { node, space: getSharedNodeSpace({ node, spaces: listing.spaces }) };
 };
