@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   internalError: vi.fn(),
   migrateGraphLevel: vi.fn(),
   migratePersonalSettings: vi.fn(),
-  migratePropsStoreDefault: vi.fn(),
   getStoredRelationsEnabled: vi.fn(),
 }));
 
@@ -37,9 +36,6 @@ vi.mock("~/components/settings/utils/accessors", () => ({
 vi.mock("~/components/settings/utils/migrateLegacyToBlockProps", () => ({
   migrateGraphLevel: mocks.migrateGraphLevel,
   migratePersonalSettings: mocks.migratePersonalSettings,
-}));
-vi.mock("~/components/settings/utils/migratePropsStoreDefault", () => ({
-  migratePropsStoreDefault: mocks.migratePropsStoreDefault,
 }));
 
 import { initSchema } from "~/components/settings/utils/init";
@@ -94,9 +90,6 @@ describe("settings initialization before migration", () => {
     };
     mocks.getBlockProps.mockImplementation((uid: string) => props[uid]);
     mocks.setBlockPropsAsync.mockResolvedValue({});
-    mocks.migrateGraphLevel.mockResolvedValue(true);
-    mocks.migratePersonalSettings.mockResolvedValue(true);
-    mocks.migratePropsStoreDefault.mockResolvedValue(undefined);
   });
 
   it.each(["Feature Flags", "Global", "user-uid", "relation reconciliation"])(
@@ -119,7 +112,7 @@ describe("settings initialization before migration", () => {
       );
       mocks.migrateGraphLevel.mockImplementation(() => {
         expect(pendingWrite).toBe(false);
-        return Promise.resolve(true);
+        return Promise.resolve();
       });
 
       const initialization = initSchema();
@@ -128,7 +121,6 @@ describe("settings initialization before migration", () => {
       );
       expect(mocks.migrateGraphLevel).not.toHaveBeenCalled();
       expect(mocks.migratePersonalSettings).not.toHaveBeenCalled();
-      expect(mocks.migratePropsStoreDefault).not.toHaveBeenCalled();
       if (section === "relation reconciliation") {
         const expectedRelations = { ...DEFAULT_RELATIONS_BLOCK_PROPS };
         delete expectedRelations["_INFO-rel"];
@@ -146,7 +138,6 @@ describe("settings initialization before migration", () => {
 
       expect(mocks.migrateGraphLevel).toHaveBeenCalledOnce();
       expect(mocks.migratePersonalSettings).toHaveBeenCalledOnce();
-      expect(mocks.migratePropsStoreDefault).toHaveBeenCalledOnce();
     },
   );
 
@@ -169,11 +160,11 @@ describe("settings initialization before migration", () => {
       );
       expect(mocks.migrateGraphLevel).not.toHaveBeenCalled();
       expect(mocks.migratePersonalSettings).not.toHaveBeenCalled();
-      expect(mocks.migratePropsStoreDefault).not.toHaveBeenCalled();
 
       await initSchema();
 
-      expect(mocks.migratePropsStoreDefault).toHaveBeenCalledOnce();
+      expect(mocks.migrateGraphLevel).toHaveBeenCalledOnce();
+      expect(mocks.migratePersonalSettings).toHaveBeenCalledOnce();
     },
   );
 
