@@ -72,11 +72,23 @@ overrides:
 patchedDependencies:
   "@blueprintjs/core@^3.50.4": patches/@blueprintjs__core@3.50.4.patch
   "@blueprintjs/select@3.19.1": patches/@blueprintjs__select@3.19.1.patch
-  "@tldraw/editor@2.4.6": patches/@tldraw__editor@2.4.6.patch
-  "@tldraw/state@2.4.6": patches/@tldraw__state@2.4.6.patch
-  tldraw@2.4.6: patches/tldraw@2.4.6.patch
   tldraw@3.14.2: patches/tldraw@3.14.2.patch
   "@tldraw/validate@3.14.2": patches/@tldraw__validate@3.14.2.patch
+
+# Roam (React 18 types) and Obsidian (React 19 types) share these; without a peer they take whichever @types/react pnpm hoists.
+packageExtensions:
+  "@tldraw/editor@3.14.2":
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  "@tldraw/state-react@3.14.2":
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
 
 peerDependencyRules:
   allowedVersions:
