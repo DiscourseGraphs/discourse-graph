@@ -26,7 +26,14 @@ export const nodeTypeToCrossApp = ({
 }: {
   nodeType: Pick<
     DiscourseNode,
-    "id" | "name" | "format" | "color" | "template" | "created" | "modified"
+    | "id"
+    | "name"
+    | "format"
+    | "color"
+    | "template"
+    | "created"
+    | "modified"
+    | "importedFromRid"
   >;
   templateContent?: string;
   accountLocalId: string;
@@ -37,6 +44,7 @@ export const nodeTypeToCrossApp = ({
   color: nodeType.color,
   templateTitle: nodeType.template || undefined,
   template: templateContent || undefined,
+  importedFromRid: nodeType.importedFromRid || undefined,
   authorId: accountLocalId,
   createdAt: new Date(nodeType.created),
   modifiedAt: new Date(nodeType.modified),
@@ -48,7 +56,13 @@ export const relationTypeToCrossApp = ({
 }: {
   relationType: Pick<
     DiscourseRelationType,
-    "id" | "label" | "complement" | "color" | "created" | "modified"
+    | "id"
+    | "label"
+    | "complement"
+    | "color"
+    | "created"
+    | "modified"
+    | "importedFromRid"
   >;
   accountLocalId: string;
 }): CrossAppRelationTypeSchema => ({
@@ -56,6 +70,7 @@ export const relationTypeToCrossApp = ({
   label: relationType.label,
   complement: relationType.complement,
   color: relationType.color,
+  importedFromRid: relationType.importedFromRid || undefined,
   authorId: accountLocalId,
   createdAt: new Date(relationType.created),
   modifiedAt: new Date(relationType.modified),
@@ -72,6 +87,7 @@ export const relationTripleToCrossApp = ({
   relation: relation.relationshipTypeId,
   sourceType: relation.sourceId,
   destinationType: relation.destinationId,
+  importedFromRid: relation.importedFromRid || undefined,
   authorId: accountLocalId,
   createdAt: new Date(relation.created),
   modifiedAt: new Date(relation.modified),

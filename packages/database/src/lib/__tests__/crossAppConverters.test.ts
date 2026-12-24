@@ -7,6 +7,7 @@ import type {
 import {
   crossAppNodeSchemaToDbConcept,
   crossAppNodeToDbConcept,
+  crossAppRelationTripleSchemaToDbConcept,
   crossAppRelationTypeSchemaToDbConcept,
 } from "../crossAppConverters";
 
@@ -17,6 +18,8 @@ const baseSchema: CrossAppNodeSchema = {
   authorId: "account-local-1",
   label: "Some concept",
 };
+
+const IMPORTED_FROM_RID = "orn:obsidian.schema:vault-b/concept-9";
 
 const baseNode: CrossAppNode = {
   localId: "node-1",
@@ -64,6 +67,17 @@ describe("crossAppNodeSchemaToDbConcept", () => {
     expect(concept.literal_content).toEqual({
       label: "Some concept",
       color: "#7DA13E",
+    });
+  });
+
+  it("maps importedFromRid to literal_content.importedFromRid", () => {
+    const concept = crossAppNodeSchemaToDbConcept({
+      ...baseSchema,
+      importedFromRid: IMPORTED_FROM_RID,
+    });
+    expect(concept.literal_content).toStrictEqual({
+      label: "Some concept",
+      importedFromRid: IMPORTED_FROM_RID,
     });
   });
 
@@ -122,6 +136,54 @@ describe("crossAppRelationTypeSchemaToDbConcept", () => {
   it("leaves color out of literal_content when the relation type has none", () => {
     expect(
       crossAppRelationTypeSchemaToDbConcept(relationType).literal_content,
+    ).toStrictEqual({
+      roles: ["source", "destination"],
+      label: "supports",
+      complement: "is supported by",
+    });
+  });
+
+  it("maps importedFromRid to literal_content.importedFromRid", () => {
+    expect(
+      crossAppRelationTypeSchemaToDbConcept({
+        ...relationType,
+        importedFromRid: IMPORTED_FROM_RID,
+      }).literal_content,
+    ).toStrictEqual({
+      roles: ["source", "destination"],
+      label: "supports",
+      complement: "is supported by",
+      importedFromRid: IMPORTED_FROM_RID,
+    });
+  });
+});
+
+describe("crossAppRelationTripleSchemaToDbConcept", () => {
+  const triple = {
+    ...baseSchema,
+    label: "supports",
+    complement: "is supported by",
+    sourceType: "evidence-type",
+    destinationType: "claim-type",
+  };
+
+  it("maps importedFromRid to literal_content.importedFromRid", () => {
+    expect(
+      crossAppRelationTripleSchemaToDbConcept({
+        ...triple,
+        importedFromRid: IMPORTED_FROM_RID,
+      })?.literal_content,
+    ).toStrictEqual({
+      roles: ["source", "destination"],
+      label: "supports",
+      complement: "is supported by",
+      importedFromRid: IMPORTED_FROM_RID,
+    });
+  });
+
+  it("leaves importedFromRid out of literal_content when the triple has none", () => {
+    expect(
+      crossAppRelationTripleSchemaToDbConcept(triple)?.literal_content,
     ).toStrictEqual({
       roles: ["source", "destination"],
       label: "supports",

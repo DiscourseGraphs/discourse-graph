@@ -18,6 +18,7 @@ export type CrossAppBase = {
 
 export type CrossAppSchemaBase = CrossAppBase & {
   metadata?: Json;
+  importedFromRid?: Rid;
 };
 
 // A node schema
