@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoamBasicNode } from "roamjs-components/types";
 
 const mocks = vi.hoisted(() => ({
+  getBasicTreeByParentUid: vi.fn(),
   getBlockProps: vi.fn(),
   getShallowTreeByParentUid: vi.fn(),
   setBlockPropsAsync: vi.fn(),
@@ -17,6 +18,9 @@ vi.mock("roamjs-components/queries/getPageUidByPageTitle", () => ({
 vi.mock("roamjs-components/queries/getShallowTreeByParentUid", () => ({
   default: mocks.getShallowTreeByParentUid,
 }));
+vi.mock("roamjs-components/queries/getBasicTreeByParentUid", () => ({
+  default: mocks.getBasicTreeByParentUid,
+}));
 vi.mock("roamjs-components/writes", () => ({
   createPage: vi.fn(),
   createBlock: vi.fn(),
@@ -26,7 +30,6 @@ vi.mock("~/utils/setBlockProps", () => ({
   setBlockPropsAsync: mocks.setBlockPropsAsync,
 }));
 vi.mock("~/utils/internalError", () => ({ default: mocks.internalError }));
-vi.mock("~/utils/refreshConfigTree", () => ({ default: vi.fn() }));
 vi.mock("~/utils/discourseConfigRef", () => ({
   default: { tree: [{ text: "grammar" }] },
 }));
@@ -39,6 +42,7 @@ vi.mock("~/components/settings/utils/migrateLegacyToBlockProps", () => ({
 }));
 
 import { initSchema } from "~/components/settings/utils/init";
+import discourseConfigRef from "~/utils/discourseConfigRef";
 import {
   FeatureFlagsSchema,
   GlobalSettingsSchema,
@@ -60,6 +64,7 @@ describe("settings initialization before migration", () => {
     (globalThis as { window: unknown }).window = {
       roamAlphaAPI: { user: { uid: () => "user-uid" } },
     };
+    discourseConfigRef.tree = [block("grammar")];
     const trees: Record<string, RoamBasicNode[]> = {
       "settings-page": [
         block("Feature Flags"),
@@ -196,5 +201,14 @@ describe("settings initialization before migration", () => {
       expect.anything(),
       false,
     );
+  });
+
+  it("leaves reading the legacy config tree to the migrations that need it", async () => {
+    discourseConfigRef.tree = [];
+
+    await initSchema();
+
+    expect(mocks.migrateGraphLevel).toHaveBeenCalledOnce();
+    expect(mocks.getBasicTreeByParentUid).not.toHaveBeenCalled();
   });
 });

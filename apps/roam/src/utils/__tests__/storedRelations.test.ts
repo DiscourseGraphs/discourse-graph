@@ -11,6 +11,12 @@ vi.mock("roamjs-components/queries/getBasicTreeByParentUid", () => ({
 import { getSetting } from "~/utils/extensionSettings";
 import { getStoredRelationsEnabled } from "~/utils/storedRelations";
 import {
+  getLegacyStoredRelationsEnabled,
+  getValidPersonalProps,
+  readAllLegacyPersonalSettings,
+} from "~/components/settings/utils/accessors";
+import { PERSONAL_KEYS } from "~/components/settings/utils/settingKeys";
+import {
   GRAPH_MIGRATION_MARKER,
   PERSONAL_MIGRATION_MARKER,
 } from "~/components/settings/utils/migrationMarkers";
@@ -89,39 +95,45 @@ describe("getStoredRelationsEnabled", () => {
     },
   );
 
-  it("lets an unmigrated collaborator's old-store value win over block defaults", () => {
-    stubGraph({
-      graphMigrated: true,
-      migrated: false,
-      blockValue: true,
-      extensionValue: false,
-    });
-    expect(getStoredRelationsEnabled()).toBe(false);
-  });
+  it.each([
+    { graphMigrated: false, migrated: true },
+    { graphMigrated: true, migrated: false },
+  ])(
+    "reads the personal block over the old store whatever the markers say (%o)",
+    (markers) => {
+      stubGraph({ ...markers, blockValue: false, extensionValue: true });
+      expect(getStoredRelationsEnabled()).toBe(false);
+    },
+  );
+});
 
+describe("old-store stored relations choice that the block seed and the personal migration write", () => {
   it.each([
     [BEFORE_CUTOFF, false],
     [AFTER_CUTOFF, true],
   ])(
-    "uses the install default for a user with no block or old-store value (created %d)",
+    "uses the install default for a user with no old-store value (created %d)",
     (createdAt, expected) => {
       stubGraph({ graphMigrated: true, migrated: false, createdAt });
-      expect(getStoredRelationsEnabled()).toBe(expected);
+      expect(getLegacyStoredRelationsEnabled()).toBe(expected);
     },
   );
 
-  it("reads the old store on a graph that has not migrated", () => {
-    stubGraph({
-      graphMigrated: false,
-      migrated: true,
-      blockValue: false,
-      extensionValue: true,
-    });
-    expect(getStoredRelationsEnabled()).toBe(true);
-  });
-
   it("uses the install default when the user's block lacks the key", () => {
     stubGraph({ graphMigrated: true, migrated: false, blockValue: null });
-    expect(getStoredRelationsEnabled()).toBe(false);
+    expect(
+      readAllLegacyPersonalSettings(
+        getValidPersonalProps({ "Text selection popup": true }),
+      )[PERSONAL_KEYS.reifiedRelationTriples],
+    ).toBe(false);
+  });
+
+  it("lets an unmigrated collaborator's old-store value win over block defaults", () => {
+    stubGraph({ graphMigrated: true, migrated: false, extensionValue: false });
+    expect(
+      readAllLegacyPersonalSettings(
+        getValidPersonalProps({ "Reified relation triples": true }),
+      )[PERSONAL_KEYS.reifiedRelationTriples],
+    ).toBe(false);
   });
 });

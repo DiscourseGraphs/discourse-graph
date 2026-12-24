@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { SettingsSnapshot } from "~/components/settings/utils/accessors";
 import type { DiscourseNode } from "~/utils/getDiscourseNodes";
 
 vi.hoisted(() => {
@@ -22,7 +21,6 @@ vi.mock("~/components/settings/utils/accessors", () => ({
   getAllDiscourseNodes: mocks.getAllDiscourseNodes,
 }));
 
-import discourseConfigRef from "~/utils/discourseConfigRef";
 import getDiscourseNodes, {
   getRelationEndpointNodeTypes,
 } from "~/utils/getDiscourseNodes";
@@ -46,7 +44,6 @@ const makeUserNode = ({
 describe("getRelationEndpointNodeTypes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.bulkReadSettings.mockReturnValue({ graphSettingsMigrated: true });
   });
 
   it("excludes default Page and Block nodes while keeping user-configured types", () => {
@@ -83,50 +80,12 @@ describe("getDiscourseNodes store selection", () => {
     mocks.getAllDiscourseNodes.mockReturnValue([
       makeUserNode({ text: "Claim", type: "props-claim" }),
     ]);
-    discourseConfigRef.nodes = {
-      "legacy-claim": {
-        text: "Claim",
-        children: [
-          {
-            text: "Format",
-            uid: "format-uid",
-            children: [{ text: "[[CLM]] - {content}", uid: "f", children: [] }],
-          },
-        ],
-      },
-    };
   });
 
-  it("reads legacy node pages until the graph is migrated", () => {
-    mocks.bulkReadSettings.mockReturnValue({ graphSettingsMigrated: false });
-
-    const nodes = getDiscourseNodes();
-
-    expect(getRelationEndpointNodeTypes(nodes)).toEqual(["legacy-claim"]);
-    expect(nodes[0]?.format).toBe("[[CLM]] - {content}");
-    expect(mocks.getAllDiscourseNodes).not.toHaveBeenCalled();
-  });
-
-  it("reads block props once the graph is migrated", () => {
-    mocks.bulkReadSettings.mockReturnValue({ graphSettingsMigrated: true });
-
+  it("reads node types from block props without checking the migration marker", () => {
     expect(getRelationEndpointNodeTypes(getDiscourseNodes())).toEqual([
       "props-claim",
     ]);
+    expect(mocks.bulkReadSettings).not.toHaveBeenCalled();
   });
-
-  it.each([
-    [true, "props-claim"],
-    [false, "legacy-claim"],
-  ])(
-    "takes the migration state from a passed snapshot (%s)",
-    (graphSettingsMigrated, expectedType) => {
-      const snapshot = { graphSettingsMigrated } as SettingsSnapshot;
-
-      expect(getRelationEndpointNodeTypes(getDiscourseNodes(snapshot))).toEqual(
-        [expectedType],
-      );
-      expect(mocks.bulkReadSettings).not.toHaveBeenCalled();
-    },
-  );
 });

@@ -9,7 +9,6 @@ import DEFAULT_RELATION_VALUES from "~/data/defaultDiscourseRelations";
 import DEFAULT_RELATIONS_BLOCK_PROPS from "~/components/settings/data/defaultRelationsBlockProps";
 import {
   getAllDiscourseNodes,
-  bulkReadSettings,
   deepEqual,
   getFeatureFlags,
   getGlobalSettings,
@@ -32,8 +31,6 @@ import {
 import { PERSONAL_KEYS } from "./settingKeys";
 import { DG_BLOCK_PROP_SETTINGS_PAGE_TITLE } from "./zodSchema";
 import toFlexRegex from "roamjs-components/util/toFlexRegex";
-import refreshConfigTree from "~/utils/refreshConfigTree";
-import discourseConfigRef from "~/utils/discourseConfigRef";
 
 const ensurePageExists = async (pageTitle: string): Promise<string> => {
   let pageUid = getPageUidByPageTitle(pageTitle);
@@ -174,7 +171,7 @@ const initializeSettingsBlockProps = async (
           schema === PersonalSettingsSchema
             ? {
                 ...defaults,
-                // Seed the old-store choice, not the schema's true; reads fall back to this block.
+                // Seed the old-store choice, not the schema's true: reads use this block until the personal migration writes it.
                 [PERSONAL_KEYS.reifiedRelationTriples]:
                   getLegacyStoredRelationsEnabled(),
               }
@@ -307,8 +304,6 @@ export type InitSchemaResult = {
 // invoke from the console via window.dgDualReadLog() to inspect the legacy
 // settings tree vs. the block-prop store.
 const logDualReadComparison = (): void => {
-  if (!bulkReadSettings().graphSettingsMigrated) return;
-
   const legacyFlags = readAllLegacyFeatureFlags();
   const blockFlags = getFeatureFlags();
   const legacyGlobal = readAllLegacyGlobalSettings();
@@ -396,10 +391,6 @@ export const initSchema = async (): Promise<InitSchemaResult> => {
 
   // Retrying on the next load is safer than migrating over unfinished defaults.
   if (!propsInitialized) return { blockUids, nodePageUids: {} };
-
-  if (!discourseConfigRef.tree.some((n) => n.text === "grammar")) {
-    refreshConfigTree();
-  }
 
   await migrateGraphLevel(blockUids);
   await migratePersonalSettings(blockUids);

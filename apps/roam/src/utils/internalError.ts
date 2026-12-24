@@ -1,9 +1,8 @@
-import posthog from "posthog-js";
 import type { Properties } from "posthog-js";
 import renderToast from "roamjs-components/components/Toast";
 import sendErrorEmail from "~/utils/sendErrorEmail";
-import { getPersonalSetting } from "~/components/settings/utils/accessors";
-import { PERSONAL_KEYS } from "~/components/settings/utils/settingKeys";
+import { captureException } from "~/utils/posthog";
+import { isProductDiagnosticsDisabled } from "~/components/settings/utils/accessors";
 
 const NON_WORD = /\W+/g;
 
@@ -23,7 +22,7 @@ const internalError = ({
   forceSendInDev?: boolean;
 }): void => {
   if (
-    getPersonalSetting<boolean>([PERSONAL_KEYS.disableProductDiagnostics]) ||
+    isProductDiagnosticsDisabled() ||
     (process.env.NODE_ENV === "development" && forceSendInDev !== true)
   ) {
     console.error(error, context);
@@ -45,7 +44,7 @@ const internalError = ({
         error = new Error(typeof error);
       }
     }
-    posthog.captureException(error, { ...context, type: slugType });
+    captureException(error, { ...context, type: slugType });
     if (sendEmail !== false) {
       sendErrorEmail({
         // by now error is an Error but TS did not figure it out

@@ -3,7 +3,7 @@ import posthog from "posthog-js";
 import React, { useState } from "react";
 import type { OnloadArgs } from "roamjs-components/types";
 import {
-  getPersonalSetting,
+  getPersonalSettings,
   setPersonalSetting,
   type SettingsSnapshot,
 } from "~/components/settings/utils/accessors";
@@ -12,23 +12,10 @@ import {
   QUERY_KEYS,
 } from "~/components/settings/utils/settingKeys";
 
-// Legacy extensionAPI stored query-pages as string | string[] | Record<string, string>.
-// Coerce to string[] for backward compatibility with old stored formats.
-export const getQueryPages = (snapshot?: SettingsSnapshot): string[] => {
-  const value: string[] | string | Record<string, string> | undefined = snapshot
-    ? snapshot.personalSettings[PERSONAL_KEYS.query][QUERY_KEYS.queryPages]
-    : getPersonalSetting<string[] | string | Record<string, string>>([
-        PERSONAL_KEYS.query,
-        QUERY_KEYS.queryPages,
-      ]);
-  return typeof value === "string"
-    ? [value]
-    : Array.isArray(value)
-      ? value
-      : typeof value === "object" && value !== null
-        ? Object.keys(value)
-        : ["queries/*"];
-};
+export const getQueryPages = (snapshot?: SettingsSnapshot): string[] =>
+  (snapshot?.personalSettings ?? getPersonalSettings())[PERSONAL_KEYS.query][
+    QUERY_KEYS.queryPages
+  ];
 
 const QueryPagesPanel = ({
   extensionAPI,

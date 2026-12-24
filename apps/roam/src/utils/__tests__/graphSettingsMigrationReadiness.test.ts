@@ -25,6 +25,7 @@ import {
   DISCOURSE_NODE_KEYS,
   PERSONAL_KEYS,
 } from "~/components/settings/utils/settingKeys";
+import { GlobalSettingsSchema } from "~/components/settings/utils/zodSchema";
 
 const NODE_PAGE_UID = "node-page-uid";
 const REMOVED_STORE_FLAG = "Use new settings store";
@@ -38,10 +39,12 @@ const legacySetting = (text: string, value: string): RoamBasicNode => ({
 describe("graph settings migration readiness", () => {
   let graphMigrated: boolean;
   let storedFeatureFlags: Record<string, boolean>;
+  let storedGlobal: Record<string, unknown>;
 
   beforeEach(() => {
     graphMigrated = true;
     storedFeatureFlags = {};
+    storedGlobal = { Trigger: "props-trigger" };
     discourseConfigRef.tree = [legacySetting("trigger", "legacy-trigger")];
     mocks.getBasicTreeByParentUid.mockImplementation((uid: string) =>
       uid === NODE_PAGE_UID ? [legacySetting("Format", "legacy-format")] : [],
@@ -71,7 +74,7 @@ describe("graph settings migration readiness", () => {
                   },
                   {
                     ":block/string": "Global",
-                    ":block/props": { Trigger: "props-trigger" },
+                    ":block/props": storedGlobal,
                   },
                   {
                     ":block/string": "user-a",
@@ -97,7 +100,6 @@ describe("graph settings migration readiness", () => {
 
       const settings = bulkReadSettings();
 
-      expect(settings.graphSettingsMigrated).toBe(true);
       expect(settings.featureFlags).not.toHaveProperty(REMOVED_STORE_FLAG);
       expect(settings.globalSettings.Trigger).toBe("props-trigger");
       expect(
@@ -113,21 +115,28 @@ describe("graph settings migration readiness", () => {
     ["is missing", {}],
     ["is stored as true", { [REMOVED_STORE_FLAG]: true }],
   ])(
-    "reads the legacy store until the graph migration marker exists when the removed store flag %s",
+    "reads block props before the graph migration marker exists when the removed store flag %s",
     (_state, featureFlags) => {
       graphMigrated = false;
       storedFeatureFlags = featureFlags;
 
       const settings = bulkReadSettings();
 
-      expect(settings.graphSettingsMigrated).toBe(false);
-      expect(settings.globalSettings.Trigger).toBe("legacy-trigger");
-      expect(
-        settings.personalSettings[PERSONAL_KEYS.disableProductDiagnostics],
-      ).toBe(true);
+      expect(settings.globalSettings.Trigger).toBe("props-trigger");
       expect(
         getDiscourseNodeSetting(NODE_PAGE_UID, [DISCOURSE_NODE_KEYS.format]),
-      ).toBe("legacy-format");
+      ).toBe("props-format");
     },
   );
+
+  it("reads defaults where a failed migration wrote nothing", () => {
+    graphMigrated = false;
+    storedFeatureFlags = { "Enable left sidebar": true };
+    storedGlobal = {};
+
+    const settings = bulkReadSettings();
+
+    expect(settings.featureFlags["Enable left sidebar"]).toBe(true);
+    expect(settings.globalSettings).toEqual(GlobalSettingsSchema.parse({}));
+  });
 });
