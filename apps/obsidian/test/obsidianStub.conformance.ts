@@ -36,6 +36,7 @@ type ShellName = keyof typeof ObsidianApi &
     | "Plugin"
     | "SuggestModal"
     | "PluginSettingTab"
+    | "TextFileView"
   );
 
 /** Constructible, so a shell cannot quietly become something that is not a class. */
@@ -52,6 +53,7 @@ const shells: { [K in ShellName]: (typeof stub)[K] & Shell } = {
   Plugin: stub.Plugin satisfies Shell,
   SuggestModal: stub.SuggestModal satisfies Shell,
   PluginSettingTab: stub.PluginSettingTab satisfies Shell,
+  TextFileView: stub.TextFileView satisfies Shell,
 };
 
 // --- Completeness: every stub export is classified above ---------------------
