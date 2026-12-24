@@ -962,11 +962,13 @@ export const mountLeftSidebar = async ({
 }): Promise<void> => {
   if (!wrapper) return;
 
+  const id = "dg-left-sidebar-root";
   const styleId = "dg-sidebar-rendered-block-styles";
   if (!document.getElementById(styleId)) {
     const style = document.createElement("style");
     style.id = styleId;
     style.textContent = `
+      .starred-pages-wrapper:has(> #${id}) > :not(#${id}) { display: none !important; }
       .dg-sidebar-rendered-block .rm-bullet { display: none; }
       .dg-sidebar-rendered-block .rm-block-separator { display: none; }
       .dg-sidebar-rendered-block .controls { display: none; }
@@ -981,11 +983,9 @@ export const mountLeftSidebar = async ({
     document.head.appendChild(style);
   }
 
-  const id = "dg-left-sidebar-root";
   let root = wrapper.querySelector(`#${id}`) as HTMLDivElement;
   if (!root) {
     await migrateFavorites();
-    wrapper.innerHTML = "";
     root = document.createElement("div");
     root.id = id;
     root.className = "starred-pages";
