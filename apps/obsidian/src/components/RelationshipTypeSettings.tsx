@@ -334,6 +334,12 @@ const RelationshipTypeSettings = () => {
         </div>
       )}
 
+      <div className="mt-4 flex gap-2">
+        <button onClick={handleAddRelationType} className="p-2">
+          Add relation type
+        </button>
+      </div>
+
       {importedRelationTypes.length > 0 && (
         <div className="border-modifier-border mt-6 border-t pt-4">
           <h4 className="text-muted mb-2 text-sm font-semibold uppercase tracking-wide">
@@ -345,12 +351,6 @@ const RelationshipTypeSettings = () => {
           })}
         </div>
       )}
-
-      <div className="mt-4 flex gap-2">
-        <button onClick={handleAddRelationType} className="p-2">
-          Add relation type
-        </button>
-      </div>
     </div>
   );
 };

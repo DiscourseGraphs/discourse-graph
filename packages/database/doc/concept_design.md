@@ -51,6 +51,7 @@ CrossAppNodeSchema:
   # Base and...
   slotDefinitions: Record<string, LocalId> # Forthcoming
   metadata?: Json
+  importedFromRid?: Rid
   label: string
   template?: string
   templateTitle?: string
@@ -59,6 +60,7 @@ CrossAppNodeSchema:
 CrossAppRelationTypeSchema:
   # Base and...
   metadata?: Json
+  importedFromRid?: Rid
   label: string
   complement: string
   color?: string
@@ -66,6 +68,7 @@ CrossAppRelationTypeSchema:
 CrossAppRelationTripleSchema (Roam):
   # Base and...
   metadata?: Json
+  importedFromRid?: Rid
   label: string
   complement: string
   sourceType: LocalId
@@ -74,6 +77,7 @@ CrossAppRelationTripleSchema (Roam):
 CrossAppRelationTripleSchema (Obsidian):
   # Base and...
   metadata?: Json
+  importedFromRid?: Rid
   relation: LocalId
   sourceType: LocalId
   destinationType: LocalId
@@ -84,6 +88,7 @@ CrossAppNode:
   content.direct: InlineCrossAppContent
   content.full?: InlineCrossAppTypedContent
   slots: Record<string, LocalId> # Forthcoming
+  sourceData?: Json
 
 CrossAppRelation:
   # Base and...
@@ -91,6 +96,8 @@ CrossAppRelation:
   source: LocalId | Rid
   destination: LocalId | Rid
 ```
+
+`importedFromRid` is the RID of the schema that an imported schema came from. An imported relation triple with no unique source triple holds the RID of the relation it was imported with. The field holds one RID: an imported schema that combines schemas from several spaces is not modeled yet.
 
 #### Matching of common fields between CrossApp and Concept
 
@@ -110,7 +117,7 @@ Note on metadata: It is read from the database, but currently not written. We wi
 
 When some specific keys of `literal_content` are mapped to a CrossApp field, those key-value pairs are not included again in the `metadata`. Thus `metadata` is a grab-bag for residual data. (Eg `source_data` for now.)
 
-Residual (not otherwise accounted for) keys in Obsidian frontmatter are mapped to `literal_content->source_data`. (Not through CrossApp.)
+Residual (not otherwise accounted for) keys in an Obsidian note's frontmatter are mapped to `literal_content->source_data` through `CrossAppNode.sourceData`. It holds the note's frontmatter without `nodeInstanceId` and `nodeTypeId`. It is not translated between platforms, and the schema types have no such field.
 
 #### Matching of CrossAppNodeSchema and Concept
 
@@ -122,6 +129,7 @@ Residual (not otherwise accounted for) keys in Obsidian frontmatter are mapped t
 | `templateTitle`        | `literal_content->template`         |       |
 | `format`               | `literal_content->format`           |       |
 | `color`                | `literal_content->color`            | hex   |
+| `importedFromRid`      | `literal_content->importedFromRid`  | RID   |
 | -                      | `is_schema`                         | true  |
 | -                      | `schema_id`                         | null  |
 | -                      | `arity`                             | 0     |
@@ -149,6 +157,7 @@ Query filter: `.eq("is_relation", false).eq("is_schema", true)`
 | `nodeType`              | `schema_represented_by_local_id` => `schema_id` | ref to Node schema |
 | -                       | `arity`                                         | 0                  |
 | `slots`                 | `reference_content`                             | {}                 |
+| `sourceData`            | `literal_content->source_data`                  |                    |
 
 In the case of a node with ObjectRelations, such as Evidence, we would see:
 
@@ -163,17 +172,18 @@ Query filter: `.eq("is_relation", false).eq("is_schema", false)`
 
 #### Matching of CrossAppRelationTypeSchema and Concept (Obsidian only)
 
-| CrossAppRelationTypeSchema | Concept                          | value                       |
-| -------------------------- | -------------------------------- | --------------------------- |
-| -                          | `literal_content->roles`         | `["source", "destination"]` |
-| -                          | `is_schema`                      | true                        |
-| -                          | `schema_id`                      | null                        |
-| -                          | `arity`                          | 2                           |
-| -                          | `reference_content`              | {}                          |
-| `label`                    | `name`, `literal_content->label` |                             |
-| `complement`               | `literal_content->complement`    |                             |
-| `color`                    | `literal_content->color`         | tldraw color name           |
-| -                          | `is_relation`                    | true                        |
+| CrossAppRelationTypeSchema | Concept                            | value                       |
+| -------------------------- | ---------------------------------- | --------------------------- |
+| -                          | `literal_content->roles`           | `["source", "destination"]` |
+| -                          | `is_schema`                        | true                        |
+| -                          | `schema_id`                        | null                        |
+| -                          | `arity`                            | 2                           |
+| -                          | `reference_content`                | {}                          |
+| `label`                    | `name`, `literal_content->label`   |                             |
+| `complement`               | `literal_content->complement`      |                             |
+| `color`                    | `literal_content->color`           | tldraw color name           |
+| `importedFromRid`          | `literal_content->importedFromRid` | RID                         |
+| -                          | `is_relation`                      | true                        |
 
 Query filter: `.eq("is_relation", true).eq("is_schema", true).is("reference_content->source", "null")`
 
@@ -191,6 +201,7 @@ Query filter: `.eq("is_relation", true).eq("is_schema", true).is("reference_cont
 | `sourceType`                 | `reference_content->source`        | ref to Node schema             |
 | `destinationType`            | `reference_content->destination`   | ref to Node schema             |
 | `relation`                   | `reference_content->relation_type` | ref to RelationType schema     |
+| `importedFromRid`            | `literal_content->importedFromRid` | RID                            |
 | -                            | `is_relation`                      | true                           |
 
 Note that the relationType in `reference_content->relation_type` is not here playing the role of a slot definition, as it will not be defined in relation instances; so it does not belong in the roles. It can be thought of as an instance variable of the `CrossAppRelationTripleSchema` class itself.
@@ -201,18 +212,19 @@ Query filter: `.eq("is_relation", true).eq("is_schema", true).not("reference_con
 
 #### Matching of Roam CrossAppRelationTripleSchema and Concept
 
-| CrossAppRelationTripleSchema | Concept                          | value                       |
-| ---------------------------- | -------------------------------- | --------------------------- |
-| `id`                         | `name`                           |                             |
-| -                            | `literal_content->roles`         | `["source", "destination"]` |
-| -                            | `is_schema`                      | true                        |
-| -                            | `schema_id`                      | null                        |
-| -                            | `arity`                          | 2                           |
-| `label`                      | `literal_content->label`         |                             |
-| `complement`                 | `literal_content->complement`    |                             |
-| `sourceType`                 | `reference_content->source`      | ref to Node schema          |
-| `destinationType`            | `reference_content->destination` | ref to Node schema          |
-| -                            | `is_relation`                    | true                        |
+| CrossAppRelationTripleSchema | Concept                            | value                       |
+| ---------------------------- | ---------------------------------- | --------------------------- |
+| `id`                         | `name`                             |                             |
+| -                            | `literal_content->roles`           | `["source", "destination"]` |
+| -                            | `is_schema`                        | true                        |
+| -                            | `schema_id`                        | null                        |
+| -                            | `arity`                            | 2                           |
+| `label`                      | `literal_content->label`           |                             |
+| `complement`                 | `literal_content->complement`      |                             |
+| `sourceType`                 | `reference_content->source`        | ref to Node schema          |
+| `destinationType`            | `reference_content->destination`   | ref to Node schema          |
+| `importedFromRid`            | `literal_content->importedFromRid` | RID                         |
+| -                            | `is_relation`                      | true                        |
 
 Query filter: `.eq("is_relation", true).eq("is_schema", true).not("reference_content->source", "is", "null").is("reference_content->relation_type", "null")`
 

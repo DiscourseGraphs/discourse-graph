@@ -18,6 +18,7 @@ export type CrossAppBase = {
 
 export type CrossAppSchemaBase = CrossAppBase & {
   metadata?: Json;
+  importedFromRid?: Rid;
 };
 
 // A node schema
@@ -114,6 +115,7 @@ export type CrossAppNode = CrossAppBase & {
   // be stored is not listed, and a destination leaves its reference untouched, as it
   // does any link that was never an asset.
   assets?: CrossAppAsset[];
+  sourceData?: Json;
 };
 
 export type CrossAppNodeWithRid = CrossAppNode & { rid: Rid };

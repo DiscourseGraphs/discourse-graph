@@ -159,6 +159,34 @@ describe("discourseNodeSchemaToLocalConcept format", () => {
   });
 });
 
+describe("discourseNodeSchemaToLocalConcept importedFromRid", () => {
+  it("publishes an imported node type's origin RID in literal content", () => {
+    expect(
+      discourseNodeSchemaToLocalConcept({
+        accountLocalId: "account-1",
+        userId: USER_ID,
+        node: {
+          ...NODE_TYPE,
+          importedFromRid: "orn:obsidian.schema:other-vault/type-1",
+        },
+      }),
+    ).toHaveProperty(
+      "literal_content.importedFromRid",
+      "orn:obsidian.schema:other-vault/type-1",
+    );
+  });
+
+  it("sends no importedFromRid for a node type whose importedFromRid is empty", () => {
+    expect(
+      discourseNodeSchemaToLocalConcept({
+        accountLocalId: "account-1",
+        userId: USER_ID,
+        node: { ...NODE_TYPE, importedFromRid: "" },
+      }),
+    ).not.toHaveProperty("literal_content.importedFromRid");
+  });
+});
+
 describe("relationInstanceToLocalConcept author", () => {
   const noteInVault = (nodeInstanceId: string): DiscourseNodeInVault => ({
     file: Object.assign(new TFile(), { basename: nodeInstanceId }),

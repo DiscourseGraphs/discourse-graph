@@ -20,6 +20,7 @@ import {
 import { refreshImportedFile } from "~/utils/importNodes";
 import { PublishGroupDropdown } from "~/components/PublishGroupDropdown";
 import { createBaseForNodeType } from "~/utils/baseForNodeType";
+import { getSourceDates } from "~/components/sourceDates";
 import { useState } from "react";
 
 type DiscourseContextProps = {
@@ -80,17 +81,11 @@ const DiscourseContext = ({ activeFile }: DiscourseContextProps) => {
     }
 
     const isImported = !!frontmatter.importedFromRid;
-    const modifiedAt =
-      typeof frontmatter.lastModified === "number"
-        ? frontmatter.lastModified
-        : activeFile.stat.mtime;
-    const sourceDates =
-      isImported && activeFile?.stat
-        ? {
-            createdAt: new Date(activeFile.stat.ctime).toLocaleString(),
-            modifiedAt: new Date(modifiedAt).toLocaleString(),
-          }
-        : null;
+    const sourceDates = getSourceDates({
+      isImported,
+      lastModified: frontmatter.lastModified,
+      stat: activeFile.stat,
+    });
 
     const canPublish =
       plugin.settings.syncModeEnabled &&
@@ -168,8 +163,12 @@ const DiscourseContext = ({ activeFile }: DiscourseContextProps) => {
 
           {isImported && sourceDates && (
             <div className="text-modifier-text mt-2 text-xs">
-              <div>Created in source: {sourceDates.createdAt}</div>
-              <div>Last modified in source: {sourceDates.modifiedAt}</div>
+              <div title={sourceDates.createdAt.title}>
+                Created in source: {sourceDates.createdAt.label}
+              </div>
+              <div title={sourceDates.modifiedAt.title}>
+                Last modified in source: {sourceDates.modifiedAt.label}
+              </div>
             </div>
           )}
         </div>

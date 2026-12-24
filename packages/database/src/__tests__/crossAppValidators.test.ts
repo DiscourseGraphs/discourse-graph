@@ -40,6 +40,7 @@ const nodeSchema: CrossAppNodeSchema = {
   modifiedAt: new Date("2026-06-14T13:00:00Z"),
   authorId,
   metadata: { extra: "kept", nested: [1, null, { deep: true }] },
+  importedFromRid: "orn:obsidian.schema:vault-b/concept-9",
   label: "Claim",
   template: "* Evidence\n",
   templateTitle: "Claim template",
@@ -206,6 +207,12 @@ describe("cross-app validators", () => {
       when: "triple schema has both labels and a relation type",
       value: { ...toJson(tripleWithLabels), relation: "relation-type-1" },
       path: [],
+    },
+    {
+      validator: crossAppNodeSchemaValidator,
+      when: "node schema importedFromRid is not a RID",
+      value: { ...toJson(nodeSchema), importedFromRid: "concept-9" },
+      path: ["importedFromRid"],
     },
     {
       validator: crossAppRelationTripleSchemaValidator,
