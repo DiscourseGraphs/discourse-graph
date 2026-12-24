@@ -511,6 +511,20 @@ describe("dbNodeToCrossApp", () => {
     });
   });
 
+  it("reads literal_content.source_data back as sourceData", () => {
+    expect(
+      convert({
+        concept: {
+          ...concept,
+          literal_content: {
+            core_title: "REM sleep and recall",
+            source_data: { tags: ["sleep"] },
+          },
+        },
+      }).sourceData,
+    ).toEqual({ tags: ["sleep"] });
+  });
+
   it("gives a Roam node and a slot target in a Roam space url rids without a subtype", () => {
     const roamGraph = "https://roamresearch.com/#/app/research-graph";
     const converted = dbNodeToCrossApp({

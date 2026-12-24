@@ -385,6 +385,7 @@ export const dbNodeToCrossApp = ({
     coreTitle,
     content: { direct: { value: direct.text } },
     slots: Object.keys(slots).length > 0 ? slots : undefined,
+    sourceData: (concept.literal_content as Record<string, Json>).source_data,
   };
 };
 

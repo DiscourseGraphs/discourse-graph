@@ -84,6 +84,7 @@ CrossAppNode:
   content.direct: InlineCrossAppContent
   content.full?: InlineCrossAppTypedContent
   slots: Record<string, LocalId> # Forthcoming
+  sourceData?: Json
 
 CrossAppRelation:
   # Base and...
@@ -110,7 +111,7 @@ Note on metadata: It is read from the database, but currently not written. We wi
 
 When some specific keys of `literal_content` are mapped to a CrossApp field, those key-value pairs are not included again in the `metadata`. Thus `metadata` is a grab-bag for residual data. (Eg `source_data` for now.)
 
-Residual (not otherwise accounted for) keys in Obsidian frontmatter are mapped to `literal_content->source_data`. (Not through CrossApp.)
+Residual (not otherwise accounted for) keys in an Obsidian note's frontmatter are mapped to `literal_content->source_data` through `CrossAppNode.sourceData`. It holds the note's frontmatter without `nodeInstanceId` and `nodeTypeId`. It is not translated between platforms, and the schema types have no such field.
 
 #### Matching of CrossAppNodeSchema and Concept
 
@@ -149,6 +150,7 @@ Query filter: `.eq("is_relation", false).eq("is_schema", true)`
 | `nodeType`              | `schema_represented_by_local_id` => `schema_id` | ref to Node schema |
 | -                       | `arity`                                         | 0                  |
 | `slots`                 | `reference_content`                             | {}                 |
+| `sourceData`            | `literal_content->source_data`                  |                    |
 
 In the case of a node with ObjectRelations, such as Evidence, we would see:
 
