@@ -1,15 +1,24 @@
+import { resolve } from "node:path";
 import nextra from "nextra";
 import type { NextConfig } from "next";
 import type { RouteHas } from "next/dist/lib/load-custom-routes";
-import { config } from "@repo/database/dbDotEnv";
+import { config, getVariant } from "@repo/database/dbDotEnv";
 import { DOCS_REDIRECTS } from "./docsRouteMap";
 
 config();
 
-// expose supabase credentials to the client
-process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY =
-  process.env.SUPABASE_PUBLISHABLE_KEY;
-process.env.NEXT_PUBLIC_SUPABASE_URL = process.env.SUPABASE_URL;
+const variant = getVariant();
+// next start may select a different project from next build. Keep the file
+// location even if database setup has not created it yet.
+if (variant === "implicit" || variant === "none") {
+  delete process.env.DG_SUPABASE_SETTINGS_FILE;
+} else {
+  process.env.DG_SUPABASE_SETTINGS_FILE = resolve(
+    __dirname,
+    "../../packages/database",
+    `.env.${variant}`,
+  );
+}
 
 const withNextra = nextra({
   contentDirBasePath: "/docs",

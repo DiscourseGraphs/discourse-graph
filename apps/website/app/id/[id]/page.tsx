@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { envContents } from "@repo/database/dbDotEnv";
+import { getSupabaseSettings } from "~/utils/supabase/settings";
 import type { Database } from "@repo/database/dbTypes";
 import { ridToSpaceUriAndLocalId } from "@repo/database/lib/rid";
 import { notFound } from "next/navigation";
@@ -26,7 +26,7 @@ const PublicNodePage = async ({
   const { spaceUri, sourceLocalId } = ridToSpaceUriAndLocalId(rid);
   if (!spaceUri || !sourceLocalId) notFound();
 
-  const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = envContents();
+  const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = getSupabaseSettings();
   if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY)
     throw new Error("Missing public Supabase configuration");
 
