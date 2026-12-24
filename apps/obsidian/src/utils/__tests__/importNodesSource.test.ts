@@ -67,6 +67,25 @@ describe("source document import", () => {
     ]);
   });
 
+  it("titles a node whose format has {Source} from its core title and still relates its Source", async () => {
+    const h = createHarness();
+    required(h.plugin.settings.nodeTypes[0], "Evidence node type").format =
+      "EVD - {content} - {Source}";
+    h.concept(20).core_title = "REM sleep aids recall";
+    expect(await h.pull()).toEqual({ success: 1, failed: 0 });
+    expect([...h.files.keys()]).toContain(
+      "import/Research/EVD - REM sleep aids recall -.md",
+    );
+    expect(Object.values((await loadRelations(h.plugin)).relations)).toEqual([
+      expect.objectContaining({
+        type: "based-on",
+        source: evidenceRid,
+        destination: sourceRid,
+      }),
+    ]);
+    expect(Notice).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])(
     "reuses an existing Source (local=%s)",
     async (local) => {

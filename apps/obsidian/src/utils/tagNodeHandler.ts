@@ -193,7 +193,7 @@ const resolveTargetFile = async ({
     };
   }
 
-  const formattedNodeName = formatNodeName(title, nodeType);
+  const formattedNodeName = formatNodeName(title, nodeType)?.trim();
   if (!formattedNodeName) {
     new Notice("Failed to format node name", 3000);
     return null;
