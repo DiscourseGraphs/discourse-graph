@@ -13,6 +13,7 @@
     "./dbTypes": "./src/dbTypes.ts",
     "./inputTypes": "./src/inputTypes.ts",
     "./crossAppContracts": "./src/crossAppContracts.ts",
+    "./retrievalApi": "./src/retrievalApi.ts",
     "./crossAppNodeContract.example": "./src/crossAppNodeContract.example.ts"
   },
   "typesVersions": {
