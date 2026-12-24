@@ -55,7 +55,7 @@ export type DbNodeRow = {
   fullLastModified: string | null;
 };
 
-const getConceptMap = async (
+export const getConceptMap = async (
   client: DGSupabaseClient,
   conceptIds: number[],
   spaceMap: Record<number, string>,
