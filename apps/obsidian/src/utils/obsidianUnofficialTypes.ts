@@ -16,6 +16,13 @@ export type PropertyWidgetComponentBase = {
    * @param mode - The focus mode.
    */
   focus(mode?: FocusMode): void;
+  /**
+   * Close any popover the widget has open and commit its value.
+   *
+   * Obsidian 1.16 and later calls this without checking that it exists, for
+   * example before it leaves a note. Without it, no other note opens in that tab.
+   */
+  finishPopoverEdit(): void;
 };
 
 type PropertyRenderContext = {
