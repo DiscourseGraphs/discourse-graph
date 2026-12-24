@@ -21,8 +21,11 @@ import {
 } from "@repo/database/lib/crossAppConverters";
 import { roamOriginNodeExample } from "@repo/database/crossAppNodeContract.example";
 import {
+  getNodeTypeRid,
+  getSharedNodeByRid,
   getSharedNodeSpace,
   listGroupSharedNodes,
+  listReadableNodeTypes,
 } from "@repo/database/lib/sharedNodes";
 import { spaceUriAndLocalIdToRid } from "@repo/database/lib/rid";
 
@@ -2159,6 +2162,70 @@ Then(
       text: published.content.full?.value,
       content_type: published.content.full?.contentType,
     });
+  },
+);
+
+const getSpaceUrl = async (spaceName: string): Promise<string> => {
+  const localRefs = (world.localRefs || {}) as LocalRefsType;
+  const spaceId = localRefs[spaceName];
+  if (typeof spaceId !== "number") assert.fail(`unknown space ${spaceName}`);
+  const response = await getServiceClient()
+    .from("Space")
+    .select("url")
+    .eq("id", spaceId)
+    .single();
+  assert.equal(response.error, null);
+  return response.data!.url;
+};
+
+Then(
+  "a user logged in space {word} should list these node types:",
+  async (viewerSpaceName: string, table: DataTable) => {
+    const localRefs = (world.localRefs || {}) as LocalRefsType;
+    const viewerSpaceId = localRefs[viewerSpaceName];
+    if (typeof viewerSpaceId !== "number")
+      assert.fail("viewerSpaceId not a number");
+    const expected = await Promise.all(
+      table.hashes().map(async ({ label, space, localId }) => ({
+        label,
+        rid: spaceUriAndLocalIdToRid(
+          await getSpaceUrl(space!),
+          localId!,
+          "schema",
+        ),
+      })),
+    );
+    const client = await getLoggedinDatabase(viewerSpaceId);
+    const listed = (await listReadableNodeTypes({ client })).map(
+      ({ label, rid }) => ({ label, rid }),
+    );
+    const byRid = (a: { rid: string }, b: { rid: string }): number =>
+      a.rid.localeCompare(b.rid);
+    assert.deepEqual(listed.sort(byRid), expected.sort(byRid));
+  },
+);
+
+Then(
+  "a user logged in space {word} lists the node type of the example Roam node of space {word}",
+  async (readerSpaceName: string, publisherSpaceName: string) => {
+    const localRefs = (world.localRefs || {}) as LocalRefsType;
+    const readerSpaceId = localRefs[readerSpaceName];
+    if (typeof readerSpaceId !== "number")
+      assert.fail("readerSpaceId not a number");
+    const client = await getLoggedinDatabase(readerSpaceId);
+    const read = await getSharedNodeByRid({
+      client,
+      rid: spaceUriAndLocalIdToRid(
+        await getSpaceUrl(publisherSpaceName),
+        roamOriginNodeExample.localId,
+        "note",
+      ),
+    });
+    assert.ok(read, "the example Roam node is not readable by rid");
+    const listedRids = (await listReadableNodeTypes({ client })).map(
+      ({ rid }) => rid,
+    );
+    assert.ok(listedRids.includes(getNodeTypeRid(read.node)));
   },
 );
 
