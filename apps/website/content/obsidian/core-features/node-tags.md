@@ -52,6 +52,8 @@ Once you've configured a node tag for a node type, simply add the tag (prefixed 
 
 ![Node tags example](/docs/obsidian/node-tags-example.png)
 
+While writing, you can also insert a configured tag from the keyboard. After a space, press the **Node tag hotkey** (`\` by default) with no text selected. Choose a type with `↑` or `↓` and press `Enter` to insert its tag. With text selected, the same key opens the [node creation picker](/docs/obsidian/core-features/creating-discourse-nodes#create-a-discourse-node-from-selected-text).
+
 ### Creating discourse nodes from tags
 
 When you hover over a tagged line, a button appears above the tag:

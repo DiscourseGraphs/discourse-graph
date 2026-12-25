@@ -32,6 +32,14 @@ Links to a discourse node show a small badge with the number of relations that n
 
 The badge appears in both Live Preview and Reading view, on every link to a discourse node. A node with no relations yet shows a badge reading `0`, and opening it says "No discourse relation found" alongside the option to add one. You can turn the badge off in [General settings](/docs/obsidian/configuration/general-settings).
 
+## Reuse a related note in your writing
+
+Open the context panel alongside the note you are editing. Drag a related note’s title from the panel into the editor to insert a link. Obsidian uses the link format configured under **Files and links**.
+
+## Review an imported relation
+
+When an import brings in a new relation, open either endpoint in the context panel and look under **Relationships**. Expand the tentative relations if they are hidden. Select the checkmark labeled **Accept relationship** beside the related note to move it into **Current Relationships**. Accepted relations count toward the inline badge.
+
 ## Using the discourse context
 
 The discourse context view shows you:
