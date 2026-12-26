@@ -7,6 +7,7 @@ import {
   createDiscourseNode,
   extractNodeContent,
   formatNodeName,
+  validateNodeTitle,
 } from "~/utils/createNode";
 
 const CORE_TITLE = "REM sleep aids recall";
@@ -53,6 +54,29 @@ describe("formatNodeName", () => {
       expect(formatNodeName(CORE_TITLE, nodeTypeWithFormat(format))).toBeNull();
     },
   );
+});
+
+describe("validateNodeTitle", () => {
+  it.each([
+    ["Arp2/3 KO", "EVD - {content}", "/"],
+    ["4:1 hypoosmotic shock", "EVD - {content}", ":"],
+    ["$\\alpha$-actinin KO", "EVD - {content}", "\\"],
+    [CORE_TITLE, "Claims/CLM - {content}", "/"],
+    [CORE_TITLE, "CLM: {content}", ":"],
+  ])("rejects %s in the format %s and names %s", (title, format, char) => {
+    const { isValid, error } = validateNodeTitle(
+      title,
+      nodeTypeWithFormat(format),
+    );
+    expect(isValid).toBe(false);
+    expect(error).toContain(`invalid character: ${char}.`);
+  });
+
+  it("accepts a title Obsidian can save", () => {
+    expect(
+      validateNodeTitle(CORE_TITLE, nodeTypeWithFormat("EVD - {content}")),
+    ).toEqual({ isValid: true });
+  });
 });
 
 const UNSUPPORTED_PLACEHOLDER_FORMATS = [
@@ -180,5 +204,24 @@ describe("createDiscourseNode", () => {
     expect(replaceSelection).toHaveBeenCalledWith(
       "[[EVD - REM sleep aids recall -]]",
     );
+  });
+
+  it("rejects a title with a slash instead of treating it as a folder", async () => {
+    const create = vi.fn();
+
+    const file = await createDiscourseNode({
+      plugin: {
+        app: {
+          metadataCache: { getFirstLinkpathDest: () => null },
+          vault: { create },
+        },
+        settings: { nodesFolderPath: "" },
+      } as unknown as DiscourseGraphPlugin,
+      nodeType: nodeTypeWithFormat("EVD - {content}"),
+      text: "Arp2/3 KO",
+    });
+
+    expect(file).toBeNull();
+    expect(create).not.toHaveBeenCalled();
   });
 });

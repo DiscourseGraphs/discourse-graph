@@ -28,6 +28,7 @@ describe("normalizeImportedNodeFormat", () => {
     ["CLM^ - {content}", "CLM - {content}"],
     ["[CLM] - {content}", "CLM - {content}"],
     ["CLM | {content}", "CLM {content}"],
+    ["CLM: {content}", "CLM {content}"],
     ["#[[CLM]] - [[{content}]]", "CLM - {content}"],
   ])(
     "removes invalid filename characters from %s so it passes the invalid character check",
