@@ -7,7 +7,7 @@ import {
 } from "@repo/database/lib/decorateTitle";
 import { extractContentFromTitle } from "@repo/database/lib/extractContentFromTitle";
 import { getDiscourseNodeFormatInnerExpression } from "@repo/database/lib/getDiscourseNodeFormatExpression";
-import { checkInvalidChars } from "./validateNodeType";
+import { checkInvalidChars, type ValidationResult } from "./validateNodeType";
 import { applyTemplate } from "./templates";
 import type DiscourseGraphPlugin from "~/index";
 import { FrontmatterRecord } from "~/components/canvas/shapes/discourseNodeShapeUtils";
@@ -28,6 +28,13 @@ export const formatNodeName = (
     normalizedText,
   );
 };
+
+// The format can bring in an invalid character too, so check the name it makes.
+export const validateNodeTitle = (
+  title: string,
+  nodeType: DiscourseNode,
+): ValidationResult =>
+  checkInvalidChars(formatNodeName(title, nodeType)?.trim() ?? title);
 
 export const extractNodeContent = (format: string, title: string): string => {
   const fileNameFormat = removeUnsupportedPlaceholders(format).trim();

@@ -4,7 +4,7 @@ import {
 } from "@repo/database/lib/decorateTitle";
 import { DiscourseNode } from "~/types";
 
-type ValidationResult = {
+export type ValidationResult = {
   isValid: boolean;
   error?: string;
 };
@@ -71,14 +71,16 @@ export const validateNodeFormat = ({
   return { isValid: true };
 };
 
-const INVALID_FILENAME_CHARS_REGEX = /[#^[\]|]/;
+// Obsidian can't link to names with the first five. It reads \ and / as folders
+// and rejects only : itself.
+const INVALID_FILENAME_CHARS_REGEX = /[#^[\]|\\/:]/;
 
 export const checkInvalidChars = (format: string): ValidationResult => {
   const invalidCharMatch = format.match(INVALID_FILENAME_CHARS_REGEX);
   if (invalidCharMatch) {
     return {
       isValid: false,
-      error: `Node contains invalid character: ${invalidCharMatch[0]}. Characters #, ^, [, ], | cannot be used in filenames.`,
+      error: `Node contains invalid character: ${invalidCharMatch[0]}. Characters #, ^, [, ], |, \\, /, : cannot be used in filenames.`,
     };
   }
 
