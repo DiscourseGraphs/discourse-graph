@@ -13,7 +13,8 @@ import type DiscourseGraphPlugin from "~/index";
 import { QueryEngine } from "~/services/QueryEngine";
 import { isProvisionalSchema } from "~/utils/typeUtils";
 import { getNodeTypeIdForFile } from "~/utils/relationsStore";
-import { formatNodeName, validateNodeTitle } from "~/utils/createNode";
+import { formatNodeName } from "~/utils/createNode";
+import { validateNodeTitle } from "~/utils/validateNodeType";
 
 // APFS and ext4 both enforce a 255 UTF-8 byte limit per filename component.
 const MAX_FILENAME_BYTES = 255;
@@ -389,7 +390,7 @@ export const ModifyNodeForm = ({
 
     // Check here, before the modal closes and the typed title is lost.
     if (!isEditMode && !selectedExistingNode) {
-      const titleValidation = validateNodeTitle(trimmedTitle, selectedNodeType);
+      const titleValidation = validateNodeTitle(trimmedTitle);
       if (!titleValidation.isValid) {
         new Notice(`${titleValidation.error}`, 5000);
         return;

@@ -4,7 +4,7 @@ import {
 } from "@repo/database/lib/decorateTitle";
 import { DiscourseNode } from "~/types";
 
-export type ValidationResult = {
+type ValidationResult = {
   isValid: boolean;
   error?: string;
 };
@@ -71,16 +71,30 @@ export const validateNodeFormat = ({
   return { isValid: true };
 };
 
-// Obsidian can't link to names with the first five. It reads \ and / as folders
-// and rejects only : itself.
-const INVALID_FILENAME_CHARS_REGEX = /[#^[\]|\\/:]/;
+const INVALID_FILENAME_CHARS_REGEX = /[#^[\]|]/;
 
 export const checkInvalidChars = (format: string): ValidationResult => {
   const invalidCharMatch = format.match(INVALID_FILENAME_CHARS_REGEX);
   if (invalidCharMatch) {
     return {
       isValid: false,
-      error: `Node contains invalid character: ${invalidCharMatch[0]}. Characters #, ^, [, ], |, \\, /, : cannot be used in filenames.`,
+      error: `Node contains invalid character: ${invalidCharMatch[0]}. Characters #, ^, [, ], | cannot be used in filenames.`,
+    };
+  }
+
+  return { isValid: true };
+};
+
+// In a title, \ and / would be read as folders, and Obsidian refuses to save a colon.
+// A format may still use a slash to put its notes in a folder.
+const INVALID_TITLE_CHARS_REGEX = /[#^[\]|\\/:]/;
+
+export const validateNodeTitle = (title: string): ValidationResult => {
+  const invalidChar = title.match(INVALID_TITLE_CHARS_REGEX)?.[0];
+  if (invalidChar) {
+    return {
+      isValid: false,
+      error: `Title contains invalid character: ${invalidChar}. Characters #, ^, [, ], |, \\, /, : cannot be used in filenames.`,
     };
   }
 
