@@ -41,6 +41,11 @@ Feature: Readable node by rid
     And space MAPLab also stores a translated body of the example Roam node
     Then a user logged in space s2 reads the example Roam node of space MAPLab by rid with its body and provenance
 
+  Scenario: A translated body doesn't stand in for a missing original
+    When user maparent publishes the example Roam node without its body to space MAPLab
+    And space MAPLab also stores a translated body of the example Roam node
+    Then a user logged in space s2 reading the example Roam node of space MAPLab gets content_unavailable
+
   Scenario: A node shared without its type is content_unavailable
     When user maparent publishes the example Roam node to space MAPLab
     And the user user4 opens the Roam plugin in space s4
@@ -67,9 +72,9 @@ Feature: Readable node by rid
       | $id | _space_id | _author_id | source_local_id | created    | last_modified |
       | d1  | ObsLab    | obs1       | on1             | 2025/01/01 | 2025/01/01    |
     And Content are added to the database:
-      | $id | _document_id | _space_id | _author_id | source_local_id | variant | scale    | text               | created    | last_modified | @metadata                       |
-      | c1  | d1           | ObsLab    | obs1       | on1             | direct  | document | EVD - REM sleep    | 2025/01/01 | 2025/01/01    | {"filePath": "Evidence/REM.md"} |
-      | c1f | d1           | ObsLab    | obs1       | on1             | full    | document | REM sleep and more | 2025/01/01 | 2025/01/01    | {}                              |
+      | $id | _document_id | _space_id | _author_id | source_local_id | variant | scale    | text               | created    | last_modified | @metadata                       | content_type           |
+      | c1  | d1           | ObsLab    | obs1       | on1             | direct  | document | EVD - REM sleep    | 2025/01/01 | 2025/01/01    | {"filePath": "Evidence/REM.md"} | text/plain             |
+      | c1f | d1           | ObsLab    | obs1       | on1             | full    | document | REM sleep and more | 2025/01/01 | 2025/01/01    | {}                              | text/obsidian+markdown |
     And Concept are added to the database:
       | $id | name     | _space_id | _author_id | source_local_id | created    | last_modified | @is_schema | _schema_id | @literal_content | @reference_content |
       | k1  | Evidence | ObsLab    | obs1       | evd             | 2025/01/01 | 2025/01/01    | true       |            | {}               | {}                 |
@@ -77,8 +82,8 @@ Feature: Readable node by rid
       | $id | name | _space_id | _author_id | source_local_id | created    | last_modified | @is_schema | _schema_id | @literal_content            | @reference_content |
       | n1  | REM  | ObsLab    | obs1       | on1             | 2025/01/01 | 2025/01/01    | false      | k1         | {"core_title": "REM sleep"} | {}                 |
     Then a user logged in space s2 reads this node:
-      | space  | node | title           | body               | contentType | typeId | type     | author | sourcePath      |
-      | ObsLab | on1  | EVD - REM sleep | REM sleep and more | text/plain  | evd    | Evidence | obs1   | Evidence/REM.md |
+      | space  | node | title           | body               | contentType            | typeId | type     | author | sourcePath      |
+      | ObsLab | on1  | EVD - REM sleep | REM sleep and more | text/obsidian+markdown | evd    | Evidence | obs1   | Evidence/REM.md |
 
   Scenario: The node matches the shared node read, with slots in its own and another space
     Given Document are added to the database:

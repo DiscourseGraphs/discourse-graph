@@ -2260,16 +2260,18 @@ Then(
     assert.ok(shared);
     assert.equal(Object.keys(shared.node.slots ?? {}).length, 2);
     const { node } = result;
-    assert.deepEqual(node, {
+    assert.deepStrictEqual(node, {
       ...node,
       ...shared.node,
       content: { ...shared.node.content, full: node.content.full },
     });
-    assert.deepEqual(result.space, shared.space);
+    assert.deepStrictEqual(result.space, shared.space);
   },
 );
 
-const readableNodeSummary = (result: ReadableNodeResult) =>
+const readableNodeSummary = (
+  result: ReadableNodeResult,
+): Record<string, unknown> =>
   result.status === "ok"
     ? {
         status: result.status,
@@ -2296,7 +2298,7 @@ Then(
       spaceName,
       localId: published.localId,
     });
-    assert.deepEqual(readableNodeSummary(result), {
+    assert.deepStrictEqual(readableNodeSummary(result), {
       status: "ok",
       rid,
       title: published.content.direct.value,
@@ -2327,8 +2329,8 @@ Then(
       spaceName,
       localId: "noSuchNode",
     });
-    assert.deepEqual(unreadable.result, { status: "not_found" });
-    assert.deepEqual(missing.result, unreadable.result);
+    assert.deepStrictEqual(unreadable.result, { status: "not_found" });
+    assert.deepStrictEqual(missing.result, unreadable.result);
   },
 );
 
@@ -2340,7 +2342,7 @@ Then(
       spaceName,
       localId: roamOriginNodeExample.localId,
     });
-    assert.deepEqual(result, { status: "content_unavailable" });
+    assert.deepStrictEqual(result, { status: "content_unavailable" });
   },
 );
 
@@ -2367,19 +2369,20 @@ When(
     const spaceId = localRefs[spaceName];
     if (typeof spaceId !== "number") assert.fail("spaceId not a number");
     const client = getServiceClient();
-    const original = await client
+    const title = await client
       .from("Content")
       .select(
-        "author_id, created, creator_id, document_id, last_modified, metadata, part_of_id, scale, source_local_id, space_id, variant",
+        "author_id, created, creator_id, document_id, last_modified, metadata, part_of_id, scale, source_local_id, space_id",
       )
       .eq("space_id", spaceId)
       .eq("source_local_id", roamOriginNodeExample.localId)
-      .eq("variant", "full")
+      .eq("variant", "direct")
       .eq("original", true)
       .single();
-    assert.equal(original.error, null);
+    assert.equal(title.error, null);
     const response = await client.from("Content").insert({
-      ...original.data!,
+      ...title.data!,
+      variant: "full",
       content_type: "text/plain",
       text: "a translated body",
       original: null,
@@ -2398,7 +2401,7 @@ Then(
       spaceName: expected.space!,
       localId: expected.node!,
     });
-    assert.deepEqual(readableNodeSummary(result), {
+    assert.deepStrictEqual(readableNodeSummary(result), {
       status: "ok",
       rid,
       title: expected.title,
