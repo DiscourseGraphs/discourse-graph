@@ -37,3 +37,22 @@ export const ridToSpaceUriAndLocalId = (
   const sourceLocalId = parts.pop()!;
   return { spaceUri: parts.join("/"), sourceLocalId };
 };
+
+const ROAM_SPACE_URI = /^https:\/\/roamresearch\.com\/#\/app\/[^/]+$/;
+
+const isSpaceUri = (value: string): boolean => {
+  if (!value.startsWith("https://"))
+    return /^\w+:[^/]/.test(value) && !value.startsWith("orn:");
+  if (!URL.canParse(value)) return false;
+  return (
+    new URL(value).host !== "roamresearch.com" || ROAM_SPACE_URI.test(value)
+  );
+};
+
+// ridToSpaceUriAndLocalId never throws: a malformed rid yields a space URI or local id
+// that can't exist, so both parts are checked.
+export const isWellFormedRid = (value: string): boolean => {
+  if (!isRid(value)) return false;
+  const { spaceUri, sourceLocalId } = ridToSpaceUriAndLocalId(value);
+  return sourceLocalId !== "" && isSpaceUri(spaceUri);
+};

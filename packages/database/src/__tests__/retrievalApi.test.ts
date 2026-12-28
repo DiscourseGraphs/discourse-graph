@@ -25,15 +25,17 @@ const roamRid = spaceUriAndLocalIdToRid(
 const typeRid = spaceUriAndLocalIdToRid("obsidian:vault-a", "claim", "schema");
 
 describe("rid inputs", () => {
-  it.each([obsidianRid, roamRid, "https://example.org/space/node-1"])(
-    "accepts %s",
-    (rid) => {
-      expect(getNodeInputSchema.safeParse({ rid }).success).toBe(true);
-      expect(getDiscourseContextInputSchema.safeParse({ rid }).success).toBe(
-        true,
-      );
-    },
-  );
+  it.each([
+    obsidianRid,
+    roamRid,
+    "orn:obsidian:vault-a/node-1",
+    "https://example.org/space/node-1",
+  ])("accepts %s", (rid) => {
+    expect(getNodeInputSchema.safeParse({ rid }).success).toBe(true);
+    expect(getDiscourseContextInputSchema.safeParse({ rid }).success).toBe(
+      true,
+    );
+  });
 
   it.each([
     "",
@@ -41,7 +43,8 @@ describe("rid inputs", () => {
     "orn:obsidian.note:",
     "orn:obsidian.note:/node-1",
     "orn:obsidian.note:vault-a/",
-    "orn:obsidian:vault-a/node-1",
+    "orn:my-app.note:vault-a/node-1",
+    "obsidian:vault-a/node-1",
     "https://",
     "https://roamresearch.com",
     "https://roamresearch.com/",
