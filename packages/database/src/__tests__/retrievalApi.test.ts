@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
 import { spaceUriAndLocalIdToRid } from "../lib/rid";
 import {
   RETRIEVAL_ERROR_HTTP_STATUS,
+  type RetrievalResponse,
   getDiscourseContextInputSchema,
   getNodeInputSchema,
   getNodeTypesInputSchema,
@@ -128,6 +129,17 @@ describe("RETRIEVAL_ERROR_HTTP_STATUS", () => {
     expect(Object.keys(RETRIEVAL_ERROR_HTTP_STATUS).sort()).toEqual(
       [...retrievalErrorCodeSchema.options].sort(),
     );
+  });
+});
+
+describe("RetrievalResponse", () => {
+  it("does not type a response with both data and an error", () => {
+    type Both = {
+      requestId: string;
+      data: number;
+      error: { code: "not_found"; message: string };
+    };
+    expectTypeOf<Both>().not.toMatchTypeOf<RetrievalResponse<number>>();
   });
 });
 

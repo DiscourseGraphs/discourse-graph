@@ -67,8 +67,8 @@ export type RetrievalError = { code: RetrievalErrorCode; message: string };
 
 // What the API sends. Clients parse with retrievalResponseSchema, which accepts more.
 export type RetrievalResponse<T> =
-  | { requestId: string; data: T }
-  | { requestId: string; error: RetrievalError };
+  | { requestId: string; data: T; error?: never }
+  | { requestId: string; error: RetrievalError; data?: never };
 
 // An installed MCP must survive additive /api/v1 changes, so parsing allows new fields and codes.
 export const retrievalErrorSchema = z.object({
