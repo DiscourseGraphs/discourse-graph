@@ -1,16 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import OpenAI from "openai";
+import type OpenAI from "openai";
 import cors from "~/utils/llm/cors";
+import { createEmbeddings } from "~/utils/llm/embeddings";
 
 const apiKey = process.env.OPENAI_API_KEY;
-
-if (!apiKey) {
-  console.error(
-    "Missing OPENAI_API_KEY environment variable. The embeddings API will not function.",
-  );
-}
-
-const openai = apiKey ? new OpenAI({ apiKey }) : null;
 
 type RequestBody = {
   input: string | string[];
@@ -18,8 +11,6 @@ type RequestBody = {
   dimensions?: number;
   encoding_format?: "float" | "base64";
 };
-
-const OPENAI_REQUEST_TIMEOUT_MS = 30000;
 
 export const POST = async (req: NextRequest): Promise<NextResponse> => {
   let response: NextResponse;
@@ -59,18 +50,7 @@ export const POST = async (req: NextRequest): Promise<NextResponse> => {
       encoding_format,
     };
 
-    const embeddingsPromise = openai!.embeddings.create(options);
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(
-        () => reject(new Error("OpenAI API request timeout")),
-        OPENAI_REQUEST_TIMEOUT_MS,
-      ),
-    );
-
-    const openAIResponse = (await Promise.race([
-      embeddingsPromise,
-      timeoutPromise,
-    ])) as OpenAI.CreateEmbeddingResponse;
+    const openAIResponse = await createEmbeddings(options);
 
     response = NextResponse.json(openAIResponse, { status: 200 });
   } catch (error: unknown) {
