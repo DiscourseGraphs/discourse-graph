@@ -5,7 +5,8 @@ Feature: Readable node by rid
   * So that I can quote the node and cite its type, author and source
 
   Acceptance criteria:
-  * A readable node is returned as a CrossApp node with its full body if stored, type, author, space and source link or path
+  * A readable node is returned as a CrossApp node with its full body if stored, type, author, space and source link or
+  path
   * A node the reader can't read gives the same not_found as a node that doesn't exist
   * A node without a body is returned without one, and a stored empty body is returned
 
