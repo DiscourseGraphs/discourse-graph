@@ -2347,6 +2347,26 @@ Then(
 );
 
 Then(
+  "a user logged in space {word} reading the example Roam node of space {word} gets the node without a body",
+  async (readerSpaceName: string, spaceName: string) => {
+    const published = roamOriginNodeExample;
+    const { result, spaceUrl } = await readNodeOfSpace({
+      readerSpaceName,
+      spaceName,
+      localId: published.localId,
+    });
+    if (result.status !== "ok") assert.fail(`got ${result.status}`);
+    assert.deepStrictEqual(result.node.content, {
+      direct: { value: published.content.direct.value },
+    });
+    assert.equal(
+      result.node.sourceUrl,
+      `${spaceUrl}/page/${published.localId}`,
+    );
+  },
+);
+
+Then(
   "a user logged in space {word} reading the example Roam node of space {word} gets an empty body",
   async (readerSpaceName: string, spaceName: string) => {
     const { result } = await readNodeOfSpace({
@@ -2356,7 +2376,7 @@ Then(
     });
     assert.equal(result.status, "ok");
     assert.strictEqual(
-      result.status === "ok" && result.node.content.full.value,
+      result.status === "ok" && result.node.content.full?.value,
       "",
     );
   },

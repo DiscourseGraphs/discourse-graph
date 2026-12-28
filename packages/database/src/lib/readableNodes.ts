@@ -1,6 +1,6 @@
 import { isSupportedContentType } from "@repo/content-model/constants";
 import { resolveSchemaFormat } from "@repo/utils/resolveSchemaFormat";
-import type { CrossAppNode, CrossAppNodeWithRid } from "../crossAppContracts";
+import type { CrossAppNodeWithRid } from "../crossAppContracts";
 import type { DGSupabaseClient } from "./client";
 import { dbNodeToCrossApp } from "./dbToCrossAppConverters";
 import { ridToSpaceUriAndLocalId } from "./rid";
@@ -14,10 +14,7 @@ export type NodeProvenance = {
   sourcePath?: string;
 };
 
-export type ReadableNode = CrossAppNodeWithRid &
-  NodeProvenance & {
-    content: Required<Pick<CrossAppNode["content"], "full">>;
-  };
+export type ReadableNode = CrossAppNodeWithRid & NodeProvenance;
 
 export type ReadableNodeResult =
   | { status: "ok"; node: ReadableNode; space: SharedNodeSpace }
@@ -94,13 +91,7 @@ export const getReadableNodeByRid = async ({
   const direct = contentsResponse.data.find((c) => c.variant === "direct");
   const full = contentsResponse.data.find((c) => c.variant === "full");
   const author = direct?.author_of_content;
-  if (
-    !type?.source_local_id ||
-    !direct ||
-    !author ||
-    typeof full?.text !== "string" ||
-    !isSupportedContentType(full.content_type)
-  )
+  if (!type?.source_local_id || !direct || !author)
     return { status: "content_unavailable" };
 
   const spaceMap: Record<number, string> = { [space.id]: space.url };
@@ -113,7 +104,7 @@ export const getReadableNodeByRid = async ({
       row: {
         concept: { ...concept, literal_content: { core_title: coreTitle } },
         direct,
-        fullLastModified: full.last_modified,
+        fullLastModified: full?.last_modified ?? null,
       },
       spaceMap,
       accountMap: { [direct.author_id!]: author.account_local_id },
@@ -121,6 +112,17 @@ export const getReadableNodeByRid = async ({
       formatMap: { [concept.schema_id!]: resolveSchemaFormat(type) },
       slotTargetMap: {},
     });
+    if (full) {
+      if (
+        typeof full.text !== "string" ||
+        !isSupportedContentType(full.content_type)
+      )
+        throw new Error(`Unsupported full content type: ${full.content_type}`);
+      node.content.full = {
+        value: full.text,
+        contentType: full.content_type,
+      };
+    }
   } catch (error) {
     console.warn(`Could not convert node ${rid}:`, error);
     return { status: "content_unavailable" };
@@ -129,10 +131,6 @@ export const getReadableNodeByRid = async ({
     status: "ok",
     node: {
       ...node,
-      content: {
-        ...node.content,
-        full: { value: full.text, contentType: full.content_type },
-      },
       ...getNodeProvenance({
         node,
         space,
