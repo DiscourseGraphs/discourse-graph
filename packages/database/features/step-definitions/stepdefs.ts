@@ -22,7 +22,7 @@ import {
 import { roamOriginNodeExample } from "@repo/database/crossAppNodeContract.example";
 import type { CrossAppNode } from "@repo/database/crossAppContracts";
 import {
-  getNodeTypeRid,
+  getSharedNodeByRid,
   getSharedNodeSpace,
   listGroupSharedNodes,
 } from "@repo/database/lib/sharedNodes";
@@ -2222,7 +2222,12 @@ const readNodeOfSpace = async ({
   readerSpaceName: string;
   spaceName: string;
   localId: string;
-}): Promise<{ result: ReadableNodeResult; rid: string; spaceUrl: string }> => {
+}): Promise<{
+  result: ReadableNodeResult;
+  rid: string;
+  spaceUrl: string;
+  client: Awaited<ReturnType<typeof getLoggedinDatabase>>;
+}> => {
   const localRefs = (world.localRefs || {}) as LocalRefsType;
   const readerSpaceId = localRefs[readerSpaceName];
   const spaceId = localRefs[spaceName];
@@ -2239,16 +2244,46 @@ const readNodeOfSpace = async ({
   const rid = spaceUriAndLocalIdToRid(spaceUrl, localId, "note");
   const client = await getLoggedinDatabase(readerSpaceId);
   const result = await getReadableNodeByRid({ client, rid });
-  return { result, rid, spaceUrl };
+  return { result, rid, spaceUrl, client };
 };
+
+Then(
+  "a user logged in space {word} gets the same node {word} of space {word} from the shared node read",
+  async (readerSpaceName: string, localId: string, spaceName: string) => {
+    const { result, rid, client } = await readNodeOfSpace({
+      readerSpaceName,
+      spaceName,
+      localId,
+    });
+    if (result.status !== "ok") assert.fail(`got ${result.status}`);
+    const shared = await getSharedNodeByRid({ client, rid });
+    assert.ok(shared);
+    assert.equal(Object.keys(shared.node.slots ?? {}).length, 2);
+    const { node } = result;
+    assert.deepEqual(node, {
+      ...node,
+      ...shared.node,
+      content: { ...shared.node.content, full: node.content.full },
+    });
+    assert.deepEqual(result.space, shared.space);
+  },
+);
 
 const readableNodeSummary = (result: ReadableNodeResult) =>
   result.status === "ok"
     ? {
         status: result.status,
         rid: result.node.rid,
-        body: result.body,
-        provenance: result.provenance,
+        title: result.node.content.direct.value,
+        body: result.node.content.full,
+        type: result.node.type,
+        author: result.node.author,
+        ...(result.node.sourceUrl !== undefined && {
+          sourceUrl: result.node.sourceUrl,
+        }),
+        ...(result.node.sourcePath !== undefined && {
+          sourcePath: result.node.sourcePath,
+        }),
       }
     : result;
 
@@ -2264,15 +2299,17 @@ Then(
     assert.deepEqual(readableNodeSummary(result), {
       status: "ok",
       rid,
-      body: published.content.full?.value,
-      provenance: {
-        type: {
-          rid: spaceUriAndLocalIdToRid(spaceUrl, published.nodeType, "schema"),
-          name: "Claim",
-        },
-        author: published.authorId,
-        sourceUrl: `${spaceUrl}/page/${published.localId}`,
+      title: published.content.direct.value,
+      body: {
+        value: published.content.full?.value,
+        contentType: published.content.full?.contentType,
       },
+      type: {
+        rid: spaceUriAndLocalIdToRid(spaceUrl, published.nodeType, "schema"),
+        name: "Claim",
+      },
+      author: { name: published.authorId },
+      sourceUrl: `${spaceUrl}/page/${published.localId}`,
     });
   },
 );
@@ -2316,7 +2353,10 @@ Then(
       localId: roamOriginNodeExample.localId,
     });
     assert.equal(result.status, "ok");
-    assert.strictEqual(result.status === "ok" && result.body, "");
+    assert.strictEqual(
+      result.status === "ok" && result.node.content.full.value,
+      "",
+    );
   },
 );
 
@@ -2353,21 +2393,22 @@ Then(
   async (readerSpaceName: string, table: DataTable) => {
     const [expected] = table.hashes();
     assert.ok(expected);
-    const { result, rid } = await readNodeOfSpace({
+    const { result, rid, spaceUrl } = await readNodeOfSpace({
       readerSpaceName,
       spaceName: expected.space!,
       localId: expected.node!,
     });
-    if (result.status !== "ok") assert.fail(`got ${result.status}`);
     assert.deepEqual(readableNodeSummary(result), {
       status: "ok",
       rid,
-      body: expected.body,
-      provenance: {
-        type: { rid: getNodeTypeRid(result.node), name: expected.type },
-        author: expected.author,
-        sourcePath: expected.sourcePath,
+      title: expected.title,
+      body: { value: expected.body, contentType: expected.contentType },
+      type: {
+        rid: spaceUriAndLocalIdToRid(spaceUrl, expected.typeId!, "schema"),
+        name: expected.type,
       },
+      author: { name: expected.author },
+      sourcePath: expected.sourcePath,
     });
   },
 );

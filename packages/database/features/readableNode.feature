@@ -5,7 +5,7 @@ Feature: Readable node by rid
   * So that I can quote the node and cite its type, author and source
 
   Acceptance criteria:
-  * A readable node is returned with its full body, type, author and source link or path
+  * A readable node is returned as a CrossApp node with its full body, type, author and source link or path
   * A node the reader can't read gives the same not_found as a node that doesn't exist
   * A node without a body gives content_unavailable, and a stored empty body is returned
 
@@ -77,5 +77,29 @@ Feature: Readable node by rid
       | $id | name | _space_id | _author_id | source_local_id | created    | last_modified | @is_schema | _schema_id | @literal_content            | @reference_content |
       | n1  | REM  | ObsLab    | obs1       | on1             | 2025/01/01 | 2025/01/01    | false      | k1         | {"core_title": "REM sleep"} | {}                 |
     Then a user logged in space s2 reads this node:
-      | space  | node | body               | type     | author | sourcePath      |
-      | ObsLab | on1  | REM sleep and more | Evidence | obs1   | Evidence/REM.md |
+      | space  | node | title           | body               | contentType | typeId | type     | author | sourcePath      |
+      | ObsLab | on1  | EVD - REM sleep | REM sleep and more | text/plain  | evd    | Evidence | obs1   | Evidence/REM.md |
+
+  Scenario: The node matches the shared node read, with slots in its own and another space
+    Given Document are added to the database:
+      | $id | _space_id | _author_id | source_local_id | created    | last_modified |
+      | d2  | s3        | user3      | r1              | 2025/01/01 | 2025/01/01    |
+    And Content are added to the database:
+      | $id | _document_id | _space_id | _author_id | source_local_id | variant | scale    | text         | created    | last_modified |
+      | c2  | d2           | s3        | user3      | r1              | direct  | document | [[RES]] - r1 | 2025/01/01 | 2025/01/02    |
+      | c2f | d2           | s3        | user3      | r1              | full    | document | the result   | 2025/01/01 | 2025/01/03    |
+    And Concept are added to the database:
+      | $id | name   | _space_id | _author_id | source_local_id | created    | last_modified | @is_schema | _schema_id | @literal_content                  | @reference_content |
+      | t1  | Result | s3        | user3      | res             | 2025/01/01 | 2025/01/01    | true       |            | {"format": "[[RES]] - {content}"} | {}                 |
+      | t2  | Claim  | MAPLab    | maparent   | clm             | 2025/01/01 | 2025/01/01    | true       |            | {}                                | {}                 |
+    And Concept are added to the database:
+      | $id | name  | _space_id | _author_id | source_local_id | created    | last_modified | @is_schema | _schema_id | @literal_content | @reference_content |
+      | n2  | near  | s3        | user3      | near            | 2025/01/01 | 2025/01/01    | false      | t1         | {}               | {}                 |
+      | n3  | other | MAPLab    | maparent   | other           | 2025/01/01 | 2025/01/01    | false      | t2         | {}               | {}                 |
+    And Concept are added to the database:
+      | $id | name | _space_id | _author_id | source_local_id | created    | last_modified | @is_schema | _schema_id | @literal_content | @_reference_content         |
+      | n4  | r1   | s3        | user3      | r1              | 2025/01/01 | 2025/01/01    | false      | t1         | {}               | {"near": "n2", "far": "n3"} |
+    And SpaceAccess are added to the database:
+      | _account_uid | _space_id | permissions |
+      | g1           | s3        | reader      |
+    Then a user logged in space s2 gets the same node r1 of space s3 from the shared node read

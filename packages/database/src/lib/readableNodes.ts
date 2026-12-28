@@ -1,100 +1,54 @@
-import type { CrossAppNodeWithRid } from "../crossAppContracts";
+import { isSupportedContentType } from "@repo/content-model/constants";
+import { resolveSchemaFormat } from "@repo/utils/resolveSchemaFormat";
+import type { CrossAppNode, CrossAppNodeWithRid } from "../crossAppContracts";
 import type { DGSupabaseClient } from "./client";
-import {
-  getNodeTypeRid,
-  getSharedNodeByRid,
-  SharedNodeUnreadableError,
-  type SharedNodeSpace,
-} from "./sharedNodes";
+import { dbNodeToCrossApp } from "./dbToCrossAppConverters";
+import { ridToSpaceUriAndLocalId } from "./rid";
+import { getNodeTypeRid, type SharedNodeSpace } from "./sharedNodes";
 
-export type NodeProvenance = {
+export type NodeCitation = {
   type: { rid: string; name: string };
   // my_accounts shows an account the reader only sees publicly as "anonymous #id".
-  author: string | null;
+  author: { name: string | null };
   sourceUrl?: string;
   sourcePath?: string;
 };
 
-export type ReadableNode = {
-  node: CrossAppNodeWithRid;
-  space: SharedNodeSpace;
-  body: string;
-  provenance: NodeProvenance;
-};
+export type ReadableNode = CrossAppNodeWithRid &
+  NodeCitation & {
+    content: Required<Pick<CrossAppNode["content"], "full">>;
+  };
 
 export type ReadableNodeResult =
-  | ({ status: "ok" } & ReadableNode)
+  | { status: "ok"; node: ReadableNode; space: SharedNodeSpace }
   | { status: "not_found" }
   | { status: "content_unavailable" };
 
-const rowKey = (spaceId: number, sourceLocalId: string) =>
-  `${spaceId}/${sourceLocalId}`;
-
-const filePathOf = (metadata: unknown): string | undefined => {
+const getFilePath = (metadata: unknown): string | undefined => {
   if (typeof metadata !== "object" || metadata === null) return undefined;
   const { filePath } = metadata as { filePath?: unknown };
   return typeof filePath === "string" ? filePath : undefined;
 };
 
-// Keyed by node rid; a node whose type or title row the reader can't see has no entry.
-export const getNodesProvenance = async ({
-  client,
-  nodes,
+export const getNodeCitation = ({
+  node,
+  space,
+  typeName,
+  authorName,
+  directMetadata,
 }: {
-  client: DGSupabaseClient;
-  nodes: { node: CrossAppNodeWithRid; space: SharedNodeSpace }[];
-}): Promise<Map<string, NodeProvenance>> => {
-  const provenance = new Map<string, NodeProvenance>();
-  if (nodes.length === 0) return provenance;
-  const spaceIds = [...new Set(nodes.map(({ space }) => space.id))];
-  const [directResponse, typeResponse] = await Promise.all([
-    client
-      .from("my_contents")
-      .select("space_id, source_local_id, metadata, author_of_content(name)")
-      .in("space_id", spaceIds)
-      .in("source_local_id", [
-        ...new Set(nodes.map(({ node }) => node.localId)),
-      ])
-      .eq("variant", "direct")
-      .eq("original", true),
-    client
-      .from("my_concepts")
-      .select("space_id, source_local_id, name")
-      .in("space_id", spaceIds)
-      .in("source_local_id", [
-        ...new Set(nodes.map(({ node }) => node.nodeType)),
-      ])
-      .eq("is_schema", true),
-  ]);
-  if (directResponse.error) throw directResponse.error;
-  if (typeResponse.error) throw typeResponse.error;
-  const directs = new Map(
-    directResponse.data.map((row) => [
-      rowKey(row.space_id!, row.source_local_id!),
-      row,
-    ]),
-  );
-  const typeNames = new Map(
-    typeResponse.data.map((row) => [
-      rowKey(row.space_id, row.source_local_id!),
-      row.name,
-    ]),
-  );
-
-  for (const { node, space } of nodes) {
-    const direct = directs.get(rowKey(space.id, node.localId));
-    const typeName = typeNames.get(rowKey(space.id, node.nodeType));
-    if (direct === undefined || typeName === undefined) continue;
-    provenance.set(node.rid, {
-      type: { rid: getNodeTypeRid(node), name: typeName },
-      author: direct.author_of_content?.name ?? null,
-      ...(space.platform === "Roam"
-        ? { sourceUrl: `${space.url}/page/${node.localId}` }
-        : { sourcePath: filePathOf(direct.metadata) }),
-    });
-  }
-  return provenance;
-};
+  node: CrossAppNodeWithRid;
+  space: SharedNodeSpace;
+  typeName: string;
+  authorName: string | null;
+  directMetadata: unknown;
+}): NodeCitation => ({
+  type: { rid: getNodeTypeRid(node), name: typeName },
+  author: { name: authorName },
+  ...(space.platform === "Roam"
+    ? { sourceUrl: `${space.url}/page/${node.localId}` }
+    : { sourcePath: getFilePath(directMetadata) }),
+});
 
 export const getReadableNodeByRid = async ({
   client,
@@ -103,32 +57,90 @@ export const getReadableNodeByRid = async ({
   client: DGSupabaseClient;
   rid: string;
 }): Promise<ReadableNodeResult> => {
-  let shared: Awaited<ReturnType<typeof getSharedNodeByRid>>;
-  try {
-    shared = await getSharedNodeByRid({ client, rid });
-  } catch (error) {
-    if (error instanceof SharedNodeUnreadableError)
-      return { status: "content_unavailable" };
-    throw error;
-  }
-  if (shared === null) return { status: "not_found" };
-  const { node, space } = shared;
-
-  const [fullResponse, provenance] = await Promise.all([
+  const { spaceUri, sourceLocalId } = ridToSpaceUriAndLocalId(rid);
+  // Like the shared node reads, selects only core_title from literal_content, so the node
+  // carries no sourceData.
+  const [conceptResponse, contentsResponse] = await Promise.all([
+    client
+      .from("my_concepts")
+      .select(
+        "core_title:literal_content->>core_title, is_schema, last_modified, reference_content, schema_id, source_local_id, space_id, concepts_of_relation(id, space_id, source_local_id, my_spaces(url)), schema_of_concept(source_local_id, name, format:literal_content->>format, sourceDataFormat:literal_content->source_data->>format), my_spaces!inner(id, name, platform, url)",
+      )
+      .eq("my_spaces.url", spaceUri)
+      .eq("source_local_id", sourceLocalId)
+      .eq("is_schema", false)
+      .eq("is_relation", false)
+      .maybeSingle(),
     client
       .from("my_contents")
-      .select("text")
-      .eq("space_id", space.id)
-      .eq("source_local_id", node.localId)
-      .eq("variant", "full")
+      .select(
+        "author_id, content_type, created, last_modified, metadata, source_local_id, space_id, text, variant, author_of_content(account_local_id, name), my_spaces!inner(url)",
+      )
+      .eq("my_spaces.url", spaceUri)
+      .eq("source_local_id", sourceLocalId)
       .eq("original", true)
-      .maybeSingle(),
-    getNodesProvenance({ client, nodes: [shared] }),
+      .in("variant", ["direct", "full"]),
   ]);
-  if (fullResponse.error) throw fullResponse.error;
-  const body = fullResponse.data?.text;
-  const nodeProvenance = provenance.get(node.rid);
-  if (typeof body !== "string" || nodeProvenance === undefined)
+  if (conceptResponse.error) throw conceptResponse.error;
+  if (contentsResponse.error) throw contentsResponse.error;
+  if (conceptResponse.data === null) return { status: "not_found" };
+
+  const {
+    core_title: coreTitle,
+    schema_of_concept: type,
+    my_spaces: space,
+    ...concept
+  } = conceptResponse.data;
+  const direct = contentsResponse.data.find((c) => c.variant === "direct");
+  const full = contentsResponse.data.find((c) => c.variant === "full");
+  const author = direct?.author_of_content;
+  if (
+    !type?.source_local_id ||
+    !direct ||
+    !author ||
+    typeof full?.text !== "string" ||
+    !isSupportedContentType(full.content_type)
+  )
     return { status: "content_unavailable" };
-  return { status: "ok", node, space, body, provenance: nodeProvenance };
+
+  const spaceMap: Record<number, string> = { [space.id]: space.url };
+  concept.concepts_of_relation.forEach((slot) => {
+    if (slot.my_spaces) spaceMap[slot.space_id] = slot.my_spaces.url;
+  });
+  let node: CrossAppNodeWithRid;
+  try {
+    node = dbNodeToCrossApp({
+      row: {
+        concept: { ...concept, literal_content: { core_title: coreTitle } },
+        direct,
+        fullLastModified: full.last_modified,
+      },
+      spaceMap,
+      accountMap: { [direct.author_id!]: author.account_local_id },
+      schemaMap: { [concept.schema_id!]: type.source_local_id },
+      formatMap: { [concept.schema_id!]: resolveSchemaFormat(type) },
+      slotTargetMap: {},
+    });
+  } catch (error) {
+    console.warn(`Could not convert node ${rid}:`, error);
+    return { status: "content_unavailable" };
+  }
+  return {
+    status: "ok",
+    node: {
+      ...node,
+      content: {
+        ...node.content,
+        full: { value: full.text, contentType: full.content_type },
+      },
+      ...getNodeCitation({
+        node,
+        space,
+        typeName: type.name,
+        authorName: author.name,
+        directMetadata: direct.metadata,
+      }),
+    },
+    space,
+  };
 };
