@@ -29,6 +29,7 @@ import {
 import { spaceUriAndLocalIdToRid } from "@repo/database/lib/rid";
 import {
   getReadableNodeByRid,
+  type NodeProvenance,
   type ReadableNodeResult,
 } from "@repo/database/lib/readableNodes";
 
@@ -2225,7 +2226,7 @@ const readNodeOfSpace = async ({
 }): Promise<{
   result: ReadableNodeResult;
   rid: string;
-  spaceUrl: string;
+  space: NodeProvenance["space"];
   client: Awaited<ReturnType<typeof getLoggedinDatabase>>;
 }> => {
   const localRefs = (world.localRefs || {}) as LocalRefsType;
@@ -2236,15 +2237,14 @@ const readNodeOfSpace = async ({
   if (typeof spaceId !== "number") assert.fail("spaceId not a number");
   const space = await getServiceClient()
     .from("Space")
-    .select("url")
+    .select("name, platform, url")
     .eq("id", spaceId)
     .single();
   assert.equal(space.error, null);
-  const spaceUrl = space.data!.url;
-  const rid = spaceUriAndLocalIdToRid(spaceUrl, localId, "note");
+  const rid = spaceUriAndLocalIdToRid(space.data!.url, localId, "note");
   const client = await getLoggedinDatabase(readerSpaceId);
   const result = await getReadableNodeByRid({ client, rid });
-  return { result, rid, spaceUrl, client };
+  return { result, rid, space: space.data!, client };
 };
 
 Then(
@@ -2265,7 +2265,10 @@ Then(
       ...shared.node,
       content: { ...shared.node.content, full: node.content.full },
     });
-    assert.deepStrictEqual(result.space, shared.space);
+    assert.deepStrictEqual(
+      { id: shared.space.id, ...node.space },
+      shared.space,
+    );
   },
 );
 
@@ -2280,6 +2283,7 @@ const readableNodeSummary = (
         body: result.node.content.full,
         type: result.node.type,
         author: result.node.author,
+        space: result.node.space,
         ...(result.node.sourceUrl !== undefined && {
           sourceUrl: result.node.sourceUrl,
         }),
@@ -2293,7 +2297,7 @@ Then(
   "a user logged in space {word} reads the example Roam node of space {word} by rid with its body and provenance",
   async (readerSpaceName: string, spaceName: string) => {
     const published = roamOriginNodeExample;
-    const { result, rid, spaceUrl } = await readNodeOfSpace({
+    const { result, rid, space } = await readNodeOfSpace({
       readerSpaceName,
       spaceName,
       localId: published.localId,
@@ -2307,11 +2311,12 @@ Then(
         contentType: published.content.full?.contentType,
       },
       type: {
-        rid: spaceUriAndLocalIdToRid(spaceUrl, published.nodeType, "schema"),
+        rid: spaceUriAndLocalIdToRid(space.url, published.nodeType, "schema"),
         name: "Claim",
       },
       author: { name: published.authorId },
-      sourceUrl: `${spaceUrl}/page/${published.localId}`,
+      space,
+      sourceUrl: `${space.url}/page/${published.localId}`,
     });
   },
 );
@@ -2350,7 +2355,7 @@ Then(
   "a user logged in space {word} reading the example Roam node of space {word} gets the node without a body",
   async (readerSpaceName: string, spaceName: string) => {
     const published = roamOriginNodeExample;
-    const { result, spaceUrl } = await readNodeOfSpace({
+    const { result, space } = await readNodeOfSpace({
       readerSpaceName,
       spaceName,
       localId: published.localId,
@@ -2361,7 +2366,7 @@ Then(
     });
     assert.equal(
       result.node.sourceUrl,
-      `${spaceUrl}/page/${published.localId}`,
+      `${space.url}/page/${published.localId}`,
     );
   },
 );
@@ -2411,12 +2416,30 @@ When(
   },
 );
 
+When(
+  "the body of the example Roam node in space {word} has an unsupported content type",
+  async (spaceName: string) => {
+    const localRefs = (world.localRefs || {}) as LocalRefsType;
+    const spaceId = localRefs[spaceName];
+    if (typeof spaceId !== "number") assert.fail("spaceId not a number");
+    const response = await getServiceClient()
+      .from("Content")
+      .update({ content_type: "application/unsupported" })
+      .eq("space_id", spaceId)
+      .eq("source_local_id", roamOriginNodeExample.localId)
+      .eq("variant", "full")
+      .select("id");
+    assert.equal(response.error, null);
+    assert.equal(response.data?.length, 1);
+  },
+);
+
 Then(
   "a user logged in space {word} reads this node:",
   async (readerSpaceName: string, table: DataTable) => {
     const [expected] = table.hashes();
     assert.ok(expected);
-    const { result, rid, spaceUrl } = await readNodeOfSpace({
+    const { result, rid, space } = await readNodeOfSpace({
       readerSpaceName,
       spaceName: expected.space!,
       localId: expected.node!,
@@ -2427,10 +2450,11 @@ Then(
       title: expected.title,
       body: { value: expected.body, contentType: expected.contentType },
       type: {
-        rid: spaceUriAndLocalIdToRid(spaceUrl, expected.typeId!, "schema"),
+        rid: spaceUriAndLocalIdToRid(space.url, expected.typeId!, "schema"),
         name: expected.type,
       },
       author: { name: expected.author },
+      space,
       sourcePath: expected.sourcePath,
     });
   },

@@ -10,6 +10,7 @@ export type NodeProvenance = {
   type: { rid: string; name: string };
   // my_accounts shows an account the reader only sees publicly as "anonymous #id".
   author: { name: string | null };
+  space: Pick<SharedNodeSpace, "name" | "platform" | "url">;
   sourceUrl?: string;
   sourcePath?: string;
 };
@@ -17,7 +18,7 @@ export type NodeProvenance = {
 export type ReadableNode = CrossAppNodeWithRid & NodeProvenance;
 
 export type ReadableNodeResult =
-  | { status: "ok"; node: ReadableNode; space: SharedNodeSpace }
+  | { status: "ok"; node: ReadableNode }
   | { status: "not_found" }
   | { status: "content_unavailable" };
 
@@ -35,13 +36,14 @@ export const getNodeProvenance = ({
   directMetadata,
 }: {
   node: CrossAppNodeWithRid;
-  space: SharedNodeSpace;
+  space: NodeProvenance["space"];
   typeName: string;
   authorName: string | null;
   directMetadata: unknown;
 }): NodeProvenance => ({
   type: { rid: getNodeTypeRid(node), name: typeName },
   author: { name: authorName },
+  space: { name: space.name, platform: space.platform, url: space.url },
   ...(space.platform === "Roam"
     ? { sourceUrl: `${space.url}/page/${node.localId}` }
     : { sourcePath: getFilePath(directMetadata) }),
@@ -139,6 +141,5 @@ export const getReadableNodeByRid = async ({
         directMetadata: direct.metadata,
       }),
     },
-    space,
   };
 };

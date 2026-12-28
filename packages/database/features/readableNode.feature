@@ -5,7 +5,7 @@ Feature: Readable node by rid
   * So that I can quote the node and cite its type, author and source
 
   Acceptance criteria:
-  * A readable node is returned as a CrossApp node with its full body if stored, type, author and source link or path
+  * A readable node is returned as a CrossApp node with its full body if stored, type, author, space and source link or path
   * A node the reader can't read gives the same not_found as a node that doesn't exist
   * A node without a body is returned without one, and a stored empty body is returned
 
@@ -45,6 +45,11 @@ Feature: Readable node by rid
     When user maparent publishes the example Roam node without its body to space MAPLab
     And space MAPLab also stores a translated body of the example Roam node
     Then a user logged in space s2 reading the example Roam node of space MAPLab gets the node without a body
+
+  Scenario: A body in an unsupported content type is content_unavailable
+    When user maparent publishes the example Roam node to space MAPLab
+    And the body of the example Roam node in space MAPLab has an unsupported content type
+    Then a user logged in space s2 reading the example Roam node of space MAPLab gets content_unavailable
 
   Scenario: A node shared without its type is content_unavailable
     When user maparent publishes the example Roam node to space MAPLab
