@@ -54,5 +54,7 @@ const isSpaceUri = (value: string): boolean => {
 export const isWellFormedRid = (value: string): boolean => {
   if (!isRid(value)) return false;
   const { spaceUri, sourceLocalId } = ridToSpaceUriAndLocalId(value);
+  // The decoder reads "orn:https://..." as a Web space.
+  if (value.startsWith("orn:") && spaceUri.startsWith("https://")) return false;
   return sourceLocalId !== "" && isSpaceUri(spaceUri);
 };

@@ -45,6 +45,8 @@ describe("rid inputs", () => {
     "orn:obsidian.note:vault-a/",
     "orn:my-app.note:vault-a/node-1",
     "obsidian:vault-a/node-1",
+    "orn:https://roamresearch.com/#/app/graph/uid",
+    "orn:https.note://roamresearch.com/#/app/graph/uid",
     "https://",
     "https://roamresearch.com",
     "https://roamresearch.com/",
