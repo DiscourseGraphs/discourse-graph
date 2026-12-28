@@ -63,28 +63,44 @@ export const RETRIEVAL_ERROR_HTTP_STATUS = {
   dependency_error: 503,
 } as const satisfies Record<RetrievalErrorCode, number>;
 
-export const retrievalErrorSchema = z
-  .object({ code: retrievalErrorCodeSchema, message: z.string() })
-  .strict();
+export type RetrievalError = { code: RetrievalErrorCode; message: string };
 
-export type RetrievalError = z.infer<typeof retrievalErrorSchema>;
+// What the API sends. Clients parse with retrievalResponseSchema, which accepts more.
+export type RetrievalResponse<T> =
+  | { requestId: string; data: T }
+  | { requestId: string; error: RetrievalError };
+
+// An installed MCP must survive additive /api/v1 changes, so parsing allows new fields and codes.
+export const retrievalErrorSchema = z.object({
+  code: z.string(),
+  message: z.string(),
+});
 
 export const retrievalResponseSchema = <T extends z.ZodTypeAny>(
   dataSchema: T,
 ): z.ZodUnion<
   [
-    z.ZodObject<{ requestId: z.ZodString; data: T }, "strict">,
-    z.ZodObject<
-      { requestId: z.ZodString; error: typeof retrievalErrorSchema },
-      "strict"
-    >,
+    z.ZodObject<{
+      requestId: z.ZodString;
+      data: T;
+      error: z.ZodOptional<z.ZodNever>;
+    }>,
+    z.ZodObject<{
+      requestId: z.ZodString;
+      error: typeof retrievalErrorSchema;
+      data: z.ZodOptional<z.ZodNever>;
+    }>,
   ]
 > =>
   z.union([
-    z.object({ requestId: z.string(), data: dataSchema }).strict(),
-    z.object({ requestId: z.string(), error: retrievalErrorSchema }).strict(),
+    z.object({
+      requestId: z.string(),
+      data: dataSchema,
+      error: z.never().optional(),
+    }),
+    z.object({
+      requestId: z.string(),
+      error: retrievalErrorSchema,
+      data: z.never().optional(),
+    }),
   ]);
-
-export type RetrievalResponse<T> =
-  | { requestId: string; data: T }
-  | { requestId: string; error: RetrievalError };

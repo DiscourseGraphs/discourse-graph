@@ -149,13 +149,37 @@ describe("retrievalResponseSchema", () => {
     ).toBe(true);
   });
 
+  it("ignores fields added to the envelope or the error later", () => {
+    expect(
+      schema.parse({ requestId: "req-1", data: { count: 2 }, added: true }),
+    ).toEqual({ requestId: "req-1", data: { count: 2 } });
+    expect(
+      schema.parse({
+        requestId: "req-1",
+        error: { code: "not_found", message: "Node not found", added: true },
+        added: true,
+      }),
+    ).toEqual({
+      requestId: "req-1",
+      error: { code: "not_found", message: "Node not found" },
+    });
+  });
+
+  it("accepts an error code added later", () => {
+    expect(
+      schema.safeParse({
+        requestId: "req-1",
+        error: { code: "rate_limited", message: "Try again later" },
+      }).success,
+    ).toBe(true);
+  });
+
   it.each([
     {
       requestId: "req-1",
       data: { count: 0 },
       error: { code: "not_found", message: "Node not found" },
     },
-    { requestId: "req-1", error: { code: "teapot", message: "No" } },
     { data: { count: 2 } },
     { requestId: "req-1" },
   ])("rejects %j", (response) => {
