@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, isAuthSessionMissingError } from "@supabase/supabase-js";
 import type { AuthError } from "@supabase/supabase-js";
 import type { Database } from "@repo/database/dbTypes";
 import type { DGSupabaseClient } from "@repo/database/lib/client";
@@ -11,8 +11,17 @@ export type BearerAuth =
 const readBearerToken = (request: Request): string | null =>
   request.headers.get("Authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1] ?? null;
 
-const isTokenRefusal = ({ status }: AuthError): boolean =>
-  status !== undefined && status >= 400 && status < 500 && status !== 429;
+const TOKEN_REFUSAL_CODES = [
+  "bad_jwt",
+  "session_expired",
+  "user_banned",
+  "user_not_found",
+];
+
+// Not the HTTP status: a gateway 401 for a wrong publishable key says nothing about the token.
+const isTokenRefusal = (error: AuthError): boolean =>
+  isAuthSessionMissingError(error) ||
+  TOKEN_REFUSAL_CODES.includes(error.code ?? "");
 
 /**
  * Returns a client that queries as the holder of the request's bearer token.

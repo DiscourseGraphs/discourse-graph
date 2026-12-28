@@ -164,8 +164,8 @@ describe("bearer authentication", { tags: ["database"] }, () => {
     });
   });
 
-  it("throws when Supabase Auth is unavailable", async () => {
-    for (const status of [429, 503]) {
+  it("throws when Supabase Auth gives no verdict on the token", async () => {
+    for (const status of [401, 429, 503]) {
       vi.stubGlobal("fetch", () =>
         Promise.resolve(Response.json({ msg: "unavailable" }, { status })),
       );
