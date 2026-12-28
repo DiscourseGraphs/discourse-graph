@@ -6,7 +6,7 @@ import { dbNodeToCrossApp } from "./dbToCrossAppConverters";
 import { ridToSpaceUriAndLocalId } from "./rid";
 import { getNodeTypeRid, type SharedNodeSpace } from "./sharedNodes";
 
-export type NodeCitation = {
+export type NodeProvenance = {
   type: { rid: string; name: string };
   // my_accounts shows an account the reader only sees publicly as "anonymous #id".
   author: { name: string | null };
@@ -15,7 +15,7 @@ export type NodeCitation = {
 };
 
 export type ReadableNode = CrossAppNodeWithRid &
-  NodeCitation & {
+  NodeProvenance & {
     content: Required<Pick<CrossAppNode["content"], "full">>;
   };
 
@@ -30,7 +30,7 @@ const getFilePath = (metadata: unknown): string | undefined => {
   return typeof filePath === "string" ? filePath : undefined;
 };
 
-export const getNodeCitation = ({
+export const getNodeProvenance = ({
   node,
   space,
   typeName,
@@ -42,7 +42,7 @@ export const getNodeCitation = ({
   typeName: string;
   authorName: string | null;
   directMetadata: unknown;
-}): NodeCitation => ({
+}): NodeProvenance => ({
   type: { rid: getNodeTypeRid(node), name: typeName },
   author: { name: authorName },
   ...(space.platform === "Roam"
@@ -133,7 +133,7 @@ export const getReadableNodeByRid = async ({
         ...node.content,
         full: { value: full.text, contentType: full.content_type },
       },
-      ...getNodeCitation({
+      ...getNodeProvenance({
         node,
         space,
         typeName: type.name,
