@@ -25,12 +25,15 @@ const roamRid = spaceUriAndLocalIdToRid(
 const typeRid = spaceUriAndLocalIdToRid("obsidian:vault-a", "claim", "schema");
 
 describe("rid inputs", () => {
-  it.each([obsidianRid, roamRid])("accepts %s", (rid) => {
-    expect(getNodeInputSchema.safeParse({ rid }).success).toBe(true);
-    expect(getDiscourseContextInputSchema.safeParse({ rid }).success).toBe(
-      true,
-    );
-  });
+  it.each([obsidianRid, roamRid, "https://example.org/space/node-1"])(
+    "accepts %s",
+    (rid) => {
+      expect(getNodeInputSchema.safeParse({ rid }).success).toBe(true);
+      expect(getDiscourseContextInputSchema.safeParse({ rid }).success).toBe(
+        true,
+      );
+    },
+  );
 
   it.each([
     "",
@@ -42,7 +45,9 @@ describe("rid inputs", () => {
     "https://",
     "https://roamresearch.com",
     "https://roamresearch.com/",
+    "https://roamresearch.com/#/app/graph",
     "https://roamresearch.com/#/app/graph/",
+    "https://roamresearch.com/#/app/graph/page/uid",
     "http://roamresearch.com/#/app/graph/uid",
     "not-a-rid",
   ])("rejects the malformed rid %j", (rid) => {

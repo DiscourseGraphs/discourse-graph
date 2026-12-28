@@ -1,11 +1,14 @@
 import { z } from "zod";
 
 const ORN_RID = /^orn:\w+\.\w+:[^/].*\/[^/]+$/;
+const ROAM_RID = /^https:\/\/roamresearch\.com\/#\/app\/[^/]+\/[^/]+$/;
 
 const isWellFormedRid = (value: string): boolean => {
   if (ORN_RID.test(value)) return true;
   if (!value.startsWith("https://") || !URL.canParse(value)) return false;
   const { host } = new URL(value);
+  // A graph or page URL also ends in a segment, which would be read as the node's local id.
+  if (host === "roamresearch.com") return ROAM_RID.test(value);
   const lastSlash = value.lastIndexOf("/");
   return (
     lastSlash >= "https://".length + host.length && lastSlash < value.length - 1
