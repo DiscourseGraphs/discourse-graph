@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import cors from "~/utils/llm/cors";
 
 const LINEAR_API_URL = "https://api.linear.app/graphql";
-const LINEAR_TEAM_ID = "e69757b7-976a-4567-836f-16f8a4d59df2"; // Engineering team
-const LINEAR_TRIAGE_STATE_ID = "b4d95c83-3020-4f2a-9f38-5de042c66f6b"; // Triage status
+const LINEAR_TEAM_ID = "3e71abb3-47b8-4432-885e-69edb696574a"; // Feedback team
+const LINEAR_TRIAGE_STATE_ID = "c4e22c05-2e2b-467d-b0a0-f0320ba75a42"; // Feedback team's Triage status
 
 type FeedbackType = "feedback" | "bugReport" | "featureRequest";
 

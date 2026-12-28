@@ -1,4 +1,5 @@
 import getBlockProps, {
+  isJsonObject,
   normalizeProps,
   type json,
 } from "~/utils/getBlockProps";
@@ -10,7 +11,10 @@ import { getSubTree } from "roamjs-components/util";
 import getSettingValueFromTree from "roamjs-components/util/getSettingValueFromTree";
 import internalError from "~/utils/internalError";
 import { getSetting } from "~/utils/extensionSettings";
-import { getStoredRelationsEnabled } from "~/utils/storedRelations";
+import {
+  getInstallDefault,
+  getStoredRelationsEnabled,
+} from "~/utils/storedRelations";
 import { getRoamMarkdownApi } from "~/utils/materializeSharedNode";
 import { PERSONAL_MIGRATION_MARKER } from "./migrationMarkers";
 
@@ -210,6 +214,11 @@ const validateSettingValue = ({
 };
 
 const DEFAULT_PERSONAL_SETTINGS = PersonalSettingsSchema.parse({});
+const getLegacyPersonalDefault = (keys: string[]): unknown =>
+  pathKey(keys) === pathKey([PERSONAL_KEYS.reifiedRelationTriples])
+    ? getInstallDefault()
+    : readPathValue(DEFAULT_PERSONAL_SETTINGS, keys);
+
 const DEFAULT_GLOBAL_SETTINGS = GlobalSettingsSchema.parse({});
 const DEFAULT_LEGACY_QUERY = {
   conditions: [],
@@ -270,35 +279,38 @@ const getLegacyPersonalLeftSidebarSetting = (): unknown[] => {
   }));
 };
 
-const getLegacyPersonalSetting = (keys: string[]): unknown => {
+const getLegacyPersonalSetting = (
+  keys: string[],
+  defaults?: Record<string, unknown>,
+): unknown => {
   if (keys.length === 0) return undefined;
 
   const mappedOldKey = PERSONAL_SCHEMA_PATH_TO_LEGACY_KEY.get(pathKey(keys));
   if (mappedOldKey) {
     return getSetting<unknown>(
       mappedOldKey,
-      readPathValue(DEFAULT_PERSONAL_SETTINGS, keys),
+      readPathValue(defaults, keys) ?? getLegacyPersonalDefault(keys),
     );
   }
 
   if (keys.length === 1 && keys[0] === "Query") {
     const querySettings: Record<string, unknown> = {};
-    querySettings["Hide query metadata"] = getLegacyPersonalSetting([
-      "Query",
-      "Hide query metadata",
-    ]);
-    querySettings["Default page size"] = getLegacyPersonalSetting([
-      "Query",
-      "Default page size",
-    ]);
-    querySettings["Query pages"] = getLegacyPersonalSetting([
-      "Query",
-      "Query pages",
-    ]);
-    querySettings["Default filters"] = getLegacyPersonalSetting([
-      "Query",
-      "Default filters",
-    ]);
+    querySettings["Hide query metadata"] = getLegacyPersonalSetting(
+      ["Query", "Hide query metadata"],
+      defaults,
+    );
+    querySettings["Default page size"] = getLegacyPersonalSetting(
+      ["Query", "Default page size"],
+      defaults,
+    );
+    querySettings["Query pages"] = getLegacyPersonalSetting(
+      ["Query", "Query pages"],
+      defaults,
+    );
+    querySettings["Default filters"] = getLegacyPersonalSetting(
+      ["Query", "Default filters"],
+      defaults,
+    );
     return querySettings;
   }
 
@@ -744,10 +756,16 @@ export const readAllLegacyGlobalSettings = (): Record<string, unknown> => {
   return result;
 };
 
-export const readAllLegacyPersonalSettings = (): Record<string, unknown> => {
+// Reads only the old store, so callers repairing the personal block don't parse it.
+export const getLegacyStoredRelationsEnabled = (): boolean =>
+  getLegacyPersonalSetting([PERSONAL_KEYS.reifiedRelationTriples]) === true;
+
+export const readAllLegacyPersonalSettings = (
+  defaults?: Record<string, unknown>,
+): Record<string, unknown> => {
   const result: Record<string, unknown> = {};
   for (const key of Object.values(PERSONAL_KEYS)) {
-    result[key] = getLegacyPersonalSetting([key]);
+    result[key] = getLegacyPersonalSetting([key], defaults);
   }
   return result;
 };
@@ -863,6 +881,16 @@ export type SettingsSnapshot = {
   personalSettings: PersonalSettings;
 };
 
+// Returns the block's own keys, unfilled, so missing keys fall through to the old-store default.
+export const getValidPersonalProps = (
+  props: json | null,
+): Record<string, json> | undefined =>
+  isJsonObject(props) &&
+  Object.keys(props).length > 0 &&
+  PersonalSettingsSchema.safeParse(props).success
+    ? props
+    : undefined;
+
 export const bulkReadSettings = (): SettingsSnapshot => {
   const pageResult = window.roamAlphaAPI.pull(
     "[{:block/children [:block/string :block/props]}]",
@@ -910,10 +938,13 @@ export const bulkReadSettings = (): SettingsSnapshot => {
     globalSettings: GlobalSettingsSchema.parse(globalProps || {}),
     // Another user can enable the graph-wide flag before this user's migration.
     // Startup reads (including the diagnostics opt-out) must wait for their data.
+    // Re-adding a dev extension clears the marker; the user's block fills keys the old store lacks.
     personalSettings:
       getSetting<boolean>(PERSONAL_MIGRATION_MARKER, false) === true
         ? PersonalSettingsSchema.parse(personalProps || {})
-        : (readAllLegacyPersonalSettings() as PersonalSettings),
+        : (readAllLegacyPersonalSettings(
+            getValidPersonalProps(personalProps),
+          ) as PersonalSettings),
   };
 };
 

@@ -13,6 +13,7 @@ vi.mock("roamjs-components/util/extensionApiContext", () => ({
 }));
 vi.mock("~/utils/storedRelations", () => ({
   getStoredRelationsEnabled: vi.fn(() => true),
+  getInstallDefault: vi.fn(() => true),
 }));
 
 const { graphCalls } = vi.hoisted(() => {

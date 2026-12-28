@@ -63,6 +63,8 @@ const OBSIDIAN_ASSET_PATH = "attachments/rem-sleep-recall.png";
 const obsidianFullMarkdown = `---
 nodeTypeId: ${OBSIDIAN_SOURCE_NODE_TYPE_ID}
 nodeInstanceId: ${OBSIDIAN_SOURCE_NODE_ID}
+tags:
+  - sleep
 ---
 
 # REM sleep correlates with recall
@@ -96,6 +98,7 @@ export const obsidianOriginNodeExample: CrossAppNode = {
       // can decompose.
     },
   ],
+  sourceData: { tags: ["sleep"] },
   createdAt: new Date("2026-06-14T10:30:00.000Z"),
   modifiedAt: new Date("2026-06-14T15:00:00.000Z"),
   authorId: "maparent",

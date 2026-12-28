@@ -8,7 +8,6 @@ import {
 } from "obsidian";
 import { createRoot, Root } from "react-dom/client";
 import DiscourseGraphPlugin from "~/index";
-import { extractContentFromTitle } from "@repo/database/lib/extractContentFromTitle";
 import { RelationshipSection } from "~/components/RelationshipSection";
 import { InfoTooltip } from "~/components/InfoTooltip";
 import { VIEW_TYPE_DISCOURSE_CONTEXT } from "~/types";
@@ -21,6 +20,7 @@ import {
 import { refreshImportedFile } from "~/utils/importNodes";
 import { PublishGroupDropdown } from "~/components/PublishGroupDropdown";
 import { createBaseForNodeType } from "~/utils/baseForNodeType";
+import { getSourceDates } from "~/components/sourceDates";
 import { useState } from "react";
 
 type DiscourseContextProps = {
@@ -81,17 +81,11 @@ const DiscourseContext = ({ activeFile }: DiscourseContextProps) => {
     }
 
     const isImported = !!frontmatter.importedFromRid;
-    const modifiedAt =
-      typeof frontmatter.lastModified === "number"
-        ? frontmatter.lastModified
-        : activeFile.stat.mtime;
-    const sourceDates =
-      isImported && activeFile?.stat
-        ? {
-            createdAt: new Date(activeFile.stat.ctime).toLocaleString(),
-            modifiedAt: new Date(modifiedAt).toLocaleString(),
-          }
-        : null;
+    const sourceDates = getSourceDates({
+      isImported,
+      lastModified: frontmatter.lastModified,
+      stat: activeFile.stat,
+    });
 
     const canPublish =
       plugin.settings.syncModeEnabled &&
@@ -167,17 +161,14 @@ const DiscourseContext = ({ activeFile }: DiscourseContextProps) => {
             </div>
           )}
 
-          {nodeType.format && (
-            <div className="mb-1 mt-2">
-              <span className="font-bold">Content: </span>
-              {extractContentFromTitle(nodeType.format, activeFile.basename)}
-            </div>
-          )}
-
           {isImported && sourceDates && (
             <div className="text-modifier-text mt-2 text-xs">
-              <div>Created in source: {sourceDates.createdAt}</div>
-              <div>Last modified in source: {sourceDates.modifiedAt}</div>
+              <div title={sourceDates.createdAt.title}>
+                Created in source: {sourceDates.createdAt.label}
+              </div>
+              <div title={sourceDates.modifiedAt.title}>
+                Last modified in source: {sourceDates.modifiedAt.label}
+              </div>
             </div>
           )}
         </div>

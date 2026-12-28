@@ -245,6 +245,7 @@ export class FileChangeListener {
         }
 
         const [filePath, change] = firstEntry;
+        this.changeQueue.delete(filePath);
 
         try {
           const changeTypesByPath = new Map<string, ChangeType[]>();
@@ -252,17 +253,13 @@ export class FileChangeListener {
 
           await syncDiscourseNodeChanges(this.plugin, changeTypesByPath);
 
-          // Only remove from queue after successful processing
-          this.changeQueue.delete(filePath);
           processedFiles.push(filePath);
         } catch (error) {
           console.error(
             `Error processing file ${filePath}, will retry later:`,
             error,
           );
-          // Remove from queue even on failure to prevent infinite retry loops
           // Failed files will be re-queued if they change again
-          this.changeQueue.delete(filePath);
           failedFiles.push(filePath);
         }
       }
