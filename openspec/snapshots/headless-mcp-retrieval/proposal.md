@@ -3,6 +3,7 @@
 > [!NOTE]
 > Snapshot of the spec the team [agreed to on 2026-11-30](https://roamresearch.com/#/app/discourse-graphs/page/f8Un-O2w5), for product v0. It doesn't change after merge. Later decisions live in the Linear tickets.
 >
+> - Change from the Roam draft: the API prefix is `/api/internal/v1`, not `/api/v1` (decided 2026-12-29, before merge).
 > - Agreed Roam draft: [OpenSpec v2 for Headless MCP retrieval](https://roamresearch.com/#/app/discourse-graphs/page/igzkQFr4r)
 > - Linear project: [Headless DG retrieval API and MCP from database](https://linear.app/discourse-graphs/project/headless-dg-retrieval-api-and-mcp-from-database-ad54e4b70357)
 
@@ -12,7 +13,7 @@ Users want to retrieve relevant synced discourse nodes from their agent without 
 
 ## What Changes
 
-- **A retrieval API** at `/api/v1` (versioned HTTP routes) in `apps/website`, with four read-only operations: get a node, search nodes, list node types, and get discourse context. It is the one retrieval service and the only backend of the MCP.
+- **A retrieval API** at `/api/internal/v1` (versioned HTTP routes) in `apps/website`, with four read-only operations: get a node, search nodes, list node types, and get discourse context. It is the one retrieval service and the only backend of the MCP.
 - **A local MCP** that exposes each API operation as a tool. Users install it from npm, and the agent client launches it. Supported clients: Claude Desktop, Claude Code and Codex.
 - **Identity follows Option A2** ([decision](https://roamresearch.com/#/app/discourse-graphs/page/guIcK3Z9M), [options compared](https://roamresearch.com/#/app/discourse-graphs/page/bTMUCrCnD)): the agent signs in as the space account, but the database makes its session read-only. It was decided at the 2026-11-10 Sync / Protocol Product meeting. The session is handed over through `mcp-session-access` (the [session handoff spec](https://roamresearch.com/#/app/discourse-graphs/page/kPg_0_-lh)).
 - **Coverage.** Retrieval covers every synced discourse node the space account can read under its current access, including shared nodes that were never imported into the client.

@@ -90,11 +90,11 @@ Carries: `headless-retrieval-api` "Four retrieval operations", "Response envelop
 - [ ] 4.2 Add a request-scoped auth helper. It validates the session token with Supabase Auth, and builds a client that acts as the caller. Verify: integration tests that
   - a missing, invalid or expired token returns 401;
   - a valid session token returns data.
-- [ ] 4.3 Add the four `/api/v1` routes over the group 2 and 3 functions, with the HTTP codes from Decision 8. Search embeds the query on the server after authentication, through an OpenAI helper extracted from `/api/embeddings/openai/small`. That route keeps its behavior. Verify: `pnpm test:integration` in `apps/website` covers each route's success and error cases, the envelope on each, and an embedding failure returning 503.
+- [ ] 4.3 Add the four `/api/internal/v1` routes over the group 2 and 3 functions, with the HTTP codes from Decision 8. Search embeds the query on the server after authentication, through an OpenAI helper extracted from `/api/embeddings/openai/small`. That route keeps its behavior. Verify: `pnpm test:integration` in `apps/website` covers each route's success and error cases, the envelope on each, and an embedding failure returning 503.
 - [ ] 4.4 Enforce complete-or-error responses against a 1 MiB budget, and keep logs to the fields in Decision 8. Verify:
   - an integration test for `result_too_large`;
   - a log capture that contains no `Authorization` header, query text or body.
-- [ ] 4.5 Add retrieval integration tests in `apps/website`. They call the `/api/v1` routes with a handed-over session (`mcp_reader`, the read-only database role), against the local database. A seeding helper writes Roam-style rows (a title, or a title plus description) and Obsidian-style rows (a file-name title, with `filePath` in the title row's metadata). Verify: tests pass for
+- [ ] 4.5 Add retrieval integration tests in `apps/website`. They call the `/api/internal/v1` routes with a handed-over session (`mcp_reader`, the read-only database role), against the local database. A seeding helper writes Roam-style rows (a title, or a title plus description) and Obsidian-style rows (a file-name title, with `filePath` in the title row's metadata). Verify: tests pass for
   - get-node:
     - a readable node;
     - an unreadable node, returning the same `not_found` as a missing one;
@@ -115,7 +115,7 @@ Carries: `headless-retrieval-api` "Four retrieval operations", "Response envelop
     - a private node in another space isn't returned;
     - a node shared from another space is returned;
     - access gained or lost after handoff applies without a new session.
-- [ ] 4.6 Write an internal API reference: a `README` next to the routes for maintainers of the MCP and of the API. It covers each route's input and output, the response envelope, the error codes and HTTP statuses, session auth, and the rule that `/api/v1` changes only additively. Verify: the PR reviewer checks it against the shared Zod schemas.
+- [ ] 4.6 Write an internal API reference: a `README` next to the routes for maintainers of the MCP and of the API. It covers each route's input and output, the response envelope, the error codes and HTTP statuses, session auth, and the rule that `/api/internal/v1` changes only additively. Verify: the PR reviewer checks it against the shared Zod schemas.
 
 ## 5. Local MCP (`apps/mcp`, location proposed)
 
@@ -128,7 +128,7 @@ Carries: `discourse-mcp` "Tools are thin clients of the API" and "Distribution a
   - a second process exits with a clear error;
   - a wrong role stops startup.
 - [ ] 5.4 Implement the four tools.
-  - Each calls one `/api/v1` route with the current session token.
+  - Each calls one `/api/internal/v1` route with the current session token.
   - Each returns structured content plus a compact text form.
   - Each passes API error codes through as tool errors. An unreachable API is `dependency_error`.
   - Every tool carries a read-only annotation, and its input definition is generated from the shared Zod schema.

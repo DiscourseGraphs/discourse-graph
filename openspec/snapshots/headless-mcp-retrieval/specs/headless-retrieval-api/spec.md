@@ -37,12 +37,12 @@ The API SHALL accept a valid session token for a space account. It SHALL reject 
 
 ### Requirement: Versioned contract
 
-The API SHALL serve its operations under a version prefix such as `/api/v1`. Changes within a version SHALL be additive. A breaking change SHALL ship under a new version, alongside the old one.
+The API SHALL serve its operations under a version prefix such as `/api/internal/v1`. Changes within a version SHALL be additive. A breaking change SHALL ship under a new version, alongside the old one.
 
 #### Scenario: An installed MCP after a server change
 
-- **GIVEN** an installed MCP built against `/api/v1`
-- **WHEN** the website deploys a change within `/api/v1`
+- **GIVEN** an installed MCP built against `/api/internal/v1`
+- **WHEN** the website deploys a change within `/api/internal/v1`
 - **THEN** the installed MCP's requests keep working
 
 ### Requirement: Headless retrieval after setup

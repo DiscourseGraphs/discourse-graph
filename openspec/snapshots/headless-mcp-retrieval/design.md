@@ -58,7 +58,7 @@ flowchart LR
   connect -- "saves the session" --> state[("Local state file")]
   agent["Agent client<br/>Claude Desktop, Claude Code, Codex"] -- "stdio" --> mcp["Local MCP"]
   state --- mcp
-  mcp -- "HTTPS + session token" --> api["Retrieval API<br/>apps/website /api/v1"]
+  mcp -- "HTTPS + session token" --> api["Retrieval API<br/>apps/website /api/internal/v1"]
   api --> fns["Retrieval functions<br/>packages/database"]
   fns --> db[("Supabase Postgres<br/>row-level security")]
   api -- "search text only" --> emb["OpenAI embeddings API<br/>turns query text into a vector"]
@@ -87,9 +87,9 @@ flowchart TB
 - **The API holds all retrieval logic.** It is four routes in `apps/website`. They call `packages/database` functions with the caller's session, so row-level security applies.
 - **The MCP** holds a session and maps each tool to one API call. It never reads the database or calls the embeddings service.
 
-**The contract is `/api/v1`** (the versioned route prefix).
+**The contract is `/api/internal/v1`** (the versioned route prefix).
 
-- Installed MCP copies can't be force-updated, so `/api/v1` changes only additively, and a breaking change needs `/api/v2`.
+- Installed MCP copies can't be force-updated, so `/api/internal/v1` changes only additively, and a breaking change needs `/api/internal/v2`.
 - Schema, query and converter fixes behind the API ship by deploying the website, without an MCP release.
 
 **Alternatives:**
@@ -221,7 +221,7 @@ A test lists every function `mcp_reader` can execute and compares the list with 
 - ranks rows by keyword (`websearch_to_tsquery`) and by vector similarity;
 - merges the two rankings with Reciprocal Rank Fusion.
 
-Here it would need two schema additions on `Content` (the text table): a generated full-text column and a GIN index. The search RPC would gain a keyword list and a fusion step. The `/api/v1` search route keeps its inputs, so this is an additive change. Exact words such as names, acronyms and titles would then rank well even when the embedding misses them.
+Here it would need two schema additions on `Content` (the text table): a generated full-text column and a GIN index. The search RPC would gain a keyword list and a fusion step. The `/api/internal/v1` search route keeps its inputs, so this is an additive change. Exact words such as names, acronyms and titles would then rank well even when the embedding misses them.
 
 ### 7. One-hop discourse context
 
@@ -241,12 +241,12 @@ Rules:
 
 ### 8. API contract
 
-| API route                         | MCP tool                | Input                                       |
-| --------------------------------- | ----------------------- | ------------------------------------------- |
-| `GET /api/v1/nodes/{rid}`         | `get_node`              | node `rid`                                  |
-| `POST /api/v1/nodes/search`       | `search_nodes`          | query, optional type `rid`s, optional limit |
-| `GET /api/v1/node-types`          | `get_node_types`        | none                                        |
-| `GET /api/v1/nodes/{rid}/context` | `get_discourse_context` | node `rid`                                  |
+| API route                                  | MCP tool                | Input                                       |
+| ------------------------------------------ | ----------------------- | ------------------------------------------- |
+| `GET /api/internal/v1/nodes/{rid}`         | `get_node`              | node `rid`                                  |
+| `POST /api/internal/v1/nodes/search`       | `search_nodes`          | query, optional type `rid`s, optional limit |
+| `GET /api/internal/v1/node-types`          | `get_node_types`        | none                                        |
+| `GET /api/internal/v1/nodes/{rid}/context` | `get_discourse_context` | node `rid`                                  |
 
 `rid`s (global node IDs) contain `/` and `:`, so they go URL-encoded in the path.
 
@@ -333,7 +333,7 @@ The two 422 errors are told apart by the code in the envelope. Errors are never 
 - [A grant is missing from `mcp_reader`] → Retrieval fails or returns fewer rows. The API integration tests run every operation with a handed-over session, so as `mcp_reader`.
 - [A new read function isn't granted to `mcp_reader`] → Retrieval fails with a permission error once a policy or view starts calling it. The allowlist test and the API integration tests catch this. Add `mcp_reader` to the security model's checklist for new functions.
 - [The MCP depends on the website] → If the website is down, MCP retrieval fails with `dependency_error`, and every call takes one extra network hop. Accepted in exchange for one contract and server-side fixes.
-- [`/api/v1` is pinned by installed copies] → Change it only additively. A breaking change ships as `/api/v2` alongside `v1`.
+- [`/api/internal/v1` is pinned by installed copies] → Change it only additively. A breaking change ships as `/api/internal/v2` alongside `v1`.
 - [Session tokens that can write pass through the website] → The API accepts plugin sessions too. Routes only read, and the `Authorization` header stays out of logs. A leaked token stays valid until it expires, up to one hour.
 - [The state file is readable by any process running as the user] → Accepted for v0, and stated in the setup docs.
 - [One session reads one space] → A user with several spaces adds one MCP entry per space.
