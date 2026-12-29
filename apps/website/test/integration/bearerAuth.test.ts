@@ -91,7 +91,6 @@ describe("bearer authentication", { tags: ["database"] }, () => {
       .single();
     assert(!node.error, node.error?.message);
     nodeId = node.data.id;
-    // Creating a space on a cold local stack can take most of the default 10s.
   }, 30_000);
 
   afterEach(() => {
@@ -140,7 +139,7 @@ describe("bearer authentication", { tags: ["database"] }, () => {
     assert(secret, "SUPABASE_JWT_SECRET is needed to sign an expired token");
     const now = Math.floor(Date.now() / 1000);
     const claims = claimsOf(pluginToken);
-    // Without these two, a refused signature would pass for a refused expiry.
+    // Proves our signature is accepted, so only the expiry can cause the refusal.
     const current = signToken({ ...claims, exp: now + 600 }, secret);
     assert.equal(
       (await authenticate(`Bearer ${current}`)).status,

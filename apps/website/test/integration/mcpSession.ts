@@ -23,7 +23,6 @@ export const signInPluginSession = async (
   return { accessToken: data.session.access_token, client };
 };
 
-// Mirrors handOverSession in packages/database/features/step-definitions/stepdefs.ts.
 export const handOverSession = async ({
   spaceId,
   label,
@@ -35,7 +34,7 @@ export const handOverSession = async ({
   const registered = await client.rpc("register_mcp_session", { label });
   if (registered.error)
     throw new Error(`Registration failed: ${registered.error.message}`);
-  // The token names mcp_reader only once it is reissued after registration.
+  // The role changes to mcp_reader only when the token is reissued.
   const { data, error } = await client.auth.refreshSession();
   if (error || !data.session)
     throw new Error(`Refresh failed: ${error?.message}`);

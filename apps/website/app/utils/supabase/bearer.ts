@@ -18,15 +18,12 @@ const TOKEN_REFUSAL_CODES = [
   "user_not_found",
 ];
 
-// Not the HTTP status: a gateway 401 for a wrong publishable key says nothing about the token.
+// Not the HTTP status: a wrong publishable key can also return 401.
 const isTokenRefusal = (error: AuthError): boolean =>
   isAuthSessionMissingError(error) ||
   TOKEN_REFUSAL_CODES.includes(error.code ?? "");
 
-/**
- * Returns a client that queries as the holder of the request's bearer token.
- * Throws when Supabase Auth can't check the token, so an outage isn't reported as a bad token.
- */
+/** Throws when Supabase Auth can't check the token, so an outage isn't reported as a bad token. */
 export const authenticateBearer = async (
   request: Request,
 ): Promise<BearerAuth> => {
@@ -51,7 +48,7 @@ export const authenticateBearer = async (
     },
   );
 
-  // Not getClaims: it can verify the signature locally, which accepts a signed-out session.
+  // Not getClaims: it may skip the Auth server, so a signed-out session's token would still pass.
   const { data, error } = await client.auth.getUser(token);
   if (error) {
     if (isTokenRefusal(error)) return { status: "unauthenticated" };
