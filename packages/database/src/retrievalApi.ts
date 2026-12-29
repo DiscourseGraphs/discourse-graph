@@ -31,6 +31,13 @@ export type GetDiscourseContextInput = z.infer<
   typeof getDiscourseContextInputSchema
 >;
 
+// Not strict: installed MCPs must still parse fields added to /api/internal/v1 later.
+export const getNodeTypesOutputSchema = z.object({
+  nodeTypes: z.array(z.object({ rid: z.string(), name: z.string() })),
+});
+
+export type GetNodeTypesOutput = z.infer<typeof getNodeTypesOutputSchema>;
+
 export const retrievalErrorCodeSchema = z.enum([
   "unauthenticated",
   "not_found",

@@ -7,6 +7,7 @@ import {
   getDiscourseContextInputSchema,
   getNodeInputSchema,
   getNodeTypesInputSchema,
+  getNodeTypesOutputSchema,
   retrievalErrorCodeSchema,
   retrievalResponseSchema,
   searchNodesInputSchema,
@@ -206,5 +207,31 @@ describe("retrievalResponseSchema", () => {
     { requestId: "req-1" },
   ])("rejects %j", (response) => {
     expect(schema.safeParse(response).success).toBe(false);
+  });
+});
+
+describe("getNodeTypesOutputSchema", () => {
+  it.each([
+    { nodeTypes: [] },
+    { nodeTypes: [{ rid: typeRid, name: "Claim" }] },
+  ])("accepts %j", (output) => {
+    expect(getNodeTypesOutputSchema.parse(output)).toEqual(output);
+  });
+
+  it("ignores fields added to the output or a node type later", () => {
+    expect(
+      getNodeTypesOutputSchema.parse({
+        nodeTypes: [{ rid: typeRid, name: "Claim", added: true }],
+        added: true,
+      }),
+    ).toEqual({ nodeTypes: [{ rid: typeRid, name: "Claim" }] });
+  });
+
+  it.each([
+    {},
+    { nodeTypes: [{ name: "Claim" }] },
+    { nodeTypes: [{ rid: typeRid }] },
+  ])("rejects %j", (output) => {
+    expect(getNodeTypesOutputSchema.safeParse(output).success).toBe(false);
   });
 });
