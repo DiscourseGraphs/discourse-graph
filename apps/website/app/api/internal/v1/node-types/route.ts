@@ -17,7 +17,13 @@ const errorResponse = (
 ): NodeTypesResponse =>
   NextResponse.json(
     { requestId, error },
-    { status: RETRIEVAL_ERROR_HTTP_STATUS[error.code] },
+    {
+      status: RETRIEVAL_ERROR_HTTP_STATUS[error.code],
+      headers:
+        error.code === "unauthenticated"
+          ? { "WWW-Authenticate": "Bearer" }
+          : undefined,
+    },
   );
 
 export const GET = async (request: Request): Promise<NodeTypesResponse> => {

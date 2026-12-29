@@ -52,6 +52,7 @@ const callRoute = async (accessToken?: string) => {
   const text = await response.text();
   return {
     status: response.status,
+    headers: response.headers,
     text,
     body: responseSchema.parse(JSON.parse(text)),
   };
@@ -230,8 +231,9 @@ describe("GET /api/internal/v1/node-types", { tags: ["database"] }, () => {
   });
 
   it("returns 401 and no data without a token", async () => {
-    const { status, body } = await callRoute();
+    const { status, headers, body } = await callRoute();
     assert.equal(status, 401);
+    assert.equal(headers.get("WWW-Authenticate"), "Bearer");
     assert.equal(body.error?.code, "unauthenticated");
     assert(!("data" in body));
   });
