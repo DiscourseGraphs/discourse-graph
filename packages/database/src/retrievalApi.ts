@@ -57,7 +57,7 @@ export type RetrievalResponse<T> =
   | { requestId: string; data: T; error?: never }
   | { requestId: string; error: RetrievalError; data?: never };
 
-// Not the enum: installed MCPs must still parse error codes added to /api/v1 later.
+// Not the enum: installed MCPs must still parse error codes added to /api/internal/v1 later.
 export const retrievalErrorSchema = z.object({
   code: z.string(),
   message: z.string(),
