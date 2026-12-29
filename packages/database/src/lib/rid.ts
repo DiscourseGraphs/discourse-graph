@@ -49,8 +49,7 @@ const isSpaceUri = (value: string): boolean => {
   );
 };
 
-// ridToSpaceUriAndLocalId never throws: a malformed rid yields a space URI or local id
-// that can't exist, so both parts are checked.
+// ridToSpaceUriAndLocalId never throws on a malformed rid, so check the parts it returns.
 export const isWellFormedRid = (value: string): boolean => {
   if (!isRid(value)) return false;
   const { spaceUri, sourceLocalId } = ridToSpaceUriAndLocalId(value);

@@ -5,7 +5,7 @@ const ridSchema = z
   .string()
   .refine(isWellFormedRid, "Must be a node or type rid");
 
-// Refinements stay on fields so each object's `.shape` can define an MCP tool input.
+// MCP tool inputs use `.shape`, which drops object-level refinements.
 export const getNodeInputSchema = z.object({ rid: ridSchema }).strict();
 
 export const searchNodesInputSchema = z
@@ -53,12 +53,11 @@ export const RETRIEVAL_ERROR_HTTP_STATUS = {
 
 export type RetrievalError = { code: RetrievalErrorCode; message: string };
 
-// What the API sends. Clients parse with retrievalResponseSchema, which accepts more.
 export type RetrievalResponse<T> =
   | { requestId: string; data: T; error?: never }
   | { requestId: string; error: RetrievalError; data?: never };
 
-// An installed MCP must survive additive /api/v1 changes, so parsing allows new fields and codes.
+// Not the enum: installed MCPs must still parse error codes added to /api/v1 later.
 export const retrievalErrorSchema = z.object({
   code: z.string(),
   message: z.string(),
