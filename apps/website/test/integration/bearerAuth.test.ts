@@ -23,7 +23,7 @@ const serviceClient = () =>
 
 const authenticate = (authorization?: string): Promise<BearerAuth> =>
   authenticateBearer(
-    new Request("http://localhost/api/v1/test", {
+    new Request("http://localhost/api/internal/v1/test", {
       headers: authorization === undefined ? {} : { authorization },
     }),
   );
