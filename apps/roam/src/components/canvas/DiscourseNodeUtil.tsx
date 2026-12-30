@@ -107,6 +107,13 @@ const getRelationIds = () =>
     ),
   );
 
+// https://github.com/tldraw/tldraw/blob/v2.3.0/packages/tldraw/src/lib/shapes/image/ImageShapeUtil.tsx#L31
+export const getDataUriFromUrl = async (url: string): Promise<string> => {
+  const response = await fetch(url);
+  const blob = await response.blob();
+  return FileHelpers.blobToDataUrl(blob);
+};
+
 export const createNodeShapeTools = (
   nodes: DiscourseNode[],
 ): TLStateNodeConstructor[] => {
@@ -406,13 +413,7 @@ export class DiscourseNodeUtil extends BaseBoxShapeUtil<DiscourseNodeShape> {
     let offsetY;
     let imageElement = null;
     if (props.imageUrl) {
-      // https://github.com/tldraw/tldraw/blob/v2.3.0/packages/tldraw/src/lib/shapes/image/ImageShapeUtil.tsx#L31
-      const getDataURIFromURL = async (url: string): Promise<string> => {
-        const response = await fetch(url);
-        const blob = await response.blob();
-        return FileHelpers.blobToDataUrl(blob);
-      };
-      const src = await getDataURIFromURL(props.imageUrl);
+      const src = await getDataUriFromUrl(props.imageUrl);
       const { width: imageWidth, height: imageHeight } = await loadImage(src);
       const aspectRatio = imageWidth / imageHeight;
       const svgImageHeight = props.w / aspectRatio;
