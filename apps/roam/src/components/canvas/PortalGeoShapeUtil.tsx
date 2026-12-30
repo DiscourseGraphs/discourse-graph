@@ -1,6 +1,7 @@
 import React from "react";
 import { colord } from "colord";
 import {
+  Box,
   defaultShapeUtils,
   Editor,
   GeoShapeUtil,
@@ -18,29 +19,93 @@ import getPleasingColors, {
 import {
   COLOR_PALETTE,
   DEFAULT_STYLE_PROPS,
+  getDataUriFromUrl,
 } from "~/components/canvas/DiscourseNodeUtil";
 import { enterPage, getPortalTargetId, getPortalTitle } from "./nestedPages";
+import { getPreviewBoxes, PreviewBox, wrapLabel } from "./portalPreview";
 
 // Matches `h-10` on the title bar button.
 const HEADER_HEIGHT = 40;
 const PADDING = 8;
 const CORNER_RADIUS = 8;
+// Average glyph width of the label font, relative to its size.
+const CHAR_WIDTH = 0.55;
+const LINE_HEIGHT = 1.2;
+const UNCROPPED = { topLeft: { x: 0, y: 0 }, bottomRight: { x: 1, y: 1 } };
 
 type PortalView = {
   width: number;
   height: number;
   title: string;
   colors: PleasingColorScheme;
+  boxes: PreviewBox[];
 };
 
 const getPortalView = (editor: Editor, shape: TLGeoShape): PortalView => {
   const { w, h } = editor.getShapeGeometry(shape).bounds;
+  const targetId = getPortalTargetId(shape);
+  const container = new Box(
+    PADDING,
+    HEADER_HEIGHT + PADDING,
+    Math.max(0, w - PADDING * 2),
+    Math.max(0, h - HEADER_HEIGHT - PADDING * 2),
+  );
   return {
     width: w,
     height: h,
     title: getPortalTitle(editor, shape),
     colors: getPleasingColors(colord(COLOR_PALETTE[shape.props.color])),
+    boxes: targetId
+      ? getPreviewBoxes({ editor, pageId: targetId, container })
+      : [],
   };
+};
+
+const PreviewBoxSvg = ({ box }: { box: PreviewBox }): JSX.Element => {
+  const { x, y, w, h } = box.bounds;
+  const fontSize = Math.min(11, Math.max(6, h * 0.3));
+  const lineHeight = fontSize * LINE_HEIGHT;
+  const lines = wrapLabel({
+    text: box.label,
+    maxChars: Math.floor(w / (fontSize * CHAR_WIDTH)),
+    // One line keeps the image visible.
+    maxLines: box.imageUrl ? 1 : Math.floor(h / lineHeight),
+  });
+  const labelY = box.imageUrl ? h - lineHeight : 0;
+  const { fullBounds } = box;
+  const { topLeft, bottomRight } = box.crop ?? UNCROPPED;
+  const imageWidth = fullBounds.w / (bottomRight.x - topLeft.x);
+  const imageHeight = fullBounds.h / (bottomRight.y - topLeft.y);
+  return (
+    // Clips an image that is cropped or partly hidden by a frame. tldrawStyles
+    // makes every canvas svg overflow.
+    <svg x={x} y={y} width={w} height={h} style={{ overflow: "hidden" }}>
+      <rect width={w} height={h} rx={2} fill={box.fill} stroke={box.stroke} />
+      {box.imageUrl && (
+        <image
+          href={box.imageUrl}
+          x={fullBounds.x - x - topLeft.x * imageWidth}
+          y={fullBounds.y - y - topLeft.y * imageHeight}
+          width={imageWidth}
+          height={imageHeight}
+        />
+      )}
+      {box.imageUrl && lines.length > 0 && (
+        <rect y={labelY} width={w} height={lineHeight} fill={box.fill} />
+      )}
+      {lines.map((line, i) => (
+        <text
+          key={i}
+          x={2}
+          y={labelY + i * lineHeight + fontSize}
+          fontSize={fontSize}
+          fill={box.textColor}
+        >
+          {line}
+        </text>
+      ))}
+    </svg>
+  );
 };
 
 // The canvas and exports both draw this, so they can't show different things.
@@ -49,6 +114,7 @@ const PortalSvg = ({
   height,
   title,
   colors,
+  boxes,
 }: PortalView): JSX.Element => (
   <g fontFamily={DEFAULT_STYLE_PROPS.fontFamily}>
     <rect
@@ -76,6 +142,9 @@ const PortalSvg = ({
         {title}
       </text>
     </svg>
+    {boxes.map((box) => (
+      <PreviewBoxSvg key={box.id} box={box} />
+    ))}
   </g>
 );
 
@@ -158,13 +227,27 @@ class PortalGeoShapeUtil extends GeoShapeUtil {
 
   override toSvg(shape: TLGeoShape, ctx: SvgExportContext): GeoElement {
     if (!getPortalTargetId(shape)) return super.toSvg(shape, ctx);
-    const element = (
+    // GeoShapeUtil declares a synchronous toSvg, but tldraw awaits the result.
+    return this.portalToSvg(shape) as unknown as GeoElement;
+  }
+
+  private async portalToSvg(shape: TLGeoShape): Promise<JSX.Element> {
+    const view = getPortalView(this.editor, shape);
+    const boxes = await Promise.all(
+      view.boxes.map(async (box) => ({
+        ...box,
+        // An unreachable image leaves its box blank instead of failing the export.
+        imageUrl:
+          box.imageUrl &&
+          (await getDataUriFromUrl(box.imageUrl).catch(() => undefined)),
+      })),
+    );
+    return (
       // The exporter scales the result by the shape's scale.
       <g transform={`scale(${1 / shape.props.scale})`}>
-        <PortalSvg {...getPortalView(this.editor, shape)} />
+        <PortalSvg {...view} boxes={boxes} />
       </g>
     );
-    return element as GeoElement;
   }
 }
 

@@ -28,6 +28,7 @@ vi.mock("~/components/canvas/DiscourseNodeUtil", () => ({
   DEFAULT_STYLE_PROPS: {},
 }));
 vi.mock("~/utils/calcCanvasNodeSizeAndImg", () => ({ default: vi.fn() }));
+vi.mock("~/components/canvas/portalPreview", () => ({}));
 
 // jsdom has no matchMedia, which Editor reads for the color scheme.
 vi.stubGlobal(
