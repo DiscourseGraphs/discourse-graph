@@ -2108,6 +2108,16 @@ export type Database = {
         };
         Returns: boolean;
       };
+      get_node_link: {
+        Args: { source_local_id: string; space_id: number };
+        Returns: Database["public"]["CompositeTypes"]["node_link_state"][];
+        SetofOptions: {
+          from: "*";
+          to: "node_link_state";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       get_secret_token: { Args: { token: string }; Returns: Json };
       get_space_anonymous_email: {
         Args: {
@@ -2165,6 +2175,10 @@ export type Database = {
         Returns: boolean;
       };
       is_mcp_session: { Args: Record<PropertyKey, never>; Returns: boolean };
+      list_link_shared_node_ids: {
+        Args: { space_id: number };
+        Returns: string[];
+      };
       match_content_embeddings: {
         Args: {
           current_document_id?: number;
@@ -2228,6 +2242,7 @@ export type Database = {
         };
         Returns: string;
       };
+      read_node_link: { Args: { link_key: string }; Returns: Json };
       register_mcp_session: { Args: { label: string }; Returns: undefined };
       rid_or_local_id_to_concept_db_id: {
         Args: { default_space_id: number; rid: string };
@@ -2278,6 +2293,16 @@ export type Database = {
               isSetofReturn: true;
             };
           };
+      set_node_link_enabled: {
+        Args: { enabled: boolean; source_local_id: string; space_id: number };
+        Returns: Database["public"]["CompositeTypes"]["node_link_state"][];
+        SetofOptions: {
+          from: "*";
+          to: "node_link_state";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       upsert_account_in_space: {
         Args: {
           local_account: Database["public"]["CompositeTypes"]["account_local_input"];
@@ -2469,6 +2494,11 @@ export type Database = {
       inline_embedding_input: {
         model: string | null;
         vector: number[] | null;
+      };
+      node_link_state: {
+        enabled: boolean | null;
+        link_key: string | null;
+        has_link: boolean | null;
       };
     };
   };

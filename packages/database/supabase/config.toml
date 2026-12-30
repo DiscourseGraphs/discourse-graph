@@ -61,6 +61,7 @@ schema_paths = [
     './schemas/concept.sql',
     './schemas/contributor.sql',
     './schemas/sync.sql',
+    './schemas/node_link_share.sql',
     './schemas/mcp_reader.sql',
 ]
 

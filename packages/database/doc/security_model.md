@@ -11,7 +11,7 @@ Supabase sends every API request as one of four Postgres roles:
 - `service_role`: the server key. It bypasses row-level security. Edge functions such as `create-space` use it; clients never get it.
 - `mcp_reader`: a session that a plugin handed over to an MCP. It is logged in as the space account, so it reads what that account reads, but it can't write (see [The `mcp_reader` role](#the-mcp_reader-role)).
 
-`anon` reads only what is public: resources granted to the everyone pseudo-user (see [Public access](#public-access)).
+`anon` reads only what is public: resources granted to the everyone pseudo-user (see [Public access](#public-access)). It can also open a single node with the key of its share link (see [Sharing a node by link](#sharing-a-node-by-link)).
 
 ## How access is enforced
 
@@ -39,6 +39,30 @@ Two helpers list the caller's uids, and a policy must pick the right one:
 An account that the caller reaches only through a public grant shows in `my_accounts` as `anonymous #<id>`.
 
 Known gap: the `SpaceAccess` and `LocalAccess` select policies still use `my_space_ids('reader')`, so in a space published at `reader` level every logged-in user can list who has access. Issue candidate: [Readers of a space can list who else has access to it](https://roamresearch.com/#/app/discourse-graphs/page/jzinnZmMa). Such a space also shows its `ResourceAccess` rows to everyone, on purpose: it needs no other grants.
+
+### Sharing a node by link
+
+An editor of a space can turn on a link to one node. Whoever has the link can read that node without logging in, and turning the link on helps nobody else find the node (ENG-2608). This is not public access: it adds no `SpaceAccess` or `ResourceAccess` row, so the policies, the `my_*` views and search don't know about it.
+
+The links are in `dg_private.node_link_share`, one row per node, with a random key and an on/off flag. `dg_private` is for tables that clients must not reach:
+
+- It is not in `[api] schemas` in `config.toml`, so PostgREST doesn't serve it. Keep it out.
+- `base.sql` gives client roles default privileges in `public` only, and revokes `PUBLIC` from new functions in every schema. So client roles, `service_role` included, get nothing on what is created here. Grant them nothing, not even `USAGE` on the schema.
+- Its tables enable RLS and have no policy, so a grant made by mistake still shows no rows, except to `service_role`.
+
+Clients go through four `SECURITY DEFINER` functions:
+
+- `get_node_link`, `set_node_link_enabled` and `list_link_shared_node_ids` are for `authenticated`, and require editor access to the space. The list leaves out the keys.
+- `read_node_link` is for `anon`. It returns the title, body and content type of the node that a key opens. The body is as stored, so whoever has the key can read an Obsidian note's properties, even though the web page hides them.
+
+Rules that a change to them must keep:
+
+- The key is the only thing that protects the node. Keep it out of logs and error messages, and show it only to editors.
+- `read_node_link` returns the same `null` whether the key is malformed, unknown or turned off, or its node can't be shown.
+- Only instance nodes can be shared. `read_node_link` checks this again, because a node can become a schema or a relation after its link was turned on.
+- Turning a link off keeps its row and key, and so does deleting the node, so the same link works again later. Only deleting the space deletes the row.
+
+`features/nodeLinkShare.feature` checks all but the first rule, and that no client role has a privilege in `dg_private`.
 
 ### Policies that read `LocalAccess`
 
@@ -110,6 +134,8 @@ The schema files declare only the exceptions to these defaults, next to the obje
 4. A `SECURITY DEFINER` function that clients can call must check the caller's access itself, because it skips RLS. Don't rely on capping a permission with `least(...)`: `LEAST` ignores NULL, so a caller with no access (NULL) gets the other argument.
 5. A helper that clients can call may reveal only facts about the caller, facts about resources the caller can read, or facts about identities whose owner made them public.
 
+`read_node_link` has no caller to check for rules 4 and 5: whoever has the key may read the node.
+
 One helper doesn't follow rule 5 yet. `file_exists` says whether any space holds a file with a given hash; the caller must already know the hash.
 
 ### Functions `anon` can execute
@@ -121,6 +147,7 @@ One helper doesn't follow rule 5 yet. `file_exists` says whether any space holds
 | `my_identity_accounts` | Public access: the `my_accounts` view and the account helpers                                                                                                                            |
 | `my_space_ids`         | `Space` select policy; `anon` can read `Space`. Public access: the `my_*` views and the other select policies                                                                            |
 | `file_access`          | Public access: the storage read policy on the `assets` bucket                                                                                                                            |
+| `read_node_link`       | [Sharing a node by link](#sharing-a-node-by-link): the website opens a link without a login. The key is a random UUID                                                                    |
 | `mcp_guard`            | PostgREST runs it before every request, as the request's role. It doesn't write, and `anon` tokens have no `session_id`, so it returns at once                                           |
 
 All other `SECURITY DEFINER` functions, and the functions that write, are executable by `authenticated` only. Trigger functions, and `is_last_local_reference` (which only triggers call), are executable by neither role.
@@ -195,7 +222,8 @@ It flags any view that bypasses RLS, any view that reads `auth.users`, any polic
 - The other eight `my_*` views (`security_definer_view`). This is the speed workaround described above.
 - `accounts_in_my_partial_spaces` (`security_definer_view`). It runs as its owner on purpose, to read `LocalAccess` below `reader` (see above). It stays.
 - `anon_security_definer_function_executable` for the `SECURITY DEFINER` functions in the table above.
-- `authenticated_security_definer_function_executable` for the policy helpers and for the functions that clients call directly: `create_account_in_space`, `upsert_accounts_in_space`, `file_exists`, `create_secret_token`, `get_secret_token`, `accept_group_invitation`, `register_mcp_session` (the plugin's handoff helper registers the new session with it). Also for `upsert_account_in_space`: no client calls it, but `upsert_content` and `upsert_documents` run as the caller, so the caller needs `EXECUTE`.
+- `authenticated_security_definer_function_executable` for the policy helpers and for the functions that clients call directly: `create_account_in_space`, `upsert_accounts_in_space`, `file_exists`, `create_secret_token`, `get_secret_token`, `accept_group_invitation`, `register_mcp_session` (the plugin's handoff helper registers the new session with it), `get_node_link`, `set_node_link_enabled`, `list_link_shared_node_ids`. Also for `upsert_account_in_space`: no client calls it, but `upsert_content` and `upsert_documents` run as the caller, so the caller needs `EXECUTE`.
+- `dg_private.node_link_share` has RLS and no policy (`rls_enabled_no_policy`, at info level). No client role may read or write it directly (see [Sharing a node by link](#sharing-a-node-by-link)).
 
 ### Performance advisor
 
@@ -211,6 +239,7 @@ Any other finding from either advisor is new, and should be fixed or added here 
 ## Checklist for changes
 
 - New table: enable RLS, because `authenticated` can read and write it by default. Write policies for each operation, and grant `anon` only what anonymous readers need. Add visibility scenarios to `features/`, like `features/conceptAccess.feature`.
+- New table that clients must not reach directly: put it in `dg_private`, enable RLS without a policy, and grant client roles nothing.
 - New policy: wrap calls that don't depend on the row in `(SELECT ...)`. Write `(SELECT auth.uid())`, not `auth.uid()`. Don't pass a row column to a helper that sets `search_path`. If the policy reads another table directly, remember that table's own select policy filters what it sees.
 - New `PlatformAccount` column: decide whether clients may read or write it, and add it to the per-column grants if so.
 - New `SECURITY DEFINER` function: set `search_path = ''`, check the caller's access inside it (rule 4), grant it only to the roles that call it, and add a comment saying who that is.
@@ -241,3 +270,4 @@ Any other finding from either advisor is new, and should be fixed or added here 
 - ENG-2566: the `mcp_session` registry of handed-over sessions.
 - ENG-2528: the access token hook that gives handed-over sessions `mcp_reader`, the `mcp_guard` pre-request check, and the Storage write policies' `is_mcp_session()` check.
 - ENG-2527: password changes require the current password, so a handed-over session can't replace the space login.
+- ENG-2608: the private schema `dg_private`, and sharing a node by link.
