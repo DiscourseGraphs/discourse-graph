@@ -8,6 +8,7 @@ import {
 import type { OnloadArgs } from "roamjs-components/types";
 import calcCanvasNodeSizeAndImg from "~/utils/calcCanvasNodeSizeAndImg";
 import { DISCOURSE_NODE_SHAPE_TYPE } from "./DiscourseNodeUtil";
+import { getPortalTargetId } from "./nestedPages";
 
 const TEXT_SHAPE_TYPES = ["text", "geo", "note"];
 
@@ -16,6 +17,8 @@ export const getShapeText = (shape: TLShape): string =>
 
 export const isConvertibleShape = (shape?: TLShape | null): boolean => {
   if (!shape || shape.isLocked) return false;
+  // Converting replaces the shape, which would strand the portal's target page.
+  if (getPortalTargetId(shape)) return false;
   if (shape.type === "image") return true;
   if (!TEXT_SHAPE_TYPES.includes(shape.type)) return false;
   // Geo and note shapes convert only when they carry text.

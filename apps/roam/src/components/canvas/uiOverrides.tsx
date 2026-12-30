@@ -35,6 +35,7 @@ import {
   ZoomToFitMenuItem,
   ZoomToSelectionMenuItem,
   useEditor,
+  useToasts,
   useValue,
   TldrawUiDialogHeader,
   TldrawUiDialogTitle,
@@ -75,6 +76,8 @@ import DiscourseGraphPanel from "./DiscourseToolPanel";
 import type { CanvasNodeShortcuts } from "~/components/settings/utils/zodSchema";
 import { CustomDefaultToolbar } from "./CustomDefaultToolbar";
 import { CustomStylePanel } from "./CustomStylePanel";
+import { NestedPageHelperButtons } from "./NestedPageHelperButtons";
+import { createPortal } from "./nestedPages";
 import { renderModifyNodeDialog } from "~/components/ModifyNodeDialog";
 import { CanvasSyncMode } from "./canvasSyncMode";
 import { getPersonalSetting } from "~/components/settings/utils/accessors";
@@ -396,6 +399,7 @@ export const CustomContextMenu = ({
   allNodes: DiscourseNode[];
 }) => {
   const editor = useEditor();
+  const { addToast } = useToasts();
   const selectedShape = useValue(
     "selectedShape",
     () => editor.getOnlySelectedShape(),
@@ -431,6 +435,23 @@ export const CustomContextMenu = ({
   return (
     <DefaultContextMenu>
       <DefaultContextMenuContent />
+      <TldrawUiMenuGroup id="portal-group">
+        <TldrawUiMenuItem
+          id="create-portal"
+          label="Create sub-canvas portal"
+          onSelect={() => {
+            if (createPortal(editor)) {
+              posthog.capture("Canvas: Portal Created");
+              return;
+            }
+            addToast({
+              title: "Cannot create a sub-canvas portal",
+              description: "This canvas has reached its page or shape limit.",
+              severity: "error",
+            });
+          }}
+        />
+      </TldrawUiMenuGroup>
       {shareableResults.length > 0 && (
         <TldrawUiMenuGroup id="share-data-group">
           <TldrawUiMenuItem
@@ -524,6 +545,7 @@ export const createUiComponents = ({
 }): TLUiComponents => {
   return {
     StylePanel: CustomStylePanel,
+    HelperButtons: NestedPageHelperButtons,
     Toolbar: (props) => {
       const tools = useTools();
       return (

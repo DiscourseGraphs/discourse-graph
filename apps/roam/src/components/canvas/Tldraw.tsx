@@ -25,7 +25,6 @@ import {
   TldrawUi,
   defaultBindingUtils,
   defaultShapeTools,
-  defaultShapeUtils,
   defaultTools,
   useEditor,
   VecModel,
@@ -57,6 +56,7 @@ import tldrawStyles from "./tldrawStyles";
 import { DragHandleOverlay } from "./overlays/DragHandleOverlay";
 import { ImageConvertOverlay } from "./overlays/ImageConvertOverlay";
 import { TextLinkOverlay } from "./overlays/TextLinkOverlay";
+import { defaultShapeUtilsWithPortals } from "./PortalGeoShapeUtil";
 import { hasAcceptedRelationSchema, isDiscourseNodeShape } from "./canvasUtils";
 import getDiscourseNodes, { DiscourseNode } from "~/utils/getDiscourseNodes";
 import getDiscourseRelations, {
@@ -1364,7 +1364,7 @@ const TldrawCanvasShared = ({
             // instanceId={initialState.instanceId}
             autoFocus={false}
             initialState="select"
-            shapeUtils={[...defaultShapeUtils, ...customShapeUtils]}
+            shapeUtils={[...defaultShapeUtilsWithPortals, ...customShapeUtils]}
             tools={[...defaultTools, ...defaultShapeTools, ...customTools]}
             bindingUtils={[...defaultBindingUtils, ...customBindingUtils]}
             components={editorComponents}
