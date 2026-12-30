@@ -10,8 +10,10 @@ export const getNodeInputSchema = z.object({ rid: ridSchema }).strict();
 
 export const searchNodesInputSchema = z
   .object({
+    // Any 2000 characters fit the embedding model's 8192-token input limit.
     query: z
       .string()
+      .max(2000)
       .refine((query) => query.trim().length > 0, "Query must not be blank"),
     types: z.array(ridSchema).min(1).optional(),
     limit: z.number().int().min(1).max(30).default(10),

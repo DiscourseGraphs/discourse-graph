@@ -51,9 +51,10 @@ const isSpaceUri = (value: string): boolean => {
 
 // ridToSpaceUriAndLocalId never throws on a malformed rid, so check the parts it returns.
 export const isWellFormedRid = (value: string): boolean => {
-  if (!isRid(value)) return false;
+  // Postgres text can't hold a null character, so a lookup would error instead of missing.
+  if (!isRid(value) || value.includes("\0")) return false;
   const { spaceUri, sourceLocalId } = ridToSpaceUriAndLocalId(value);
   // The decoder reads "orn:https://..." as a Web space.
   if (value.startsWith("orn:") && spaceUri.startsWith("https://")) return false;
-  return sourceLocalId !== "" && isSpaceUri(spaceUri);
+  return sourceLocalId.trim() !== "" && isSpaceUri(spaceUri);
 };

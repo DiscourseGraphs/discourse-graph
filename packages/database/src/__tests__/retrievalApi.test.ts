@@ -43,6 +43,12 @@ describe("rid inputs", () => {
     "orn:obsidian.note:",
     "orn:obsidian.note:/node-1",
     "orn:obsidian.note:vault-a/",
+    "orn:obsidian.note:vault-a/ ",
+    "orn:obsidian.note:vault-a/\t\n",
+    "orn:obsidian.note:vault-a/node\0-1",
+    "orn:obsidian.note:vault\0-a/node-1",
+    "https://example.org/space/ ",
+    "https://example.org/space/node\0-1",
     "orn:my-app.note:vault-a/node-1",
     "obsidian:vault-a/node-1",
     "orn:https://roamresearch.com/#/app/graph/uid",
@@ -79,6 +85,14 @@ describe("searchNodesInputSchema", () => {
 
   it.each(["", "   ", "\n\t"])("rejects the blank query %j", (query) => {
     expect(searchNodesInputSchema.safeParse({ query }).success).toBe(false);
+  });
+
+  it("accepts a query of 2000 characters and rejects a longer one", () => {
+    const query = "a".repeat(2000);
+    expect(searchNodesInputSchema.safeParse({ query }).success).toBe(true);
+    expect(
+      searchNodesInputSchema.safeParse({ query: `${query}a` }).success,
+    ).toBe(false);
   });
 
   it("accepts a list of type rids", () => {
