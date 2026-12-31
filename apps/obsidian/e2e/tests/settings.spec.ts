@@ -6,6 +6,7 @@ import {
   readPluginData,
   readVaultFile,
   runCommand,
+  setNodesFolder,
   settingRow,
   submitNodeModal,
 } from "../support/actions";
@@ -137,22 +138,7 @@ test.describe("General settings", () => {
     step,
   }) => {
     await step("Set the default discourse nodes folder", async () => {
-      const settings = await openPluginSettings(page, "General");
-      const input = settingRow(
-        settings,
-        "Default discourse nodes folder path",
-      ).locator("input");
-      await input.fill("Graph/Nodes");
-      await input.blur();
-      await expect
-        .poll(() =>
-          readVaultFile(
-            obsidian,
-            ".obsidian/plugins/discourse-graphs/data.json",
-          ),
-        )
-        .toMatch(/"nodesFolderPath":\s*"Graph\/Nodes"/);
-      await closeSettings(page);
+      await setNodesFolder(obsidian, "Graph/Nodes");
     });
     await step("Create a claim: it lands in that folder", async () => {
       await runCommand(page, "Create discourse node");

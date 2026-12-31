@@ -2,6 +2,11 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 
 const args = process.argv.slice(2).filter((arg) => arg !== "--");
+if (args.some((arg) => /^(--output|--config|-c|--reporter)(=|$)/.test(arg)))
+  throw new Error(
+    "Use DG_E2E_RESULTS for output. Playwright output, config and reporter overrides are disabled.",
+  );
+delete process.env.TEST_WORKER_INDEX;
 const build = args.indexOf("--build");
 if (build !== -1) {
   const folder = args.splice(build, 2)[1];

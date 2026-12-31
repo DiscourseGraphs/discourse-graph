@@ -4,6 +4,7 @@ import {
   discourseContext,
   editorLine,
   expectNotice,
+  expectNodeOnDisk,
   isObsidianAtLeast,
   nodeModal,
   openDiscourseContext,
@@ -58,10 +59,22 @@ test.describe("Discourse Context panel", () => {
     });
 
     await step("Remove the relation", async () => {
-      await context.getByTitle("Delete relationship").click();
+      await addRelation(context, {
+        relation: "opposes",
+        search: "Heat",
+        node: CLAIM,
+      });
+      await expectNotice(page, "Successfully added opposes");
+      await context
+        .locator("li")
+        .filter({ hasText: "supports" })
+        .getByTitle("Delete relationship")
+        .click();
       await expectNotice(page, "Successfully removed supports");
-      await expect(context).not.toContainText("Current Relationships");
-      await expect.poll(() => readRelations(obsidian)).toEqual([]);
+      await expect(context).toContainText("opposes");
+      await expect
+        .poll(() => readRelations(obsidian))
+        .toEqual([{ source: EVIDENCE, type: "rel_opp", destination: CLAIM }]);
     });
   });
 
@@ -241,6 +254,11 @@ test.describe("Relate a node while creating it", () => {
   test.use({
     vaultFiles: {
       ...LITERATURE_VAULT,
+      "relations.json": JSON.stringify({
+        version: 1,
+        lastModified: 0,
+        relations: {},
+      }),
       [`${SOURCE}.md`]:
         "---\nnodeTypeId: node_src\n---\nFirst line\n\nCover fell by half\n",
     },
@@ -308,6 +326,10 @@ test.describe("Relate a node while creating it", () => {
           .poll(() => readVaultFile(obsidian, `${SOURCE}.md`))
           .toContain("[[EVD - Cover fell by half]]");
         // The dialog closes only after a relation is saved, so this is final.
+        await expectNodeOnDisk(obsidian, {
+          file: "EVD - Cover fell by half.md",
+          type: "Evidence",
+        });
         expect(readRelations(obsidian)).toEqual([]);
       });
     },

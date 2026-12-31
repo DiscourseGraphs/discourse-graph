@@ -3,7 +3,6 @@ import { expect, knownBug, test } from "../support/fixtures";
 import {
   addRelation,
   canvasNode,
-  closeSettings,
   countStrokes,
   discourseContext,
   dragNoteToCanvas,
@@ -13,7 +12,6 @@ import {
   openDiscourseContext,
   openNewCanvas,
   openNote,
-  openPluginSettings,
   quitObsidian,
   quitObsidianAtOnce,
   readCanvas,
@@ -25,7 +23,7 @@ import {
   readVault,
   readVaultFile,
   runCommand,
-  settingRow,
+  setNodesFolder,
   submitNodeModal,
   writeVaultFile,
 } from "../support/actions";
@@ -193,6 +191,7 @@ test.describe("Nothing gets lost", () => {
     await step("Add a relation while the file is damaged", async () => {
       await openNote(again.page, `${EVIDENCE}.md`);
       await openDiscourseContext(again.page);
+      expect(readVaultFile(again, "relations.json")).toBe(damaged);
       await addRelation(discourseContext(again.page), {
         relation: "opposes",
         search: "Heat",
@@ -205,12 +204,15 @@ test.describe("Nothing gets lost", () => {
       async () => {
         await again.page.waitForTimeout(2_000);
         const texts = [...readVault(again).values()].map(({ text }) => text);
-        expect(readRelations(again)).toEqual([
+        const message = knownBug(
+          "writing to a damaged file discards the old relation",
+        );
+        expect(readRelations(again), message).toEqual([
           { source: EVIDENCE, type: "rel_opp", destination: CLAIM },
         ]);
         expect(
           texts.some((text) => text.includes("relation_1")),
-          knownBug("writing to a damaged file discards the old relation"),
+          message,
         ).toBe(false);
       },
     );
@@ -227,17 +229,7 @@ test.describe("From the last release and back", () => {
     reopenVault,
   }) => {
     await step(`In ${LAST_RELEASE}: a setting, a claim, a canvas`, async () => {
-      const settings = await openPluginSettings(page, "General");
-      const input = settingRow(
-        settings,
-        "Default discourse nodes folder path",
-      ).locator("input");
-      await input.fill("Graph");
-      await input.blur();
-      await expect
-        .poll(() => readVaultFile(obsidian, PLUGIN_DATA_PATH))
-        .toMatch(/"nodesFolderPath":\s*"Graph"/);
-      await closeSettings(page);
+      await setNodesFolder(obsidian, "Graph");
       await runCommand(page, "Create discourse node");
       await submitNodeModal(page, {
         type: "Claim",
@@ -295,6 +287,7 @@ test.describe("From the last release and back", () => {
       });
     });
 
+    const notes = readVault(tested);
     const shapesAfter = readCanvasContent(tested);
     expect(shapesAfter).toHaveLength(2);
     await quitObsidian(tested);
@@ -312,6 +305,11 @@ test.describe("From the last release and back", () => {
       ]);
       expect(readPluginData(back)).toMatchObject(settingsBefore);
       expect(readCanvasContent(back)).toEqual(shapesAfter);
+      for (const file of [
+        "Graph/CLM - Reefs recover.md",
+        "Graph/QUE - Can reefs adapt.md",
+      ])
+        expect(readVaultFile(back, file)).toBe(notes.get(file)?.text);
       await runCommand(back.page, "Create discourse node");
       await submitNodeModal(back.page, {
         type: "Claim",

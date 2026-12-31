@@ -93,6 +93,16 @@ test.describe("Share node types between vaults", () => {
 
     await step("Vault 2: the new type works, template included", async () => {
       await expect(second.page.locator(".modal")).toHaveCount(0);
+      const { nodeTypes, relationTypes, discourseRelations } =
+        readPluginData(second);
+      expect(discourseRelations).toContainEqual(
+        expect.objectContaining({
+          sourceId: nodeTypes.find((n) => n.name === "Method")?.id,
+          destinationId: nodeTypes.find((n) => n.name === "Evidence")?.id,
+          relationshipTypeId: relationTypes.find((r) => r.label === "informs")
+            ?.id,
+        }),
+      );
       await runCommand(second.page, "Create discourse node");
       await submitNodeModal(second.page, {
         type: "Method",

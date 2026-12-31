@@ -78,6 +78,10 @@ const record = async (
   const errorPath = testInfo.outputPath(`console-errors${suffix}.txt`);
   await startRecording(app, videoPath);
 
+  const attach = (name: string, path: string, contentType: string): void => {
+    if (fs.existsSync(path))
+      testInfo.attachments.push({ name, path, contentType });
+  };
   let finished = false;
   const finish = async ({ keepVault = false } = {}): Promise<void> => {
     if (finished) return;
@@ -85,32 +89,19 @@ const record = async (
     try {
       // The app may have quit by itself, which ends the video too.
       await app.page.screencast.stop().catch(() => undefined);
-      testInfo.attachments.push({
-        name: "video",
-        path: videoPath,
-        contentType: "video/webm",
-      });
+      attach("video", videoPath, "video/webm");
       const keepTrace = keepsEveryTrace() || testInfo.error !== undefined;
       await app.page
         .context()
         .tracing.stop(keepTrace ? { path: tracePath } : undefined)
         .catch(() => undefined);
-      if (keepTrace)
-        testInfo.attachments.push({
-          name: "trace",
-          path: tracePath,
-          contentType: "application/zip",
-        });
+      if (keepTrace) attach("trace", tracePath, "application/zip");
     } finally {
       await app.close({ keepVault });
     }
     if (app.consoleErrors.length > 0) {
       fs.writeFileSync(errorPath, app.consoleErrors.join("\n\n"));
-      testInfo.attachments.push({
-        name: "console errors",
-        path: errorPath,
-        contentType: "text/plain",
-      });
+      attach("console errors", errorPath, "text/plain");
     }
   };
   return { ...app, finish };

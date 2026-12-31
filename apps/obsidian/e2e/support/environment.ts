@@ -18,21 +18,13 @@ export const getObsidianVersions = (): string[] =>
     .split(/[\s,]+/)
     .filter(Boolean);
 
-export const getReleasedPluginVersion = (): string | undefined =>
-  process.env.DG_PLUGIN_VERSION || undefined;
-
 export const LAST_RELEASE = process.env.DG_LAST_RELEASE ?? "1.9.0";
-
-export const getPluginDir = (): string =>
-  path.resolve(process.env.DG_PLUGIN_DIR ?? path.join(APP_ROOT, "dist"));
 
 export const keepsEveryTrace = (): boolean =>
   process.env.E2E_TRACES !== "failures";
 
-/** Imported on demand because the package only ships as an ES module. */
+/** Load the desktop launcher only when running the suite. */
 export const createLauncher = async () => {
   const { default: ObsidianLauncher } = await import("obsidian-launcher");
   return new ObsidianLauncher({ cacheDir: CACHE_DIR });
 };
-
-export type Launcher = Awaited<ReturnType<typeof createLauncher>>;

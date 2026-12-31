@@ -5,14 +5,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { App, TFile } from "obsidian";
 import { chromium, type Browser, type Page } from "playwright/test";
-import {
-  createLauncher,
-  DATACORE,
-  getPluginDir,
-  getReleasedPluginVersion,
-  PLUGIN_ID,
-  type Launcher,
-} from "./environment";
+import { createLauncher, DATACORE, PLUGIN_ID } from "./environment";
 
 export const WINDOW_SIZE = { width: 1280, height: 800 };
 const START_TIMEOUT_MS = 60_000;
@@ -24,7 +17,7 @@ export type ObsidianApp = {
   vaultPath: string;
   consoleErrors: string[];
   /** Resolves when the app has quit, by itself or because a test stopped it. */
-  exited: Promise<void>;
+  exited: Promise<number | null>;
   close: (options?: { keepVault?: boolean }) => Promise<void>;
 };
 
@@ -39,19 +32,6 @@ export type LaunchOptions = {
   pluginEnabled: boolean;
   /** True starts in Obsidian's restricted mode, where no community plugin runs. */
   restrictedMode: boolean;
-};
-
-type PluginEntry = NonNullable<
-  Parameters<Launcher["setupVault"]>[0]["plugins"]
->[number];
-
-const getPluginEntry = (
-  enabled: boolean,
-  version = getReleasedPluginVersion(),
-): PluginEntry => {
-  return version
-    ? { id: PLUGIN_ID, version, enabled }
-    : { path: getPluginDir(), enabled };
 };
 
 const writeVault = (vaultPath: string, files: VaultFiles): void => {
@@ -121,6 +101,10 @@ const stopProcess = async (child: ChildProcess): Promise<void> => {
     child.kill();
   }
   await Promise.race([exited, delay(10_000)]);
+  if (child.exitCode === null && child.signalCode === null)
+    throw new Error(
+      "Obsidian is still running. Its temporary files were kept.",
+    );
 };
 
 /**
@@ -175,11 +159,15 @@ export const launchObsidian = async ({
   const vaultPath =
     existingVault ?? fs.mkdtempSync(path.join(os.tmpdir(), "dg-e2e-vault-"));
   if (!existingVault) writeVault(vaultPath, files);
+  const version = pluginVersion || process.env.DG_PLUGIN_VERSION;
+  const enabled = pluginEnabled;
   await launcher.setupVault({
     vault: vaultPath,
     plugins: [
-      { ...DATACORE, enabled: pluginEnabled },
-      getPluginEntry(pluginEnabled, pluginVersion),
+      { ...DATACORE, enabled },
+      version
+        ? { id: PLUGIN_ID, version, enabled }
+        : { path: process.env.DG_PLUGIN_DIR!, enabled },
     ],
   });
   const configDir = await launcher.setupConfigDir({
@@ -192,6 +180,24 @@ export const launchObsidian = async ({
   });
   setWindowSize(configDir);
 
+  const env = { ...process.env };
+  if (process.platform === "linux") {
+    // Preserve the display connection before moving the CLI socket and link handlers.
+    if (
+      env.WAYLAND_DISPLAY &&
+      !path.isAbsolute(env.WAYLAND_DISPLAY) &&
+      env.XDG_RUNTIME_DIR
+    )
+      env.WAYLAND_DISPLAY = path.join(env.XDG_RUNTIME_DIR, env.WAYLAND_DISPLAY);
+    env.XAUTHORITY ??= path.join(os.homedir(), ".Xauthority");
+    delete env.DBUS_SESSION_BUS_ADDRESS;
+    env.HOME = configDir;
+    for (const key of ["CONFIG", "DATA", "CACHE", "STATE", "RUNTIME"]) {
+      const dir = path.join(configDir, key);
+      fs.mkdirSync(dir, { mode: 0o700 });
+      env[key === "RUNTIME" ? "XDG_RUNTIME_DIR" : `XDG_${key}_HOME`] = dir;
+    }
+  }
   const child = spawn(
     executable,
     [
@@ -202,13 +208,16 @@ export const launchObsidian = async ({
       "--disable-backgrounding-occluded-windows",
       "--disable-renderer-backgrounding",
       "--force-device-scale-factor=1",
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      ...(process.platform === "linux"
+        ? ["--no-sandbox", "--password-store=basic"]
+        : []),
+      ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []),
     ],
-    { stdio: "ignore" },
+    { stdio: "ignore", env },
   );
 
-  const exited = new Promise<void>((resolve) =>
-    child.once("exit", () => resolve()),
+  const exited = new Promise<number | null>((resolve) =>
+    child.once("exit", resolve),
   );
 
   let browser: Browser | undefined;

@@ -16,6 +16,7 @@ import {
   PLUGIN_DATA_PATH,
   pluginData,
   QUESTION,
+  SOURCE,
 } from "../support/graph";
 
 test.describe("Node search", () => {
@@ -134,6 +135,7 @@ test.describe("Base view", () => {
       await expect(table).toContainText(CLAIM);
       await expect(table).not.toContainText(EVIDENCE);
       await expect(table).not.toContainText(QUESTION);
+      await expect(table).not.toContainText(SOURCE);
     });
   });
 });
@@ -161,13 +163,6 @@ test.describe("Node summoning menu", () => {
         .toContain(`Compare [[${EVIDENCE}]]`);
     });
   });
-});
-
-test.describe("Filter the node summoning menu", () => {
-  test.use({
-    vaultFiles: { ...LITERATURE_VAULT, "Notes.md": "First line\n\nCompare \n" },
-  });
-
   test("show only claims", FOLLOWS_DESIGN, async ({ page, step }) => {
     const menu = page.locator(".dg-node-summon-menu");
     await step("Type @: every type of node is listed", async () => {
@@ -183,8 +178,7 @@ test.describe("Filter the node summoning menu", () => {
       const claim = menu.locator("label").filter({ hasText: "Claim" });
       await claim.hover();
       await claim.locator("..").getByRole("button", { name: "Only" }).click();
-      await expect(menu).toContainText("Heat stress");
-      await expect(menu).not.toContainText("2016 heatwave");
+      await expect(menu.locator(".suggestion-item")).toHaveText([CLAIM]);
     });
   });
 });
@@ -265,6 +259,9 @@ test.describe("Bulk identify", () => {
           file: `Old/${file}`,
           type: "Claim",
         });
+        expect(readVaultFile(obsidian, `Old/${file}`)).toContain(
+          file.includes("Reefs") ? "Old claim text." : "Another old claim.",
+        );
       }
       await expectNotice(page, "Successfully identified 2 files");
       expect(readVaultFile(obsidian, "Old/CLM - Not sure yet.md")).toBe(

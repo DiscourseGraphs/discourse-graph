@@ -16,6 +16,7 @@ export const DEFAULT_NODE_TYPES: { name: NodeTypeName; prefix: string }[] = [
 ];
 
 type PluginData = {
+  nodesFolderPath?: string;
   nodeTypes: {
     id: string;
     name: string;
@@ -83,10 +84,19 @@ type SavedRelation = { source: string; type: string; destination: string };
 
 /** Every saved relation, with note names for its two ends. */
 export const readRelations = (obsidian: ObsidianApp): SavedRelation[] => {
-  if (!readVaultFile(obsidian, "relations.json")) return [];
-  const { relations } = readVaultJson<{
+  const { relations, version, lastModified } = readVaultJson<{
+    version: number;
+    lastModified: number;
     relations: Record<string, SavedRelation>;
   }>(obsidian, "relations.json");
+  if (
+    typeof version !== "number" ||
+    typeof lastModified !== "number" ||
+    !relations ||
+    typeof relations !== "object" ||
+    Array.isArray(relations)
+  )
+    throw new Error("Invalid relations.json");
   const names = readNoteNames(obsidian);
   return Object.values(relations).map(({ source, type, destination }) => ({
     source: names.get(source) ?? source,
@@ -222,6 +232,21 @@ export const closeSettings = async (page: Page): Promise<void> => {
     .first()
     .click();
   await expect(settings).toHaveCount(0);
+};
+
+export const setNodesFolder = async (
+  app: ObsidianApp,
+  folder: string,
+): Promise<void> => {
+  const settings = await openPluginSettings(app.page, "General");
+  const input = settingRow(
+    settings,
+    "Default discourse nodes folder path",
+  ).locator("input");
+  await input.fill(folder);
+  await input.blur();
+  await expect.poll(() => readPluginData(app).nodesFolderPath).toBe(folder);
+  await closeSettings(app.page);
 };
 
 export const discourseContext = (page: Page): Locator =>
@@ -390,7 +415,12 @@ type CanvasShape = {
   x: number;
   y: number;
   typeName: string;
+  fromId?: string;
+  toId?: string;
   props: {
+    terminal?: string;
+    src?: string;
+    relationTypeId?: string;
     title?: string;
     nodeTypeId?: string;
     isComplete?: boolean;
@@ -433,21 +463,20 @@ export const readCanvasContent = (obsidian: ObsidianApp): CanvasShape[] =>
 
 // Quitting, and what is in the vault afterwards
 
-export const quitObsidian = async ({
-  page,
-  exited,
-}: ObsidianApp): Promise<void> => {
-  // The click never reports back when the window is gone first.
-  await page
+// A window close leaves the app running on macOS.
+export const quitObsidian = async (app: ObsidianApp): Promise<void> => {
+  if (process.platform === "darwin") return quitObsidianAtOnce(app);
+  await app.page
     .locator(".titlebar-button.mod-close")
     .click({ noWaitAfter: true })
-    .catch((error: unknown) => {
-      if (!/closed|crashed/i.test(String(error))) throw error;
-    });
-  await exited;
+    .catch(onClose);
+  expect(await app.exited).toBe(0);
 };
 
-/** Quits without a pause, as Ctrl+Q or shutting the computer down does. */
+const onClose = (error: unknown): void => {
+  if (!/closed/i.test(String(error))) throw error;
+};
+
 export const quitObsidianAtOnce = async ({
   page,
   exited,
@@ -458,13 +487,10 @@ export const quitObsidianAtOnce = async ({
       const { require } = window as unknown as {
         require: (name: "@electron/remote") => Remote;
       };
-      // Later, or this call would wait for an answer from a closed app.
       setTimeout(() => require("@electron/remote").app.quit(), 0);
     })
-    .catch((error: unknown) => {
-      if (!/closed|crashed/i.test(String(error))) throw error;
-    });
-  await exited;
+    .catch(onClose);
+  expect(await exited).toBe(0);
 };
 
 type FileState = { text: string; modified: number };

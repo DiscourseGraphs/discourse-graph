@@ -27,6 +27,7 @@ type ExecOptions = {
 };
 
 const EXCLUDE_PATTERNS = [
+  "e2e",
   "node_modules",
   "dist",
   ".env*",

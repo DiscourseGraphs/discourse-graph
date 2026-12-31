@@ -12,7 +12,15 @@
         "OBSIDIAN_VERSIONS",
         "E2E_WORKERS",
         "E2E_TRACES",
-        "INIT_CWD"
+        "INIT_CWD",
+        "TEST_WORKER_INDEX",
+        "PLAYWRIGHT_HTML_OUTPUT_DIR",
+        "PLAYWRIGHT_HTML_REPORT",
+        "DG_ALLOW_OPEN_OBSIDIAN",
+        "XDG_RUNTIME_DIR",
+        "WAYLAND_DISPLAY",
+        "XAUTHORITY",
+        "DISPLAY"
       ]
     }
   }

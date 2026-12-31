@@ -8,14 +8,42 @@ import {
   openNewCanvas,
   placeCanvasNode,
   readCanvas,
+  readCanvasDocument,
   readVault,
   readCanvasShapes,
   readPluginData,
+  readRelations,
   readVaultFile,
   runCommand,
   submitNodeModal,
 } from "../support/actions";
 import { CLAIM, LITERATURE_VAULT, nodeNote } from "../support/graph";
+import type { ObsidianApp } from "../support/obsidianApp";
+
+const expectArrow = async (
+  app: ObsidianApp,
+  [source, type, destination]: [string, string, string],
+): Promise<void> => {
+  await expect
+    .poll(() => readRelations(app))
+    .toEqual([{ source, type, destination }]);
+  await expect
+    .poll(() => {
+      const { records } = readCanvasDocument(app).data.raw;
+      const arrow = records.find(
+        (r) => r.typeName === "shape" && r.type === "discourse-relation",
+      );
+      if (!arrow) return;
+      const end = (terminal: string) => {
+        const binding = records.find(
+          (r) => r.fromId === arrow.id && r.props.terminal === terminal,
+        );
+        return records.find((r) => r.id === binding?.toId)?.props.title;
+      };
+      return [end("start"), arrow.props.relationTypeId, end("end")];
+    })
+    .toEqual([source, type, destination]);
+};
 
 test.describe("Canvas", () => {
   test.use({ vaultFiles: LITERATURE_VAULT });
@@ -60,12 +88,7 @@ test.describe("Canvas", () => {
     });
 
     await step("The arrow is saved in the canvas and the graph", async () => {
-      await expect
-        .poll(() => readCanvas(obsidian))
-        .toMatch(/"relationTypeId":\s*"rel_sup"/);
-      await expect
-        .poll(() => readVaultFile(obsidian, "relations.json"))
-        .toContain('"rel_sup"');
+      await expectArrow(obsidian, ["EVD - Cover halved", "rel_sup", CLAIM]);
     });
 
     await step("Select the claim: its panel shows the relation", async () => {
@@ -129,9 +152,14 @@ test.describe("Canvas", () => {
           .getByRole("button", { name: "contradicts", exact: true })
           .last()
           .click();
-        await expect
-          .poll(() => readCanvas(obsidian))
-          .toContain('"discourse-relation"');
+        const type = readPluginData(obsidian).relationTypes.find(
+          (r) => r.label === "contradicts",
+        )!;
+        await expectArrow(obsidian, [
+          "CLM - Reefs adapt",
+          type.id,
+          "CLM - Reefs collapse",
+        ]);
       });
     },
   );
@@ -192,6 +220,9 @@ test.describe("Canvas reuse", () => {
               props: { title: CLAIM, nodeTypeId: "node_clm" },
             },
           ]);
+        const [card] = readCanvasShapes(obsidian);
+        const block = card?.props.src?.split(".").at(-1);
+        expect(readCanvas(obsidian)).toContain(`[[${CLAIM}]]\n^${block}`);
         expect(files()).toEqual(before);
         expect(readVaultFile(obsidian, `${CLAIM}.md`)).toBe(claim);
         expect(
