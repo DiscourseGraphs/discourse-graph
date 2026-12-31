@@ -38,7 +38,7 @@ const globalSetup = async (): Promise<() => void> => {
         id: plugin.id,
         downloaded: true,
       });
-      if (actual !== plugin.version)
+      if (plugin.version !== "latest" && actual !== plugin.version)
         throw new Error(
           `Expected ${plugin.id} ${plugin.version}, but the cached manifest reports ${actual}.`,
         );

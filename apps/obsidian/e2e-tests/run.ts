@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { watchChildren } from "./support/watchChildren";
 import { runnerOptions, reserveResults } from "./support/guards";
 
 const run = async (): Promise<void> => {
@@ -16,7 +15,30 @@ const run = async (): Promise<void> => {
     "cli.js",
   );
 
-  const watch = await watchChildren();
+  // Arm the signal before exec. Check the parent in case the runner died before setpriv ran.
+  const prefix = [
+    "--pdeathsig",
+    "TERM",
+    "--",
+    "sh",
+    "-c",
+    'test "$PPID" = "$0" && exec "$@"',
+    String(process.pid),
+  ];
+  const probe = spawnSync("setpriv", [...prefix, "true"], {
+    env,
+    stdio: "ignore",
+  });
+  if (probe.status !== 0)
+    throw new Error(
+      "Install util-linux with setpriv --pdeathsig support and put it on PATH.",
+    );
+  const start = (command: string[], extra?: NodeJS.ProcessEnv): ChildProcess =>
+    spawn("setpriv", [...prefix, ...command], {
+      env: { ...env, ...extra },
+      stdio: "inherit",
+      detached: true,
+    });
 
   // Automatic allocation can replace an existing desktop socket on display 0.
   let n = 90;
@@ -26,13 +48,15 @@ const run = async (): Promise<void> => {
     fs.lstatSync(file, { throwIfNoEntry: false });
   while (exists(lock()) || exists(socket())) n++;
   env.DISPLAY = `:${n}`;
-  const options = { env, stdio: "inherit", detached: true } as const;
-  const screen = spawn(
+  const screen = start([
     "Xvfb",
-    [env.DISPLAY, "-screen", "0", "1920x1080x24", "-nolisten", "tcp"],
-    options,
-  );
-  watch(screen);
+    env.DISPLAY,
+    "-screen",
+    "0",
+    "1920x1080x24",
+    "-nolisten",
+    "tcp",
+  ]);
   let active = screen;
   let stopped = false;
   const stop = (): void => {
@@ -42,13 +66,13 @@ const run = async (): Promise<void> => {
   };
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
     process.on(signal, stop);
-  await once(screen, "spawn").catch(() => {
-    throw new Error(
-      "Install Xvfb and put it on PATH (Ubuntu: sudo apt install xvfb).",
+  await once(screen, "spawn");
+  const lostScreen = (code: number | null): void => {
+    console.error(
+      code === 127
+        ? "Install Xvfb and put it on PATH (Ubuntu: sudo apt install xvfb)."
+        : "The private Xvfb display closed. Stopping the tests.",
     );
-  });
-  const lostScreen = (): void => {
-    console.error("The private Xvfb display closed. Stopping the tests.");
     stop();
   };
   screen.once("exit", lostScreen);
@@ -74,20 +98,20 @@ const run = async (): Promise<void> => {
     });
     console.log("Results", env.DG_E2E_RUN);
     console.log("Temporary files", temp);
-    active = spawn(process.execPath, [cli, "install", "ffmpeg"], {
-      ...options,
-      env: { ...env, PLAYWRIGHT_SKIP_BROWSER_GC: "1" },
+    active = start([process.execPath, cli, "install", "ffmpeg"], {
+      PLAYWRIGHT_SKIP_BROWSER_GC: "1",
     });
-    watch(active);
     await once(active, "exit");
     if (stopped) return;
     if (active.exitCode !== 0) throw new Error("Failed to install FFmpeg.");
-    active = spawn(
+    active = start([
       process.execPath,
-      [cli, "test", "--config", "e2e-tests/playwright.config.ts", ...args],
-      options,
-    );
-    watch(active);
+      cli,
+      "test",
+      "--config",
+      "e2e-tests/playwright.config.ts",
+      ...args,
+    ]);
     await once(active, "exit");
     if (!stopped) process.exitCode = active.exitCode ?? 1;
   } finally {

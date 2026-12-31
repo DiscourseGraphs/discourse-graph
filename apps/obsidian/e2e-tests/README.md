@@ -2,7 +2,7 @@
 
 The Obsidian store scanner skips `e2e-tests` so it won’t treat the desktop test runner as plugin code.
 
-Linux only, for now. Each run starts its own hidden Xvfb display to keep windows off your desktop. Mac and Windows runs are refused. Use Node 22.12+ and pnpm. Install Xvfb first (on Ubuntu, `sudo apt install xvfb`).
+Linux only, for now. Each run starts its own hidden Xvfb display to keep windows off your desktop. Mac and Windows runs are refused. Use Node 22.12+ and pnpm. Install Xvfb and a version of util-linux that supports `setpriv --pdeathsig` (on Ubuntu, `sudo apt install xvfb util-linux`).
 
 From the repository root, install dependencies and run the tests. The first run downloads FFmpeg, Obsidian, Datacore and a released plugin. Each app uses a temporary vault, profile, home and runtime directory. No account or Roam graph is needed.
 
@@ -35,9 +35,9 @@ Uncaught page errors originating in Discourse Graphs fail the step or teardown. 
 
 ## Clean up an interrupted run
 
-If the runner dies, its watcher stops that run’s Xvfb and active command. Wait a few seconds. The runner prints `Results` and `Temporary files` at startup. The results folder’s `.run` file also lists both paths, the runner PID and the display PID. The temporary folder holds the build, vaults and profiles.
+If the runner dies, Linux sends SIGTERM to that run’s Xvfb and active command. Wait a few seconds. The runner prints `Results` and `Temporary files` at startup. The results folder’s `.run` file also lists both paths, the runner PID and the display PID. The temporary folder holds the build, vaults and profiles.
 
-From the repository root, substitute the two exact paths printed for that run. Inspect them first. Once the run has stopped, remove only its temporary folder. Leave shared downloads alone.
+From the repository root, substitute the two exact paths printed for that run. Verify the run and its children have stopped and both paths match that run's printed paths and `.run`. If unsure, stop. Never remove a shared cache, parent folder or wildcard match.
 
 ```sh
 results='apps/obsidian/e2e-tests/results/run-XXXXXX'
