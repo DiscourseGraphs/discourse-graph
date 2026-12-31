@@ -328,7 +328,7 @@ test.describe("Nothing gets lost", () => {
 });
 
 test.describe("From the last release and back", () => {
-  test.use({ vaultFiles: RELATED_VAULT, pluginVersion: LAST_RELEASE });
+  test.use({ vaultFiles: RELATED_VAULT, baseline: true });
 
   test("a vault from the last release opens, and goes back", async ({
     obsidian,
@@ -340,17 +340,21 @@ test.describe("From the last release and back", () => {
       runtime.DG_E2E_SAME_RELEASE === "1",
       "The tested and baseline releases are identical.",
     );
+    const notes = new Map(
+      Object.entries(RELATED_VAULT).filter(([file]) => file.endsWith(".md")),
+    );
+    const create = async (
+      app: ObsidianApp,
+      { type, title }: { type: "Claim" | "Question"; title: string },
+    ): Promise<void> => {
+      await runCommand(app.page, "Create discourse node");
+      await submitNodeModal(app.page, { type, title });
+      const file = `Graph/${type === "Claim" ? "CLM" : "QUE"} - ${title}.md`;
+      notes.set(file, await expectNodeOnDisk(app, { file, type }));
+    };
     await step(`In ${LAST_RELEASE}: a setting, a claim, a canvas`, async () => {
       await setNodesFolder(obsidian, "Graph");
-      await runCommand(page, "Create discourse node");
-      await submitNodeModal(page, {
-        type: "Claim",
-        title: "Reefs recover",
-      });
-      await expectNodeOnDisk(obsidian, {
-        file: "Graph/CLM - Reefs recover.md",
-        type: "Claim",
-      });
+      await create(obsidian, { type: "Claim", title: "Reefs recover" });
       await openNewCanvas(page);
       await dragNoteToCanvas(page, { note: CLAIM, at: { x: 300, y: 300 } });
       await waitForCanvas(() =>
@@ -360,26 +364,23 @@ test.describe("From the last release and back", () => {
       );
       await openNote(page, `${EVIDENCE}.md`);
     });
-    const before = readVault(obsidian);
     const settingsBefore = readPluginData(obsidian);
     expect(readVaultFile(obsidian, "relations.json")).not.toBe("");
-    const relationsBefore = readRelations(obsidian);
-    expect(relationsBefore).toHaveLength(1);
-    const shapesBefore = readCanvasContent(obsidian);
-    expect(shapesBefore).toHaveLength(1);
-    const card = shapesBefore[0]!;
+    const supports = { source: EVIDENCE, type: "rel_sup", destination: CLAIM };
+    expect(readRelations(obsidian)).toEqual([supports]);
+    const expectedShapes = readCanvasContent(obsidian);
+    expect(expectedShapes).toHaveLength(1);
+    const card = expectedShapes[0]!;
     expect(card.props.title).toBe(CLAIM);
     expectCardLink(obsidian, card);
-    const question = "Graph/QUE - Can reefs adapt.md";
-    let questionText = "";
-    const checkOriginals = (app: ObsidianApp): void => {
-      for (const [name, { text }] of before)
-        if (name.endsWith(".md") && !name.startsWith("Canvas-"))
-          expect(readVaultFile(app, name), name).toBe(text);
-      expect(readCanvasContent(app)).toContainEqual(card);
+    const checkNotesAndCanvas = (app: ObsidianApp): void => {
+      for (const [name, text] of notes)
+        expect(readVaultFile(app, name), name).toBe(text);
+      const shapes = readCanvasContent(app);
+      expect(shapes).toHaveLength(expectedShapes.length);
+      for (const shape of expectedShapes)
+        expect(shapes.find(({ id }) => id === shape.id)).toEqual(shape);
       expectCardLink(app, card);
-      if (questionText)
-        expect(readVaultFile(app, question), question).toBe(questionText);
     };
 
     await quitObsidian(obsidian);
@@ -388,11 +389,10 @@ test.describe("From the last release and back", () => {
       await showCanvas(tested.page);
       await showRelation(tested.page);
       expect(readPluginData(tested)).toMatchObject(settingsBefore);
-      checkOriginals(tested);
+      checkNotesAndCanvas(tested);
       expect(readVaultFile(tested, "relations.json")).toBe(
-        before.get("relations.json")?.text,
+        RELATED_VAULT["relations.json"],
       );
-      expect(readCanvasContent(tested)).toEqual(shapesBefore);
     });
     await step("In the new version: add to all of it", async () => {
       await showCanvas(tested.page);
@@ -401,10 +401,11 @@ test.describe("From the last release and back", () => {
         to: { x: 420, y: 520 },
       });
       await waitForCanvas(() => {
-        const draw = readCanvasShapes(tested).find(
+        const draw = readCanvasContent(tested).find(
           (shape) => shape.type === "draw",
         );
         checkStroke(draw, { y: 460 });
+        expectedShapes.push(draw!);
       });
       await showRelation(tested.page);
       await addRelation(discourseContext(tested.page), {
@@ -413,33 +414,19 @@ test.describe("From the last release and back", () => {
         node: CLAIM,
       });
       await expectNotice(tested.page, "Successfully added opposes");
-      await runCommand(tested.page, "Create discourse node");
-      await submitNodeModal(tested.page, {
-        type: "Question",
-        title: "Can reefs adapt",
-      });
-      questionText = await expectNodeOnDisk(tested, {
-        file: question,
-        type: "Question",
-      });
+      await create(tested, { type: "Question", title: "Can reefs adapt" });
     });
 
+    const expectedRelations = [supports, { ...supports, type: "rel_opp" }];
     const checkEdits = (app: ObsidianApp): void => {
-      checkOriginals(app);
+      checkNotesAndCanvas(app);
       const relations = readRelations(app);
-      expect(relations).toHaveLength(2);
-      expect(relations).toEqual(
-        expect.arrayContaining([
-          ...relationsBefore,
-          { source: EVIDENCE, type: "rel_opp", destination: CLAIM },
-        ]),
-      );
+      expect(relations).toHaveLength(expectedRelations.length);
+      expect(relations).toEqual(expect.arrayContaining(expectedRelations));
     };
     checkEdits(tested);
-    const shapesAfter = readCanvasContent(tested);
-    expect(shapesAfter).toHaveLength(2);
     await quitObsidian(tested);
-    const back = await reopenVault({ pluginVersion: LAST_RELEASE });
+    const back = await reopenVault({ baseline: true });
     await step(`Back in ${LAST_RELEASE}: old and new are there`, async () => {
       await showCanvas(back.page);
       await expect(
@@ -447,22 +434,14 @@ test.describe("From the last release and back", () => {
       ).toHaveCount(1);
       await showRelation(back.page);
       await expect(discourseContext(back.page)).toContainText("opposes");
-      expect(
-        readVaultFile(back, "relations.json"),
-        "relations.json after downgrade",
-      ).not.toBe("");
+      expect(readVaultFile(back, "relations.json")).not.toBe("");
       checkEdits(back);
       expect(readPluginData(back)).toMatchObject(settingsBefore);
-      expect(readCanvasContent(back)).toEqual(shapesAfter);
-      await runCommand(back.page, "Create discourse node");
-      await submitNodeModal(back.page, {
-        type: "Claim",
-        title: "Still fine",
-      });
-      await expectNodeOnDisk(back, {
-        file: "Graph/CLM - Still fine.md",
-        type: "Claim",
-      });
+      await create(back, { type: "Claim", title: "Still fine" });
     });
+    // Creating a claim from the evidence note defaults to "supports".
+    expectedRelations.push({ ...supports, destination: "CLM - Still fine" });
+    await quitObsidian(back);
+    checkEdits(back);
   });
 });

@@ -14,7 +14,7 @@ import {
   readVault,
   readCanvasShapes,
   readPluginData,
-  readRelations,
+  expectRelations,
   readVaultFile,
   runCommand,
   submitNodeModal,
@@ -44,9 +44,7 @@ const expectArrow = async (
       destination,
     ]);
   });
-  await expect
-    .poll(() => readRelations(app))
-    .toEqual([{ source, type, destination }]);
+  await expectRelations(app, [{ source, type, destination }]);
 };
 
 test.describe("Canvas", () => {

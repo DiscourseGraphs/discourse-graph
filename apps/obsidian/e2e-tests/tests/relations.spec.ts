@@ -9,6 +9,7 @@ import {
   nodeModal,
   openDiscourseContext,
   openNote,
+  expectRelations,
   readRelations,
   readVault,
   readVaultFile,
@@ -48,9 +49,9 @@ test.describe("Discourse Context panel", () => {
         node: CLAIM,
       });
       await expectNotice(page, "Successfully added supports");
-      await expect
-        .poll(() => readRelations(obsidian))
-        .toEqual([{ source: EVIDENCE, type: "rel_sup", destination: CLAIM }]);
+      await expectRelations(obsidian, [
+        { source: EVIDENCE, type: "rel_sup", destination: CLAIM },
+      ]);
     };
     const removeLast = async (label: string): Promise<void> => {
       await context.getByTitle("Delete relationship").click();
@@ -58,7 +59,7 @@ test.describe("Discourse Context panel", () => {
       await expect(context).not.toContainText("Current Relationships");
       await expect(context.getByRole("link", { name: CLAIM })).toHaveCount(0);
       await expect(context.getByTitle("Delete relationship")).toHaveCount(0);
-      await expect.poll(() => readRelations(obsidian)).toEqual([]);
+      await expectRelations(obsidian, []);
     };
 
     await step("Add: this evidence supports the claim", addSupports);
@@ -82,9 +83,9 @@ test.describe("Discourse Context panel", () => {
       await expectNotice(page, "Successfully removed supports");
       await expect(supports).toHaveCount(0);
       await expect(context).toContainText("opposes");
-      await expect
-        .poll(() => readRelations(obsidian))
-        .toEqual([{ source: EVIDENCE, type: "rel_opp", destination: CLAIM }]);
+      await expectRelations(obsidian, [
+        { source: EVIDENCE, type: "rel_opp", destination: CLAIM },
+      ]);
     });
     await step("Remove the last relation", () => removeLast("opposes"));
   });
@@ -104,9 +105,9 @@ test.describe("Discourse Context panel", () => {
         search: "heatwave",
         node: EVIDENCE,
       });
-      await expect
-        .poll(() => readRelations(obsidian))
-        .toEqual([{ source: EVIDENCE, type: "rel_sup", destination: CLAIM }]);
+      await expectRelations(obsidian, [
+        { source: EVIDENCE, type: "rel_sup", destination: CLAIM },
+      ]);
     });
   });
 });
@@ -187,12 +188,13 @@ test.describe("Follow a relation", () => {
       "Follow the claim link and check the saved relation",
       async () => {
         const hasBug = await isObsidianAtLeast(page, "1.16");
+        // Obsidian logs finishPopoverEdit to the console. Any uncaught error is separate.
         const errors = obsidian.consoleErrors.length;
+        const uncaught = obsidian.pageErrors.length;
         await context.getByRole("link", { name: CLAIM }).click();
         const title = page.locator(
           ".workspace-leaf.mod-active .view-header-title",
         );
-        // Other host diagnostics are attachments. Uncaught plugin errors fail every step.
         const navigationErrors = (): string[] =>
           obsidian.consoleErrors
             .slice(errors)
@@ -236,13 +238,13 @@ test.describe("Follow a relation", () => {
         expect(readRelations(obsidian)).toEqual([
           { source: EVIDENCE, type: "rel_sup", destination: CLAIM },
         ]);
-        if (hasBug) {
-          if (!blocked) expect(navigationErrors()).toEqual([]);
+        expect(obsidian.pageErrors.slice(uncaught)).toEqual([]);
+        if (!blocked) expect(navigationErrors()).toEqual([]);
+        if (hasBug)
           knownBug(
             "finishPopoverEdit blocks navigation in Obsidian 1.16+",
             !blocked,
           );
-        }
       },
     );
   });
@@ -332,15 +334,13 @@ test.describe("Relate a node while creating it", () => {
             message: "The first derivation must create relations.json",
           })
           .not.toBe("");
-        await expect
-          .poll(() => readRelations(obsidian))
-          .toEqual([
-            {
-              source: "EVD - Cover fell by half",
-              type: "rel_der",
-              destination: SOURCE,
-            },
-          ]);
+        await expectRelations(obsidian, [
+          {
+            source: "EVD - Cover fell by half",
+            type: "rel_der",
+            destination: SOURCE,
+          },
+        ]);
       });
     },
   );

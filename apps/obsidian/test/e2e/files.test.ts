@@ -6,9 +6,9 @@ import {
   readRelations,
   nodeFields,
   readCanvasDocument,
-} from "../../e2e/support/actions";
-import type { ObsidianApp } from "../../e2e/support/obsidianApp";
-import { CLAIM, RELATED_VAULT } from "../../e2e/support/graph";
+} from "../../e2e-tests/support/actions";
+import type { ObsidianApp } from "../../e2e-tests/support/obsidianApp";
+import { CLAIM, RELATED_VAULT } from "../../e2e-tests/support/graph";
 
 let app: ObsidianApp;
 const write = (name: string, text: string): void =>

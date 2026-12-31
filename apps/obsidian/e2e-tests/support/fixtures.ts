@@ -21,7 +21,7 @@ export type ObsidianOptions = {
   /** Notes and config files the vault holds before Obsidian opens it. */
   vaultFiles: VaultFiles;
   /** Opens the vault with a released plugin first, instead of the tested one. */
-  pluginVersion: string | undefined;
+  baseline: boolean;
   pluginEnabled: boolean;
   restrictedMode: boolean;
 };
@@ -32,7 +32,7 @@ type Session = {
   open: (files: VaultFiles, options?: OpenOptions) => Promise<RecordedApp>;
 };
 
-type OpenOptions = Pick<LaunchOptions, "existingVault" | "pluginVersion">;
+type OpenOptions = Pick<LaunchOptions, "existingVault" | "baseline">;
 
 type RecordedApp = ObsidianApp & {
   /** Saves the video and trace, then quits. Safe to call more than once. */
@@ -47,15 +47,22 @@ type Fixtures = {
   openAnotherVault: (files: VaultFiles) => Promise<RecordedApp>;
   /** Quits Obsidian and starts it again on the same vault. */
   reopenVault: (
-    options?: Pick<LaunchOptions, "pluginVersion">,
+    options?: Pick<LaunchOptions, "baseline">,
   ) => Promise<RecordedApp>;
   /** A named step that is also captioned in the video. */
   step: (title: string, body: () => void | Promise<void>) => Promise<void>;
 };
 
 const checkErrors = (apps: RecordedApp[]): void => {
+  // Only the throwing frame identifies the owner.
+  const errors = apps.flatMap((app) => app.pageErrors);
   expect(
-    apps.flatMap((app) => app.pluginErrors),
+    errors.filter((stack) =>
+      stack
+        .split("\n")
+        .find((line) => /^\s*at /.test(line))
+        ?.includes("plugin:discourse-graphs:"),
+    ),
     "Uncaught Discourse Graphs errors",
   ).toEqual([]);
 };
@@ -109,13 +116,13 @@ const record = async (
         .tracing.stop(keepTrace ? { path: tracePath } : undefined)
         .catch(() => undefined);
       if (keepTrace) attach("trace", tracePath, "application/zip");
+      if (app.consoleErrors.length > 0) {
+        fs.writeFileSync(errorPath, app.consoleErrors.join("\n\n"));
+        attach("console errors", errorPath, "text/plain");
+      }
       recorded = true;
     } finally {
       await app.close({ keepVault: recorded && keepVault });
-    }
-    if (app.consoleErrors.length > 0) {
-      fs.writeFileSync(errorPath, app.consoleErrors.join("\n\n"));
-      attach("console errors", errorPath, "text/plain");
     }
   };
   return { ...app, finish };
@@ -127,7 +134,7 @@ export const FOLLOWS_DESIGN = { tag: "@follows-the-design" };
 export const test = base.extend<Fixtures & ObsidianOptions>({
   obsidianVersion: ["latest", { option: true }],
   vaultFiles: [{}, { option: true }],
-  pluginVersion: [undefined, { option: true }],
+  baseline: [false, { option: true }],
   pluginEnabled: [true, { option: true }],
   restrictedMode: [false, { option: true }],
 
@@ -163,8 +170,8 @@ export const test = base.extend<Fixtures & ObsidianOptions>({
     if (!testInfo.error) checkErrors(apps);
   },
 
-  obsidian: async ({ session, vaultFiles, pluginVersion }, provide) => {
-    await provide(await session.open(vaultFiles, { pluginVersion }));
+  obsidian: async ({ session, vaultFiles, baseline }, provide) => {
+    await provide(await session.open(vaultFiles, { baseline }));
   },
 
   page: async ({ obsidian }, provide) => {

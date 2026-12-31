@@ -14,7 +14,7 @@
     "test": "pnpm test:unit",
     "test:unit": "vitest run --config vitest.config.mts",
     "test:watch": "vitest --config vitest.config.mts",
-    "test:e2e": "tsx e2e/run.ts"
+    "test:e2e": "tsx e2e-tests/run.ts"
   },
   "keywords": [],
   "author": "",

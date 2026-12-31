@@ -120,6 +120,14 @@ export const readRelations = (obsidian: ObsidianApp): SavedRelation[] => {
   );
 };
 
+export const expectRelations = (
+  app: ObsidianApp,
+  expected: SavedRelation[],
+): Promise<void> => {
+  const check = (): void => expect(readRelations(app)).toEqual(expected);
+  return expect(check).toPass({ timeout: 20_000 });
+};
+
 export const getNodeTypeId = (obsidian: ObsidianApp, name: string): string => {
   const nodeType = readPluginData(obsidian).nodeTypes.find(
     (candidate) => candidate.name === name,

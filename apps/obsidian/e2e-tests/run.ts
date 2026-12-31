@@ -74,7 +74,7 @@ const run = async (): Promise<void> => {
     if (active.exitCode !== 0) throw new Error("Failed to install FFmpeg.");
     active = spawn(
       process.execPath,
-      [cli, "test", "--config", "e2e/playwright.config.ts", ...args],
+      [cli, "test", "--config", "e2e-tests/playwright.config.ts", ...args],
       options,
     );
     await once(active, "exit");

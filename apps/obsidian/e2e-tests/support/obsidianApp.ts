@@ -19,7 +19,7 @@ export type ObsidianApp = {
   page: Page;
   vaultPath: string;
   consoleErrors: string[];
-  pluginErrors: string[];
+  pageErrors: string[];
   /** Resolves when the app has quit, by itself or because a test stopped it. */
   exited: Promise<number | null>;
   close: (options?: { keepVault?: boolean }) => Promise<void>;
@@ -30,8 +30,8 @@ export type LaunchOptions = {
   files: VaultFiles;
   /** Opens a vault that is there already, as it is, instead of a new one. */
   existingVault?: string;
-  /** A released version of the plugin, such as "1.9.0", instead of the tested one. */
-  pluginVersion?: string;
+  /** Use the staged baseline release. */
+  baseline?: boolean;
   /** False leaves the plugin installed but off, as after a first download. */
   pluginEnabled: boolean;
   /** True starts in Obsidian's restricted mode, where no community plugin runs. */
@@ -150,7 +150,7 @@ export const launchObsidian = async ({
   obsidianVersion,
   files,
   existingVault,
-  pluginVersion,
+  baseline,
   pluginEnabled,
   restrictedMode,
 }: LaunchOptions): Promise<ObsidianApp> => {
@@ -184,7 +184,7 @@ export const launchObsidian = async ({
       plugins: [
         { path: runtime.DG_E2E_DATACORE!, enabled: pluginEnabled },
         {
-          path: pluginVersion
+          path: baseline
             ? runtime.DG_E2E_BASELINE!
             : process.env.DG_PLUGIN_DIR!,
           enabled: pluginEnabled,
@@ -253,21 +253,14 @@ export const launchObsidian = async ({
     const page = context.pages()[0] ?? (await context.waitForEvent("page"));
 
     const consoleErrors: string[] = [];
-    const pluginErrors: string[] = [];
+    const pageErrors: string[] = [];
     page.on("console", (message) => {
       if (message.type() === "error") consoleErrors.push(message.text());
     });
     page.on("pageerror", (error) => {
       const stack = error.stack ?? String(error);
+      pageErrors.push(stack);
       consoleErrors.push(stack);
-      // Only the throwing frame identifies the owner. Host and dependency errors stay attached.
-      if (
-        stack
-          .split("\n")
-          .find((line) => /^\s*at /.test(line))
-          ?.includes("plugin:discourse-graphs:")
-      )
-        pluginErrors.push(stack);
     });
 
     // Quitting asks "leave the page?" for a moment. Playwright answers by itself,
@@ -289,7 +282,7 @@ export const launchObsidian = async ({
       { timeout: START_TIMEOUT_MS },
     );
     if (pluginEnabled && !restrictedMode) await waitForIndex(page);
-    return { page, vaultPath, consoleErrors, pluginErrors, exited, close };
+    return { page, vaultPath, consoleErrors, pageErrors, exited, close };
   } catch (error) {
     await close();
     throw error;

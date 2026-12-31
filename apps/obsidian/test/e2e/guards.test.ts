@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import * as guards from "../../e2e/support/guards";
+import * as guards from "../../e2e-tests/support/guards";
 
 let root: string;
 beforeEach(() => {
@@ -62,7 +62,10 @@ it.each(["../other", "discourse-graphs"])(
   (id) => {
     const target = path.join(root, "copy");
     for (const file of ["manifest.json", "main.js", "styles.css", "data.json"])
-      fs.writeFileSync(path.join(root, file), JSON.stringify({ id }));
+      fs.writeFileSync(
+        path.join(root, file),
+        JSON.stringify({ id, version: "1" }),
+      );
     if (id === "../other")
       expect(() => guards.stagePlugin({ source: root, target })).toThrow(
         /manifest/,

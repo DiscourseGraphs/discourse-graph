@@ -1,5 +1,7 @@
 # Obsidian desktop tests
 
+The Obsidian store scanner skips `e2e-tests` so it won’t treat the desktop test runner as plugin code.
+
 Linux only, for now. Each run starts its own hidden Xvfb display to keep windows off your desktop. Mac and Windows runs are refused. Use Node 22.12+ and pnpm. Install Xvfb first (on Ubuntu, `sudo apt install xvfb`).
 
 From the repository root, install dependencies and run the tests. The first run downloads FFmpeg, Obsidian, Datacore and a released plugin. Each app uses a temporary vault, profile, home and runtime directory. No account or Roam graph is needed.
@@ -23,7 +25,7 @@ By default the suite builds in a temporary directory without the database or the
 
 ## Read the results
 
-Each run prints its new folder under `apps/obsidian/e2e/results/`. Set `DG_E2E_RESULTS` to a new or empty folder under `e2e/` or outside the package. A live wrapper and its Xvfb display are required. See `versions.json` for the resolved app, installer and plugin versions. Open `report/index.html` or inspect `results.json` inside that folder. Videos, traces and console errors live under `artifacts/`. A closed app may have no trace or video. Set `E2E_TRACES=failures` to limit traces to failures and omit the HTML report.
+Each run prints its new folder under `apps/obsidian/e2e-tests/results/`. Set `DG_E2E_RESULTS` to a new or empty folder under `e2e-tests/` or outside the package. A live wrapper and its Xvfb display are required. See `versions.json` for the resolved app, installer and plugin versions. Open `report/index.html` or inspect `results.json` inside that folder. Videos, traces and console errors live under `artifacts/`. A closed app may have no trace or video. Set `E2E_TRACES=failures` to limit traces to failures and omit the HTML report.
 
 Tests annotated `known bug` check the exact current symptom with ordinary assertions. A pass means the symptom reproduced and the surrounding data checks passed. One test pauses the clock before mouse-up and quits 40 ms of simulated page time after release, before the next save. A separate immediate quit runs on real time and prints whether the third stroke finished. Both a complete stroke and an unfinished prefix can occur there. If a bug is fixed, replace its check with the correct behavior and remove the annotation.
 

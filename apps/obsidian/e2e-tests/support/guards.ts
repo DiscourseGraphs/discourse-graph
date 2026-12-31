@@ -2,6 +2,7 @@ import { env as runtime } from "node:process";
 import fs from "node:fs";
 import path from "node:path";
 
+// The runner creates display and run metadata after Turbo filters the environment. Caller inputs belong here and in turbo.json.
 const allowed = [
   "PATH",
   "HOME",
@@ -63,9 +64,9 @@ export const reserveResults = (
   if (
     !relative.startsWith(".." + path.sep) &&
     !path.isAbsolute(relative) &&
-    !relative.startsWith("e2e" + path.sep)
+    !relative.startsWith("e2e-tests" + path.sep)
   )
-    throw new Error("Keep results outside the package or under e2e/.");
+    throw new Error("Keep results outside the package or under e2e-tests/.");
   const root = requested ? parent : fs.mkdtempSync(path.join(parent, "run-"));
   if (fs.readdirSync(root).length)
     throw new Error("DG_E2E_RESULTS must name a new or empty directory.");
@@ -136,5 +137,7 @@ export const stagePlugin = ({
   ) as { id: string; version: string };
   if (manifest.id !== id)
     throw new Error(`The build must have manifest id ${id}.`);
+  if (typeof manifest.version !== "string" || !manifest.version.trim())
+    throw new Error("The build must have a manifest version.");
   return manifest.version;
 };

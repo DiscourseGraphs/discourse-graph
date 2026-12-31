@@ -58,7 +58,7 @@ const globalSetup = async (): Promise<() => void> => {
       if (!process.env.DG_PLUGIN_DIR)
         execFileSync(
           process.execPath,
-          [require.resolve("tsx/cli"), "e2e/build.ts", source],
+          [require.resolve("tsx/cli"), "e2e-tests/build.ts", source],
           {
             cwd: APP_ROOT,
             // Empty values keep dotenv from restoring the developer's vault mirror.
