@@ -1,5 +1,10 @@
 import fs from "node:fs";
-import { test as base, type Page, type TestInfo } from "playwright/test";
+import {
+  expect,
+  test as base,
+  type Page,
+  type TestInfo,
+} from "playwright/test";
 import {
   launchObsidian,
   WINDOW_SIZE,
@@ -48,6 +53,13 @@ type Fixtures = {
   step: (title: string, body: () => void | Promise<void>) => Promise<void>;
 };
 
+const checkErrors = (apps: RecordedApp[]): void => {
+  expect(
+    apps.flatMap((app) => app.pluginErrors),
+    "Uncaught Discourse Graphs errors",
+  ).toEqual([]);
+};
+
 const CAPTION_STYLE =
   "position:fixed;top:6px;left:50%;transform:translateX(-50%);padding:6px 16px;" +
   "border-radius:8px;background:#1f2430;color:#fff;font:600 17px sans-serif;" +
@@ -86,6 +98,7 @@ const record = async (
   const finish = async ({ keepVault = false } = {}): Promise<void> => {
     if (finished) return;
     finished = true;
+    let recorded = false;
     try {
       // The app may have quit by itself, which ends the video too.
       await app.page.screencast.stop().catch(() => undefined);
@@ -96,8 +109,9 @@ const record = async (
         .tracing.stop(keepTrace ? { path: tracePath } : undefined)
         .catch(() => undefined);
       if (keepTrace) attach("trace", tracePath, "application/zip");
+      recorded = true;
     } finally {
-      await app.close({ keepVault });
+      await app.close({ keepVault: recorded && keepVault });
     }
     if (app.consoleErrors.length > 0) {
       fs.writeFileSync(errorPath, app.consoleErrors.join("\n\n"));
@@ -107,11 +121,7 @@ const record = async (
   return { ...app, finish };
 };
 
-/**
- * A test counts as evergreen: it checks what ends up in someone's notes, files
- * or exports, and has to pass before every merge. The few that can only follow
- * the design get this mark, because a new design may break them rightly.
- */
+// --evergreen excludes these design-specific workflows, including their disk checks.
 export const FOLLOWS_DESIGN = { tag: "@follows-the-design" };
 
 export const test = base.extend<Fixtures & ObsidianOptions>({
@@ -150,6 +160,7 @@ export const test = base.extend<Fixtures & ObsidianOptions>({
     };
     await provide({ apps, open });
     for (const app of apps) await app.finish();
+    if (!testInfo.error) checkErrors(apps);
   },
 
   obsidian: async ({ session, vaultFiles, pluginVersion }, provide) => {
@@ -185,6 +196,7 @@ export const test = base.extend<Fixtures & ObsidianOptions>({
         );
         // On failure the caption stays, so the last frame names the step.
         await body();
+        checkErrors(session.apps);
         await caption.dispose();
       }),
     );

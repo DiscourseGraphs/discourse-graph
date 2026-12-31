@@ -192,22 +192,27 @@ test.describe("Follow a relation", () => {
         const title = page.locator(
           ".workspace-leaf.mod-active .view-header-title",
         );
-        const newErrors = () => obsidian.consoleErrors.slice(errors);
+        // Other host diagnostics are attachments. Uncaught plugin errors fail every step.
+        const navigationErrors = (): string[] =>
+          obsidian.consoleErrors
+            .slice(errors)
+            .filter((message) => message.includes("finishPopoverEdit"));
         if (hasBug)
           await expect
             .poll(
               async () =>
-                newErrors().length > 0 || (await title.textContent()) === CLAIM,
+                navigationErrors().length > 0 ||
+                (await title.textContent()) === CLAIM,
             )
             .toBe(true);
-        const blocked = hasBug && newErrors().length > 0;
+        const blocked = hasBug && navigationErrors().length > 0;
         if (blocked) {
           const expected = [
             expect.stringMatching(
               /TypeError: .*finishPopoverEdit is not a function/,
             ),
           ];
-          expect(newErrors()).toEqual(expected);
+          expect(navigationErrors()).toEqual(expected);
           // The original title is already visible while the panel is updating.
           await page.waitForTimeout(500);
           await expect(title).toHaveText(EVIDENCE);
@@ -220,7 +225,7 @@ test.describe("Follow a relation", () => {
           await expect(
             context.getByRole("link", { name: CLAIM }),
           ).toBeVisible();
-          expect(newErrors()).toEqual(expected);
+          expect(navigationErrors()).toEqual(expected);
         } else {
           await expect(title).toHaveText(CLAIM);
           await expect(context).toContainText("is supported by");
@@ -232,7 +237,7 @@ test.describe("Follow a relation", () => {
           { source: EVIDENCE, type: "rel_sup", destination: CLAIM },
         ]);
         if (hasBug) {
-          if (!blocked) expect(newErrors()).toEqual([]);
+          if (!blocked) expect(navigationErrors()).toEqual([]);
           knownBug(
             "finishPopoverEdit blocks navigation in Obsidian 1.16+",
             !blocked,
@@ -318,9 +323,10 @@ test.describe("Relate a node while creating it", () => {
         await submitNodeModal(page, {});
       });
       await step("Both the node and the relation are saved", async () => {
-        await expect
-          .poll(() => readVaultFile(obsidian, "EVD - Cover fell by half.md"))
-          .toContain("nodeTypeId: node_evd");
+        await expectNodeOnDisk(obsidian, {
+          file: "EVD - Cover fell by half.md",
+          type: "Evidence",
+        });
         await expect
           .poll(() => readVaultFile(obsidian, "relations.json"), {
             message: "The first derivation must create relations.json",

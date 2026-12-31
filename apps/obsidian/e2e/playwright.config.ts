@@ -2,12 +2,9 @@ import path from "node:path";
 import { defineConfig, type ReporterDescription } from "playwright/test";
 import { getObsidianVersions, keepsEveryTrace } from "./support/environment";
 import type { ObsidianOptions } from "./support/fixtures";
+import { activeRun } from "./support/guards";
 
-const resultsDir = process.env.DG_E2E_RUN;
-if (process.platform !== "linux" || !resultsDir)
-  throw new Error(
-    "Use pnpm --filter @discourse-graphs/obsidian test:e2e to run these tests.",
-  );
+const resultsDir = activeRun();
 
 const reporter: ReporterDescription[] = [
   ["list"],

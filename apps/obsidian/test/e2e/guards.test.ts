@@ -10,17 +10,52 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-it("claims an empty directory only once and preserves existing files", () => {
+const run = { runner: 1, screen: 2, display: ":90", id: "stale" };
+
+it("claims an empty directory once even through a link", () => {
   const dir = path.join(root, "real");
   const link = path.join(root, "link");
   fs.mkdirSync(dir);
-  fs.symlinkSync(dir, link);
-  expect(guards.reserveResults(link)).toBe(dir);
-  const note = path.join(dir, "note.md");
+  fs.symlinkSync(dir, link, "junction");
+  expect(guards.reserveResults(link, run)).toBe(fs.realpathSync(dir));
+  expect(() => guards.reserveResults(dir, run)).toThrow(/empty/);
+});
+
+it("preserves pre-existing files", () => {
+  const note = path.join(root, "note.md");
   fs.writeFileSync(note, "mine");
-  expect(() => guards.reserveResults(dir)).toThrow(/empty/);
+  expect(() => guards.reserveResults(root, run)).toThrow(/empty/);
   expect(fs.readFileSync(note, "utf8")).toBe("mine");
 });
+
+it("rejects a linked path into the published package", () => {
+  const link = path.join(root, "link");
+  fs.symlinkSync(path.resolve(__dirname, "../../src"), link, "junction");
+  expect(() => guards.reserveResults(link, run)).toThrow(/outside the package/);
+});
+
+it.each(["datacore", "discourse-graphs"])(
+  "checks a downloaded %s and excludes cached settings",
+  (id) => {
+    const asset = (name: string) => path.join(root, name);
+    fs.writeFileSync(asset("data.json"), "stale");
+    fs.writeFileSync(asset("main.js"), "");
+    fs.writeFileSync(asset("manifest.json"), JSON.stringify({ id: "wrong" }));
+    const options = { source: root, id, downloaded: true };
+    expect(() =>
+      guards.stagePlugin({ ...options, target: asset("bad") }),
+    ).toThrow("manifest id " + id);
+    fs.writeFileSync(
+      asset("manifest.json"),
+      JSON.stringify({ id, version: "1.0" }),
+    );
+    guards.stagePlugin({ ...options, target: asset("ok") });
+    expect(fs.readdirSync(asset("ok")).sort()).toEqual([
+      "main.js",
+      "manifest.json",
+    ]);
+  },
+);
 
 it.each(["../other", "discourse-graphs"])(
   "checks the manifest and stages only assets for %s",
@@ -29,9 +64,11 @@ it.each(["../other", "discourse-graphs"])(
     for (const file of ["manifest.json", "main.js", "styles.css", "data.json"])
       fs.writeFileSync(path.join(root, file), JSON.stringify({ id }));
     if (id === "../other")
-      expect(() => guards.stagePlugin(root, target)).toThrow(/manifest/);
+      expect(() => guards.stagePlugin({ source: root, target })).toThrow(
+        /manifest/,
+      );
     else {
-      guards.stagePlugin(root, target);
+      guards.stagePlugin({ source: root, target });
       expect(fs.readdirSync(target).sort()).toEqual([
         "main.js",
         "manifest.json",

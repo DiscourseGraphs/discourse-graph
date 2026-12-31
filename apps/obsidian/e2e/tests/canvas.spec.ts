@@ -2,13 +2,14 @@ import { errors } from "playwright/test";
 import { expect, knownBug, FOLLOWS_DESIGN, test } from "../support/fixtures";
 import {
   canvasNode,
+  expectCardLink,
   dragCanvasRelation,
   dragNoteToCanvas,
   expectNodeOnDisk,
   nodeModal,
   openNewCanvas,
   placeCanvasNode,
-  readCanvas,
+  waitForCanvas,
   readCanvasDocument,
   readVault,
   readCanvasShapes,
@@ -25,22 +26,24 @@ const expectArrow = async (
   app: ObsidianApp,
   [source, type, destination]: [string, string, string],
 ): Promise<void> => {
-  await expect
-    .poll(() => {
-      const { records } = readCanvasDocument(app).data.raw;
-      const arrow = records.find(
-        (r) => r.typeName === "shape" && r.type === "discourse-relation",
+  await waitForCanvas(() => {
+    const { records } = readCanvasDocument(app).data.raw;
+    const arrow = records.find(
+      (r) => r.typeName === "shape" && r.type === "discourse-relation",
+    );
+    if (!arrow) throw new Error("Missing canvas arrow");
+    const end = (terminal: string) => {
+      const binding = records.find(
+        (r) => r.fromId === arrow.id && r.props.terminal === terminal,
       );
-      if (!arrow) return;
-      const end = (terminal: string) => {
-        const binding = records.find(
-          (r) => r.fromId === arrow.id && r.props.terminal === terminal,
-        );
-        return records.find((r) => r.id === binding?.toId)?.props.title;
-      };
-      return [end("start"), arrow.props.relationTypeId, end("end")];
-    })
-    .toEqual([source, type, destination]);
+      return records.find((r) => r.id === binding?.toId)?.props.title;
+    };
+    expect([end("start"), arrow.props.relationTypeId, end("end")]).toEqual([
+      source,
+      type,
+      destination,
+    ]);
+  });
   await expect
     .poll(() => readRelations(app))
     .toEqual([{ source, type, destination }]);
@@ -205,21 +208,16 @@ test.describe("Canvas", () => {
         await expect(title).toHaveValue(CLAIM);
         await submitNodeModal(page, {});
         await expect(canvasNode(page, "Heat stress")).toBeVisible();
-        await expect.poll(() => readCanvas(obsidian)).toContain(`[[${CLAIM}]]`);
-        await expect
-          .poll(() => readCanvasShapes(obsidian))
-          .toMatchObject([
+        await waitForCanvas(() => {
+          const cards = readCanvasShapes(obsidian);
+          expect(cards).toMatchObject([
             {
               type: "discourse-node",
               props: { title: CLAIM, nodeTypeId: "node_clm" },
             },
           ]);
-        const [card] = readCanvasShapes(obsidian);
-        const block = readCanvas(obsidian)
-          .split(`[[${CLAIM}]]\n^`)[1]
-          ?.split("\n")[0];
-        expect(block).toMatch(/^[a-f0-9-]+$/);
-        expect(card?.props.src).toBe(`asset:obsidian.blockref.${block}`);
+          expectCardLink(obsidian, cards[0]!);
+        });
         expect(files()).toEqual(before);
         // First use may add the note's instance ID.
         expect(

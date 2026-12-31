@@ -1,11 +1,14 @@
+import { env as runtime } from "node:process";
 import { spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { App, TFile } from "obsidian";
-import { chromium, type Browser, type Page } from "playwright/test";
-import { createLauncher, DATACORE, PLUGIN_ID } from "./environment";
+import { chromium, errors, type Browser, type Page } from "playwright/test";
+import { createLauncher } from "./environment";
+import { activeRun } from "./guards";
 
 export const WINDOW_SIZE = { width: 1280, height: 800 };
 const START_TIMEOUT_MS = 60_000;
@@ -16,6 +19,7 @@ export type ObsidianApp = {
   page: Page;
   vaultPath: string;
   consoleErrors: string[];
+  pluginErrors: string[];
   /** Resolves when the app has quit, by itself or because a test stopped it. */
   exited: Promise<number | null>;
   close: (options?: { keepVault?: boolean }) => Promise<void>;
@@ -73,8 +77,10 @@ const waitForDebuggingPort = async (
   const portFile = path.join(configDir, "DevToolsActivePort");
   const deadline = Date.now() + START_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) {
-      throw new Error(`Obsidian exited early with code ${child.exitCode}.`);
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(
+        `Obsidian exited early with ${child.signalCode ?? child.exitCode}.`,
+      );
     }
     const [port, target] = fs.existsSync(portFile)
       ? fs.readFileSync(portFile, "utf8").split("\n")
@@ -101,30 +107,40 @@ const stopProcess = async (child: ChildProcess): Promise<void> => {
  * Datacore 0.1.29 can read a new note before Obsidian has, fail, and never try
  * again, so a note it dropped is handed to it once more.
  */
-const waitForIndex = async (page: Page): Promise<void> => {
-  await page.waitForFunction(
-    () => {
-      type Datacore = {
-        core: { initialized: boolean; reload: (file: TFile) => Promise<void> };
-        api: { page: (path: string) => unknown };
-      };
-      const { app } = window as unknown as {
-        app: App & { plugins: { plugins: { datacore?: Datacore } } };
-      };
-      const datacore = app.plugins.plugins.datacore;
-      if (!datacore) return true;
-      if (!datacore.core.initialized) return false;
-      const missing = app.vault
-        .getMarkdownFiles()
-        .filter((file) => !datacore.api.page(file.path));
-      for (const file of missing)
-        if (app.metadataCache.getFileCache(file))
-          datacore.core.reload(file).catch(() => undefined);
-      return missing.length === 0;
-    },
-    null,
-    { timeout: START_TIMEOUT_MS, polling: 250 },
-  );
+export const waitForIndex = async (page: Page): Promise<void> => {
+  await page
+    .waitForFunction(
+      () => {
+        type Datacore = {
+          core: {
+            initialized: boolean;
+            reload: (file: TFile) => Promise<void>;
+          };
+          api: { page: (path: string) => unknown };
+        };
+        const { app } = window as unknown as {
+          app: App & { plugins: { plugins: { datacore?: Datacore } } };
+        };
+        const datacore = app.plugins.plugins.datacore;
+        if (!datacore?.core?.initialized) return false;
+        const missing = app.vault
+          .getMarkdownFiles()
+          .filter((file) => !datacore.api.page(file.path));
+        for (const file of missing)
+          if (app.metadataCache.getFileCache(file))
+            datacore.core.reload(file).catch(() => undefined);
+        return missing.length === 0;
+      },
+      null,
+      { timeout: START_TIMEOUT_MS, polling: 250 },
+    )
+    .catch((error: unknown) => {
+      if (error instanceof errors.TimeoutError)
+        throw new Error("Datacore did not load and index the vault in time.", {
+          cause: error,
+        });
+      throw error;
+    });
 };
 
 const removeDir = (dir: string): Promise<void> =>
@@ -138,76 +154,94 @@ export const launchObsidian = async ({
   pluginEnabled,
   restrictedMode,
 }: LaunchOptions): Promise<ObsidianApp> => {
-  const launcher = await createLauncher();
-  const [appVersion, installerVersion] = await launcher.resolveVersion(
-    obsidianVersion,
-    "latest",
-  );
-  const executable = await launcher.downloadInstaller(installerVersion);
-
   const vaultPath =
     existingVault ?? fs.mkdtempSync(path.join(os.tmpdir(), "dg-e2e-vault-"));
-  if (!existingVault) writeVault(vaultPath, files);
-  const version = pluginVersion || process.env.DG_PLUGIN_VERSION;
-  const enabled = pluginEnabled;
-  await launcher.setupVault({
-    vault: vaultPath,
-    plugins: [
-      { ...DATACORE, enabled },
-      version
-        ? { id: PLUGIN_ID, version, enabled }
-        : { path: process.env.DG_PLUGIN_DIR!, enabled },
-    ],
-  });
-  const configDir = await launcher.setupConfigDir({
-    appVersion,
-    installerVersion,
-    vault: vaultPath,
-    ...(restrictedMode
-      ? { localStorage: { "enable-plugin-$vaultId": "false" } }
-      : {}),
-  });
-  setWindowSize(configDir);
-
-  // XDG defaults resolve under the private home. Keep the CLI socket private too.
-  const { PATH, DISPLAY, LANG } = process.env;
-  const env = {
-    PATH,
-    DISPLAY,
-    LANG,
-    HOME: configDir,
-    XDG_RUNTIME_DIR: configDir,
-    TMPDIR: "/tmp",
-  };
-  const child = spawn(
-    executable,
-    [
-      `--user-data-dir=${configDir}`,
-      "--remote-debugging-port=0",
-      // Limit Chromium host lookups to local connections and canvas icons.
-      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE cdn.tldraw.com, EXCLUDE 127.0.0.1",
-      "--disable-backgrounding-occluded-windows",
-      "--disable-renderer-backgrounding",
-      "--force-device-scale-factor=1",
-      "--no-sandbox",
-      "--password-store=basic",
-    ],
-    { stdio: "ignore", env },
-  );
-
-  const exited = new Promise<number | null>((resolve) =>
-    child.once("exit", resolve),
-  );
-
+  let profile: string | undefined;
+  let child: ChildProcess | undefined;
   let browser: Browser | undefined;
   const close = async ({ keepVault = false } = {}): Promise<void> => {
     await browser?.close().catch(() => undefined);
-    await stopProcess(child);
-    await removeDir(configDir);
-    if (!keepVault) await removeDir(vaultPath);
+    try {
+      if (child?.pid) await stopProcess(child);
+      if (profile) await removeDir(profile);
+      if (!keepVault) await removeDir(vaultPath);
+    } catch (error) {
+      console.error("Check retained Obsidian paths", vaultPath, profile);
+      throw error;
+    }
   };
-
   try {
+    const launcher = await createLauncher();
+    const apps = JSON.parse(runtime.DG_E2E_APPS!) as Record<
+      string,
+      [string, string]
+    >;
+    const [appVersion, installerVersion] = apps[obsidianVersion]!;
+    const executable = await launcher.downloadInstaller(installerVersion);
+    if (!existingVault) writeVault(vaultPath, files);
+    await launcher.setupVault({
+      vault: vaultPath,
+      plugins: [
+        { path: runtime.DG_E2E_DATACORE!, enabled: pluginEnabled },
+        {
+          path: pluginVersion
+            ? runtime.DG_E2E_BASELINE!
+            : process.env.DG_PLUGIN_DIR!,
+          enabled: pluginEnabled,
+        },
+      ],
+    });
+    // The launcher allocates its own folder before setup can fail.
+    profile = fs.mkdtempSync(path.join(os.tmpdir(), "dg-profile-"));
+    const tmp = runtime.TMPDIR;
+    runtime.TMPDIR = profile;
+    let configDir: string;
+    try {
+      configDir = await launcher.setupConfigDir({
+        appVersion,
+        installerVersion,
+        vault: vaultPath,
+        ...(restrictedMode
+          ? { localStorage: { "enable-plugin-$vaultId": "false" } }
+          : {}),
+      });
+    } finally {
+      if (tmp === undefined) delete runtime.TMPDIR;
+      else runtime.TMPDIR = tmp;
+    }
+    setWindowSize(configDir);
+
+    // XDG defaults resolve under the private home. Keep the CLI socket private too.
+    const { PATH, DISPLAY, LANG } = runtime;
+    const env = {
+      PATH,
+      DISPLAY,
+      LANG,
+      HOME: configDir,
+      XDG_RUNTIME_DIR: configDir,
+      TMPDIR: "/tmp",
+    };
+    activeRun();
+    child = spawn(
+      executable,
+      [
+        `--user-data-dir=${configDir}`,
+        "--remote-debugging-port=0",
+        // Limit Chromium host lookups to local connections and canvas icons.
+        "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE cdn.tldraw.com, EXCLUDE 127.0.0.1",
+        "--disable-backgrounding-occluded-windows",
+        "--disable-renderer-backgrounding",
+        "--force-device-scale-factor=1",
+        "--no-sandbox",
+        "--password-store=basic",
+      ],
+      { stdio: "ignore", env },
+    );
+
+    const exited = new Promise<number | null>((resolve) =>
+      child!.once("exit", resolve),
+    );
+    await once(child, "spawn");
     const port = await waitForDebuggingPort(configDir, child);
 
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, {
@@ -219,12 +253,22 @@ export const launchObsidian = async ({
     const page = context.pages()[0] ?? (await context.waitForEvent("page"));
 
     const consoleErrors: string[] = [];
+    const pluginErrors: string[] = [];
     page.on("console", (message) => {
       if (message.type() === "error") consoleErrors.push(message.text());
     });
-    page.on("pageerror", (error) =>
-      consoleErrors.push(error.stack ?? String(error)),
-    );
+    page.on("pageerror", (error) => {
+      const stack = error.stack ?? String(error);
+      consoleErrors.push(stack);
+      // Only the throwing frame identifies the owner. Host and dependency errors stay attached.
+      if (
+        stack
+          .split("\n")
+          .find((line) => /^\s*at /.test(line))
+          ?.includes("plugin:discourse-graphs:")
+      )
+        pluginErrors.push(stack);
+    });
 
     // Quitting asks "leave the page?" for a moment. Playwright answers by itself,
     // but fails the test when the window is gone before its answer arrives.
@@ -245,7 +289,7 @@ export const launchObsidian = async ({
       { timeout: START_TIMEOUT_MS },
     );
     if (pluginEnabled && !restrictedMode) await waitForIndex(page);
-    return { page, vaultPath, consoleErrors, exited, close };
+    return { page, vaultPath, consoleErrors, pluginErrors, exited, close };
   } catch (error) {
     await close();
     throw error;

@@ -28,6 +28,7 @@ type ExecOptions = {
 
 const EXCLUDE_PATTERNS = [
   "e2e",
+  "turbo.json",
   "node_modules",
   "dist",
   ".env*",

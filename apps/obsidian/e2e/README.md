@@ -19,19 +19,21 @@ pnpm --filter @discourse-graphs/obsidian test:e2e --build ./apps/obsidian/dist
 
 Only file filters, `--project`, `-g`/`--grep`, `--list`, `--evergreen` and `--build` are accepted. Unset `PW_*` and `PLAYWRIGHT_*` variables except `PLAYWRIGHT_BROWSERS_PATH`. Bases is skipped on versions without that feature.
 
-By default the suite builds in a temporary directory without the database or the development vault mirror. Use `--build` to skip compilation. Only `main.js`, `manifest.json` and `styles.css` from a `discourse-graphs` build are copied. Alternatively set `DG_PLUGIN_DIR` to its absolute path. To test a published plugin, set `DG_PLUGIN_VERSION` alone.
+By default the suite builds in a temporary directory without the database or the development vault mirror. Use `--build` to skip compilation. Use trusted builds only. Obsidian runs them with your privileges and `--no-sandbox`. Setup checks plugin IDs and stages only `main.js`, `manifest.json` and `styles.css`. Downloaded plugins may omit CSS. Alternatively set `DG_PLUGIN_DIR` to its absolute path. To test a published plugin, set `DG_PLUGIN_VERSION` alone.
 
 ## Read the results
 
-Each run prints its new folder under `apps/obsidian/e2e/results/`. Set `DG_E2E_RESULTS` to choose a new or empty folder elsewhere. Open `report/index.html` or inspect `results.json` inside that folder. Videos, traces and console errors live under `artifacts/`. A closed app may have no trace or video. Set `E2E_TRACES=failures` to limit traces to failures and omit the HTML report.
+Each run prints its new folder under `apps/obsidian/e2e/results/`. Set `DG_E2E_RESULTS` to a new or empty folder under `e2e/` or outside the package. A live wrapper and its Xvfb display are required. See `versions.json` for the resolved app, installer and plugin versions. Open `report/index.html` or inspect `results.json` inside that folder. Videos, traces and console errors live under `artifacts/`. A closed app may have no trace or video. Set `E2E_TRACES=failures` to limit traces to failures and omit the HTML report.
 
-Tests annotated `known bug` check the exact current symptom with ordinary assertions. A pass means the symptom reproduced and the surrounding data checks passed. One test pauses the clock before mouse-up and quits 40 ms after release, before the next save. A separate immediate quit runs on real time and prints whether the third stroke finished. Both a complete stroke and an unfinished prefix can occur there. If a bug is fixed, replace its check with the correct behavior and remove the annotation.
+Tests annotated `known bug` check the exact current symptom with ordinary assertions. A pass means the symptom reproduced and the surrounding data checks passed. One test pauses the clock before mouse-up and quits 40 ms of simulated page time after release, before the next save. A separate immediate quit runs on real time and prints whether the third stroke finished. Both a complete stroke and an unfinished prefix can occur there. If a bug is fixed, replace its check with the correct behavior and remove the annotation.
+
+Uncaught page errors originating in Discourse Graphs fail the step or teardown. Other diagnostics are attached. The navigation test also checks for its expected host error.
 
 ## Change the run
 
 - `OBSIDIAN_VERSIONS` defaults to `1.7.4 latest`. Separate versions with spaces.
 - Obsidian and plugin downloads use `~/.obsidian-cache`. Playwright stores FFmpeg in `~/.cache/ms-playwright` or `PLAYWRIGHT_BROWSERS_PATH`.
-- `DG_LAST_RELEASE` selects the plugin for the upgrade and downgrade test. It defaults to `1.9.0`.
+- `DG_LAST_RELEASE` selects the plugin for the upgrade and downgrade test. It defaults to `1.9.0`. The round trip is skipped when both requested releases resolve to the same version.
 - `E2E_WORKERS` defaults to two. Use one on a busy machine.
 
 ## Add a workflow

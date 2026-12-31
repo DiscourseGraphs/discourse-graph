@@ -37,7 +37,15 @@ const RELATION_TYPES = (
   ...timestamps,
 }));
 
-const evidenceRelation = (type: string, destinationId: string) => ({
+const evidenceRelation = (
+  type: string,
+  destinationId: string,
+): typeof timestamps & {
+  id: string;
+  sourceId: string;
+  destinationId: string;
+  relationshipTypeId: string;
+} => ({
   id: `rel3_${type}`,
   sourceId: "node_evd",
   destinationId,
@@ -64,8 +72,7 @@ export const pluginData = (overrides: object = {}): string =>
 
 export const nodeNote = (
   nodeTypeId: string,
-  body = "",
-  nodeInstanceId?: string,
+  { body, nodeInstanceId }: { body: string; nodeInstanceId?: string },
 ): string =>
   [
     "---",
@@ -82,20 +89,25 @@ export const SOURCE = "@hughes2017";
 
 export const LITERATURE_VAULT: VaultFiles = {
   [PLUGIN_DATA_PATH]: pluginData(),
-  [`${CLAIM}.md`]: nodeNote(
-    "node_clm",
-    "Corals expel their algae in warm water.",
-  ),
-  [`${EVIDENCE}.md`]: nodeNote("node_evd", "Surveys of 171 reefs."),
-  [`${QUESTION}.md`]: nodeNote("node_que", "Open question."),
-  [`${SOURCE}.md`]: nodeNote("node_src", "Hughes et al. 2017."),
+  [`${CLAIM}.md`]: nodeNote("node_clm", {
+    body: "Corals expel their algae in warm water.",
+  }),
+  [`${EVIDENCE}.md`]: nodeNote("node_evd", { body: "Surveys of 171 reefs." }),
+  [`${QUESTION}.md`]: nodeNote("node_que", { body: "Open question." }),
+  [`${SOURCE}.md`]: nodeNote("node_src", { body: "Hughes et al. 2017." }),
 };
 
 /** The same vault, where the evidence already supports the claim. */
 export const RELATED_VAULT: VaultFiles = {
   ...LITERATURE_VAULT,
-  [`${CLAIM}.md`]: nodeNote("node_clm", "Warm water.", "inst_claim"),
-  [`${EVIDENCE}.md`]: nodeNote("node_evd", "171 reefs.", "inst_evidence"),
+  [`${CLAIM}.md`]: nodeNote("node_clm", {
+    body: "Warm water.",
+    nodeInstanceId: "inst_claim",
+  }),
+  [`${EVIDENCE}.md`]: nodeNote("node_evd", {
+    body: "171 reefs.",
+    nodeInstanceId: "inst_evidence",
+  }),
   "relations.json": JSON.stringify({
     version: 1,
     lastModified: 0,

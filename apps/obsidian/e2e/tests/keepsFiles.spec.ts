@@ -1,10 +1,13 @@
+import { env as runtime } from "node:process";
 import { isDeepStrictEqual } from "node:util";
 import type { Page } from "playwright/test";
 import { expect, knownBug, test } from "../support/fixtures";
 import {
   addRelation,
   canvasNode,
-  countStrokes,
+  waitForCanvas,
+  type CanvasShape,
+  expectCardLink,
   discourseContext,
   dragNoteToCanvas,
   drawStroke,
@@ -15,7 +18,6 @@ import {
   openNote,
   quitObsidian,
   quitObsidianAtOnce,
-  readCanvas,
   readCanvasShapes,
   readCanvasContent,
   readCanvasDocument,
@@ -28,6 +30,7 @@ import {
   submitNodeModal,
   writeVaultFile,
 } from "../support/actions";
+import type { ObsidianApp } from "../support/obsidianApp";
 import { LAST_RELEASE } from "../support/environment";
 import {
   CLAIM,
@@ -60,6 +63,46 @@ const showRelation = async (page: Page): Promise<void> => {
   await expect(
     discourseContext(page).getByRole("link", { name: CLAIM }).first(),
   ).toBeVisible();
+};
+
+const checkStroke = (
+  shape: CanvasShape | undefined,
+  {
+    y,
+    mode = "complete",
+  }: { y: number; mode?: "dragging" | "immediate" | "complete" },
+): string => {
+  expect(shape).toMatchObject({ type: "draw", x: 200, y, opacity: 1 });
+  const segments = shape!.props.segments;
+  expect(segments).toHaveLength(1);
+  const points = segments![0]!.points;
+  expect(Array.isArray(points)).toBe(true);
+  expect(points[0]).toMatchObject({ x: 0, y: 0 });
+
+  // Samples vary, but each must advance along the drag. The canvas rounds
+  // coordinates to hundredths of a pixel relative to the stroke's origin.
+  let previous = { x: 0, y: 0 };
+  for (const point of points) {
+    const { x, y } = point;
+    expect(x).toBeGreaterThanOrEqual(previous.x);
+    expect(y).toBeGreaterThanOrEqual(previous.y);
+    expect(x).toBeLessThanOrEqual(220);
+    expect(y).toBeLessThanOrEqual(60);
+    expect(Math.abs(y - (x * 60) / 220)).toBeLessThanOrEqual(0.01);
+    previous = point;
+  }
+
+  if (points.length > 1) expect(previous.x).toBeGreaterThan(0);
+  const complete = shape!.props.isComplete;
+  expect(typeof complete).toBe("boolean");
+  if (mode !== "immediate") expect(complete).toBe(mode === "complete");
+  const atEnd = previous.x === 220 && previous.y === 60;
+  if (mode !== "immediate" || complete)
+    expect(atEnd, "Missing stroke endpoint").toBe(true);
+  if (complete) return "1/1 complete";
+  return atEnd
+    ? "0/1 complete (only the finish mark missing)"
+    : "0/1 complete (end missing)";
 };
 
 test.describe("Nothing gets lost", () => {
@@ -108,7 +151,11 @@ test.describe("Nothing gets lost", () => {
     await step("Drag a claim onto a new canvas", async () => {
       await openNewCanvas(page);
       await dragNoteToCanvas(page, { note: CLAIM, at: { x: 300, y: 300 } });
-      await expect.poll(() => readCanvas(obsidian)).toContain("node_clm");
+      await waitForCanvas(() =>
+        expect(readCanvasShapes(obsidian)[0]?.props.nodeTypeId).toBe(
+          "node_clm",
+        ),
+      );
       await page.waitForTimeout(2_000);
     });
     const before = readCanvasDocument(obsidian);
@@ -141,29 +188,23 @@ test.describe("Nothing gets lost", () => {
       "Let the drag save, then release and quit before the next save",
       async () => {
         let dragging: ReturnType<typeof readCanvasShapes> = [];
-        const end = () =>
-          readCanvasShapes(obsidian)[0]?.props.segments?.[0]?.points.at(-1);
-        await drawStroke(
-          page,
-          { from: { x: 200, y: 400 }, to: { x: 420, y: 460 } },
-          async () => {
-            await expect.poll(end).toMatchObject({ x: 220, y: 60 });
+        await drawStroke(page, {
+          from: { x: 200, y: 400 },
+          to: { x: 420, y: 460 },
+          beforeRelease: async () => {
+            const check = (): void => {
+              dragging = readCanvasShapes(obsidian);
+              expect(dragging).toHaveLength(1);
+              checkStroke(dragging[0], { y: 400, mode: "dragging" });
+            };
+            await waitForCanvas(check);
             // Freeze before mouse-up. Allow two frames afterwards, short of the 500 ms save.
             await page.clock.pauseAt(
               new Date((await page.evaluate(() => Date.now())) + 1000),
             );
-            dragging = readCanvasShapes(obsidian);
-            expect(dragging).toMatchObject([
-              {
-                type: "draw",
-                opacity: 1,
-                x: 200,
-                y: 400,
-                props: { isComplete: false },
-              },
-            ]);
+            check();
           },
-        );
+        });
         await page.clock.runFor(40);
         await quitObsidianAtOnce(obsidian);
         const saved = readCanvasShapes(obsidian);
@@ -186,15 +227,27 @@ test.describe("Nothing gets lost", () => {
   }) => {
     const draw = (target: Page, y: number): Promise<void> =>
       drawStroke(target, { from: { x: 200, y }, to: { x: 420, y: y + 60 } });
+    let first: CanvasShape | undefined;
     await step("Draw a line and wait until it is saved", async () => {
       await openNewCanvas(page);
       await draw(page, 160);
-      await expect.poll(() => countStrokes(obsidian)).toBe(1);
+      await waitForCanvas(() => {
+        const shapes = readCanvasShapes(obsidian);
+        expect(shapes).toHaveLength(1);
+        first = shapes[0];
+        checkStroke(first, { y: 160 });
+      });
     });
     await step("Draw another one and close the window", async () => {
       await draw(page, 280);
       await quitObsidian(obsidian);
-      expect(countStrokes(obsidian)).toBe(2);
+      const saved = readCanvasShapes(obsidian);
+      expect(saved).toHaveLength(2);
+      expect(saved.find((s) => s.id === first?.id)).toEqual(first);
+      checkStroke(
+        saved.find((s) => s.y === 280),
+        { y: 280 },
+      );
     });
     const firstTwo = readCanvasShapes(obsidian);
     const again = await reopenVault();
@@ -210,38 +263,8 @@ test.describe("Nothing gets lost", () => {
       expect(shapes.filter(({ y }) => y !== 400)).toEqual(firstTwo);
       const last = shapes.filter(({ y }) => y === 400);
       expect(last).toHaveLength(1);
-      expect(last[0]).toMatchObject({ type: "draw", x: 200, opacity: 1 });
-      const segments = last[0]?.props.segments;
-      expect(segments).toHaveLength(1);
-      const points = segments?.[0]?.points as { x: number; y: number }[];
-      expect(Array.isArray(points)).toBe(true);
-      expect(points[0]).toMatchObject({ x: 0, y: 0 });
-
-      // Samples vary, but each must advance along the drag. The canvas rounds
-      // coordinates to hundredths of a pixel relative to the stroke's origin.
-      let previous = { x: 0, y: 0 };
-      for (const point of points) {
-        const { x, y } = point;
-        expect(x).toBeGreaterThanOrEqual(previous.x);
-        expect(y).toBeGreaterThanOrEqual(previous.y);
-        expect(x).toBeLessThanOrEqual(220);
-        expect(y).toBeLessThanOrEqual(60);
-        expect(Math.abs(y - (x * 60) / 220)).toBeLessThanOrEqual(0.01);
-        previous = point;
-      }
-
-      if (points.length > 1) expect(previous.x).toBeGreaterThan(0);
-      if (last[0]?.props.isComplete === false) {
-        const missing =
-          previous.x === 220 && previous.y === 60
-            ? "only the finish mark missing"
-            : "end missing";
-        console.log(`Immediate quit: 0/1 complete (${missing})`);
-      } else {
-        expect(last[0]?.props.isComplete).toBe(true);
-        expect(previous).toMatchObject({ x: 220, y: 60 });
-        console.log("Immediate quit: 1/1 complete");
-      }
+      const result = checkStroke(last[0], { y: 400, mode: "immediate" });
+      console.log("Immediate quit: " + result);
     });
   });
 
@@ -313,6 +336,10 @@ test.describe("From the last release and back", () => {
     step,
     reopenVault,
   }) => {
+    test.skip(
+      runtime.DG_E2E_SAME_RELEASE === "1",
+      "The tested and baseline releases are identical.",
+    );
     await step(`In ${LAST_RELEASE}: a setting, a claim, a canvas`, async () => {
       await setNodesFolder(obsidian, "Graph");
       await runCommand(page, "Create discourse node");
@@ -326,7 +353,11 @@ test.describe("From the last release and back", () => {
       });
       await openNewCanvas(page);
       await dragNoteToCanvas(page, { note: CLAIM, at: { x: 300, y: 300 } });
-      await expect.poll(() => readCanvas(obsidian)).toContain("node_clm");
+      await waitForCanvas(() =>
+        expect(readCanvasShapes(obsidian)[0]?.props.nodeTypeId).toBe(
+          "node_clm",
+        ),
+      );
       await openNote(page, `${EVIDENCE}.md`);
     });
     const before = readVault(obsidian);
@@ -336,6 +367,20 @@ test.describe("From the last release and back", () => {
     expect(relationsBefore).toHaveLength(1);
     const shapesBefore = readCanvasContent(obsidian);
     expect(shapesBefore).toHaveLength(1);
+    const card = shapesBefore[0]!;
+    expect(card.props.title).toBe(CLAIM);
+    expectCardLink(obsidian, card);
+    const question = "Graph/QUE - Can reefs adapt.md";
+    let questionText = "";
+    const checkOriginals = (app: ObsidianApp): void => {
+      for (const [name, { text }] of before)
+        if (name.endsWith(".md") && !name.startsWith("Canvas-"))
+          expect(readVaultFile(app, name), name).toBe(text);
+      expect(readCanvasContent(app)).toContainEqual(card);
+      expectCardLink(app, card);
+      if (questionText)
+        expect(readVaultFile(app, question), question).toBe(questionText);
+    };
 
     await quitObsidian(obsidian);
     const tested = await reopenVault();
@@ -343,10 +388,10 @@ test.describe("From the last release and back", () => {
       await showCanvas(tested.page);
       await showRelation(tested.page);
       expect(readPluginData(tested)).toMatchObject(settingsBefore);
-      const after = readVault(tested);
-      for (const [name, { text }] of before)
-        if (name !== PLUGIN_DATA_PATH && !name.startsWith("Canvas-"))
-          expect(after.get(name)?.text, name).toBe(text);
+      checkOriginals(tested);
+      expect(readVaultFile(tested, "relations.json")).toBe(
+        before.get("relations.json")?.text,
+      );
       expect(readCanvasContent(tested)).toEqual(shapesBefore);
     });
     await step("In the new version: add to all of it", async () => {
@@ -355,7 +400,12 @@ test.describe("From the last release and back", () => {
         from: { x: 200, y: 460 },
         to: { x: 420, y: 520 },
       });
-      await expect.poll(() => countStrokes(tested)).toBe(1);
+      await waitForCanvas(() => {
+        const draw = readCanvasShapes(tested).find(
+          (shape) => shape.type === "draw",
+        );
+        checkStroke(draw, { y: 460 });
+      });
       await showRelation(tested.page);
       await addRelation(discourseContext(tested.page), {
         relation: "opposes",
@@ -368,13 +418,24 @@ test.describe("From the last release and back", () => {
         type: "Question",
         title: "Can reefs adapt",
       });
-      await expectNodeOnDisk(tested, {
-        file: "Graph/QUE - Can reefs adapt.md",
+      questionText = await expectNodeOnDisk(tested, {
+        file: question,
         type: "Question",
       });
     });
 
-    const notes = readVault(tested);
+    const checkEdits = (app: ObsidianApp): void => {
+      checkOriginals(app);
+      const relations = readRelations(app);
+      expect(relations).toHaveLength(2);
+      expect(relations).toEqual(
+        expect.arrayContaining([
+          ...relationsBefore,
+          { source: EVIDENCE, type: "rel_opp", destination: CLAIM },
+        ]),
+      );
+    };
+    checkEdits(tested);
     const shapesAfter = readCanvasContent(tested);
     expect(shapesAfter).toHaveLength(2);
     await quitObsidian(tested);
@@ -390,17 +451,9 @@ test.describe("From the last release and back", () => {
         readVaultFile(back, "relations.json"),
         "relations.json after downgrade",
       ).not.toBe("");
-      expect(readRelations(back)).toEqual([
-        ...relationsBefore,
-        { source: EVIDENCE, type: "rel_opp", destination: CLAIM },
-      ]);
+      checkEdits(back);
       expect(readPluginData(back)).toMatchObject(settingsBefore);
       expect(readCanvasContent(back)).toEqual(shapesAfter);
-      for (const file of [
-        "Graph/CLM - Reefs recover.md",
-        "Graph/QUE - Can reefs adapt.md",
-      ])
-        expect(readVaultFile(back, file)).toBe(notes.get(file)?.text);
       await runCommand(back.page, "Create discourse node");
       await submitNodeModal(back.page, {
         type: "Claim",

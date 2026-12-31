@@ -1,3 +1,4 @@
+import { waitForIndex } from "../support/obsidianApp";
 import { expect, test } from "../support/fixtures";
 import {
   closeSettings,
@@ -43,6 +44,7 @@ test.describe("First run", () => {
         await expect(toggle).toHaveClass(/is-enabled/);
       }
       await closeSettings(page);
+      await waitForIndex(page);
     });
 
     await step("The default node and relation types are in place", async () => {

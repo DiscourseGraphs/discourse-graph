@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, type Locator, type Page } from "playwright/test";
+import { parse } from "yaml";
 import { PLUGIN_DATA_PATH } from "./graph";
 import type { ObsidianApp } from "./obsidianApp";
 
@@ -29,8 +30,6 @@ type PluginData = {
     relationshipTypeId: string;
   }[];
 };
-
-// Reading the vault
 
 export const readVaultFile = (
   { vaultPath }: ObsidianApp,
@@ -62,6 +61,13 @@ const readVaultJson = <T>(obsidian: ObsidianApp, file: string): T => {
 export const readPluginData = (obsidian: ObsidianApp): PluginData =>
   readVaultJson(obsidian, PLUGIN_DATA_PATH);
 
+type NodeFields = { nodeInstanceId?: string; nodeTypeId?: string };
+export const nodeFields = (text: string): NodeFields => {
+  const yaml = /^---\r?\n([\s\S]*?)^---\r?$/m.exec(text);
+  if (!yaml || yaml.index !== 0) return {};
+  return (parse(yaml[1]!) as NodeFields | null) ?? {};
+};
+
 const readNoteNames = (obsidian: ObsidianApp): Map<string, string> => {
   const names = new Map<string, string>();
   const files = fs.readdirSync(obsidian.vaultPath, {
@@ -70,10 +76,11 @@ const readNoteNames = (obsidian: ObsidianApp): Map<string, string> => {
   });
   for (const file of files) {
     if (!file.endsWith(".md")) continue;
-    const id = /^nodeInstanceId: "?([^"\s]+)/m.exec(
-      readVaultFile(obsidian, file),
-    )?.[1];
-    if (id) names.set(id, path.basename(file, ".md"));
+    const { nodeInstanceId: id } = nodeFields(readVaultFile(obsidian, file));
+    if (!id) continue;
+    if (typeof id !== "string" || names.has(id))
+      throw new Error("Invalid or duplicate nodeInstanceId in " + file);
+    names.set(id, path.basename(file, ".md"));
   }
   return names;
 };
@@ -85,7 +92,7 @@ export const readRelations = (obsidian: ObsidianApp): SavedRelation[] => {
   const { relations, version, lastModified } = readVaultJson<{
     version: number;
     lastModified: number;
-    relations: Record<string, SavedRelation>;
+    relations: Record<string, SavedRelation & { id: string }>;
   }>(obsidian, "relations.json");
   if (
     typeof version !== "number" ||
@@ -96,11 +103,21 @@ export const readRelations = (obsidian: ObsidianApp): SavedRelation[] => {
   )
     throw new Error("Invalid relations.json");
   const names = readNoteNames(obsidian);
-  return Object.values(relations).map(({ source, type, destination }) => ({
-    source: names.get(source) ?? source,
-    type,
-    destination: names.get(destination) ?? destination,
-  }));
+  const resolve = (id: string): string => {
+    const name = names.get(id);
+    if (!name) throw new Error("Unknown relation endpoint: " + id);
+    return name;
+  };
+  return Object.entries(relations).map(
+    ([key, { id, source, type, destination }]) => {
+      if (!key || id !== key) throw new Error("Mismatched relation ID: " + key);
+      return {
+        source: resolve(source),
+        type,
+        destination: resolve(destination),
+      };
+    },
+  );
 };
 
 export const getNodeTypeId = (obsidian: ObsidianApp, name: string): string => {
@@ -114,15 +131,15 @@ export const getNodeTypeId = (obsidian: ObsidianApp, name: string): string => {
 export const expectNodeOnDisk = async (
   obsidian: ObsidianApp,
   { file, type }: { file: string; type: string },
-): Promise<void> => {
-  await expect
-    .poll(() => readVaultFile(obsidian, file), {
-      message: `"${file}" should exist and be a ${type} node`,
-    })
-    .toContain(`nodeTypeId: ${getNodeTypeId(obsidian, type)}`);
+): Promise<string> => {
+  const id = getNodeTypeId(obsidian, type);
+  let snapshot = "";
+  await expect(() => {
+    snapshot = readVaultFile(obsidian, file);
+    expect(nodeFields(snapshot).nodeTypeId, file).toBe(id);
+  }).toPass({ timeout: 20_000 });
+  return snapshot;
 };
-
-// Moving around Obsidian
 
 export const isObsidianAtLeast = async (
   page: Page,
@@ -190,8 +207,6 @@ export const expectNotice = async (page: Page, text: string): Promise<void> => {
     page.locator(".notice").filter({ hasText: text }).first(),
   ).toBeVisible();
 };
-
-// The plugin's own screens
 
 export const nodeModal = (page: Page): Locator =>
   page.locator(".modal").filter({ hasText: /(Create|Modify) discourse node/ });
@@ -282,7 +297,7 @@ export const addRelation = async (
 };
 
 /**
- * Answers the next open or save dialog with a path. The dialog belongs to the
+ * Answers open and save dialogs for the rest of this page’s lifetime. The dialog belongs to the
  * operating system, so it is the one thing these tests cannot click.
  */
 export const answerFileDialog = async (
@@ -305,8 +320,6 @@ export const answerFileDialog = async (
     });
   }, filePath);
 };
-
-// The canvas
 
 export const canvasNode = (page: Page, title: string): Locator =>
   page
@@ -389,8 +402,12 @@ export const drawStroke = async (
   {
     from,
     to,
-  }: { from: { x: number; y: number }; to: { x: number; y: number } },
-  beforeRelease?: () => Promise<void>,
+    beforeRelease,
+  }: {
+    from: { x: number; y: number };
+    to: { x: number; y: number };
+    beforeRelease?: () => Promise<void>;
+  },
 ): Promise<void> => {
   const box = await page.locator(".tl-canvas").boundingBox();
   if (!box) throw new Error("Expected an open canvas.");
@@ -404,12 +421,10 @@ export const drawStroke = async (
   await page.mouse.up();
 };
 
-export const countStrokes = (obsidian: ObsidianApp): number =>
-  readCanvasShapes(obsidian).filter(
-    ({ type, props }) => type === "draw" && props.isComplete,
-  ).length;
+export const waitForCanvas = (check: () => void): Promise<void> =>
+  expect(check).toPass({ timeout: 20_000 });
 
-type CanvasShape = {
+export type CanvasShape = {
   id: string;
   type: string;
   x: number;
@@ -426,7 +441,7 @@ type CanvasShape = {
     isComplete?: boolean;
     w?: number;
     h?: number;
-    segments?: { points: unknown[] }[];
+    segments?: { points: { x: number; y: number }[] }[];
   };
 };
 
@@ -437,7 +452,10 @@ export const readCanvasDocument = (
   obsidian: ObsidianApp,
 ): { markdown: string; data: CanvasData } => {
   const text = readCanvas(obsidian);
-  const json = /```json !!!_START[^\n]*\n([\s\S]*?)\n!!!_END/.exec(text)?.[1];
+  const json =
+    /!!!_START_OF_TLDRAW_DG_DATA__DO_NOT_CHANGE_THIS_PHRASE_!!!\s*([\s\S]*?)\s*!!!_END_OF_TLDRAW_DG_DATA__DO_NOT_CHANGE_THIS_PHRASE_!!!/.exec(
+      text,
+    )?.[1];
   if (!json) throw new Error("Missing canvas data");
   const data = JSON.parse(json) as CanvasData;
   data.raw.records = data.raw.records
@@ -454,14 +472,23 @@ export const readCanvasShapes = (obsidian: ObsidianApp): CanvasShape[] =>
     ({ typeName }) => typeName === "shape",
   );
 
+export const expectCardLink = (app: ObsidianApp, card: CanvasShape): void => {
+  const block = readCanvasDocument(app)
+    .markdown.split(`[[${card.props.title}]]\n^`)[1]
+    ?.split("\n")[0];
+  expect(
+    block ?? "",
+    "Missing Markdown block reference for " + card.props.title,
+  ).toMatch(/^[a-f0-9-]+$/);
+  expect(card.props.src).toBe(`asset:obsidian.blockref.${block}`);
+};
+
 /** Different plugin versions measure the same card at different sizes. */
 export const readCanvasContent = (obsidian: ObsidianApp): CanvasShape[] =>
   readCanvasShapes(obsidian).map(({ props, ...shape }) => ({
     ...shape,
     props: { ...props, w: undefined, h: undefined },
   }));
-
-// Quitting, and what is in the vault afterwards
 
 export const quitObsidian = async (app: ObsidianApp): Promise<void> => {
   await app.page

@@ -1,3 +1,4 @@
+import { env as runtime } from "node:process";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -10,14 +11,49 @@ import {
   LAST_RELEASE,
   PLUGIN_ID,
 } from "./environment";
-import { stagePlugin } from "./guards";
+import { activeRun, stagePlugin } from "./guards";
 
 const globalSetup = async (): Promise<() => void> => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "dg-build-"));
   const cleanup = (): void => fs.rmSync(temp, { recursive: true, force: true });
   try {
     const version = process.env.DG_PLUGIN_VERSION;
-    if (!version) {
+    const launcher = await createLauncher();
+    const apps: Record<string, string[]> = {};
+    for (const name of getObsidianVersions()) {
+      const [app, installer] = await launcher.resolveVersion(name, "latest");
+      await launcher.downloadApp(app);
+      await launcher.downloadInstaller(installer);
+      apps[name] = [app, installer];
+    }
+    runtime.DG_E2E_APPS = JSON.stringify(apps);
+    const download = async (
+      plugin: { id: string; version: string },
+      target: string,
+    ): Promise<string> => {
+      const [downloaded] = await launcher.downloadPlugins([plugin]);
+      return stagePlugin({
+        source: downloaded!.path,
+        target,
+        id: plugin.id,
+        downloaded: true,
+      });
+    };
+    const datacore = path.join(temp, "datacore");
+    const baseline = path.join(temp, "baseline");
+    runtime.DG_E2E_DATACORE = datacore;
+    runtime.DG_E2E_BASELINE = baseline;
+    const target = path.join(temp, "plugin");
+    const dataVersion = await download(DATACORE, datacore);
+    const baseVersion = await download(
+      { id: PLUGIN_ID, version: LAST_RELEASE },
+      baseline,
+    );
+    let tested: string;
+    if (version) {
+      tested = await download({ id: PLUGIN_ID, version }, target);
+      if (tested === baseVersion) runtime.DG_E2E_SAME_RELEASE = "1";
+    } else {
       const source = process.env.DG_PLUGIN_DIR || path.join(temp, "dist");
       if (!process.env.DG_PLUGIN_DIR)
         execFileSync(
@@ -37,21 +73,17 @@ const globalSetup = async (): Promise<() => void> => {
             },
           },
         );
-      const target = path.join(temp, "plugin");
-      stagePlugin(source, target);
-      process.env.DG_PLUGIN_DIR = target;
+      tested = stagePlugin({ source, target });
     }
-    const launcher = await createLauncher();
-    for (const name of getObsidianVersions()) {
-      const [app, installer] = await launcher.resolveVersion(name, "latest");
-      await launcher.downloadApp(app);
-      await launcher.downloadInstaller(installer);
-    }
-    await launcher.downloadPlugins([
-      DATACORE,
-      { id: PLUGIN_ID, version: LAST_RELEASE },
-      ...(version ? [{ id: PLUGIN_ID, version }] : []),
-    ]);
+    process.env.DG_PLUGIN_DIR = target;
+    fs.writeFileSync(
+      path.join(activeRun(), "versions.json"),
+      JSON.stringify(
+        { apps, datacore: dataVersion, baseline: baseVersion, tested },
+        null,
+        2,
+      ),
+    );
     return cleanup;
   } catch (error) {
     cleanup();

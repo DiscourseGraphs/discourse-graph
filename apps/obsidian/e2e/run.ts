@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
@@ -16,9 +17,9 @@ const run = async (): Promise<void> => {
 
   // Automatic allocation can replace an existing desktop socket on display 0.
   let n = 90;
-  const lock = () => `/tmp/.X${n}-lock`;
-  const socket = () => `/tmp/.X11-unix/X${n}`;
-  const exists = (file: string) =>
+  const lock = (): string => `/tmp/.X${n}-lock`;
+  const socket = (): string => `/tmp/.X11-unix/X${n}`;
+  const exists = (file: string): fs.Stats | undefined =>
     fs.lstatSync(file, { throwIfNoEntry: false });
   while (exists(lock()) || exists(socket())) n++;
   env.DISPLAY = `:${n}`;
@@ -56,7 +57,13 @@ const run = async (): Promise<void> => {
       Number(fs.readFileSync(lock(), "utf8")) !== screen.pid
     )
       throw new Error("The private Xvfb display failed to start.");
-    env.DG_E2E_RUN = reserveResults(env.DG_E2E_RESULTS);
+    env.DG_E2E_ID = randomUUID();
+    env.DG_E2E_RUN = reserveResults(env.DG_E2E_RESULTS, {
+      runner: process.pid,
+      screen: screen.pid,
+      display: env.DISPLAY,
+      id: env.DG_E2E_ID,
+    });
     console.log("Results", env.DG_E2E_RUN);
     active = spawn(process.execPath, [cli, "install", "ffmpeg"], {
       ...options,

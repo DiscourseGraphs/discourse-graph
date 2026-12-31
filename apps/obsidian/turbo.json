@@ -13,9 +13,7 @@
         "E2E_TRACES",
         "PATH",
         "LANG",
-        "DISPLAY",
         "INIT_CWD",
-        "DG_E2E_RUN",
         "PLAYWRIGHT_BROWSERS_PATH"
       ]
     }
