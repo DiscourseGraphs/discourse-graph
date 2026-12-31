@@ -93,7 +93,7 @@ export const compile = ({
     await esbuild.build(opts);
   },
 }: {
-  opts?: CliOpts;
+  opts?: Partial<CliOpts>;
   outputDir?: string;
   builder?: Builder;
 }) => {

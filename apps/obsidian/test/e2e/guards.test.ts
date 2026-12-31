@@ -10,7 +10,13 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-const run = { runner: 1, screen: 2, display: ":90", id: "stale" };
+const run = {
+  temp: "/tmp/dg-stale",
+  runner: 1,
+  screen: 2,
+  display: ":90",
+  id: "stale",
+};
 
 it("claims an empty directory once even through a link", () => {
   const dir = path.join(root, "real");

@@ -3,12 +3,17 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
+  expectNodeOnDisk,
   readRelations,
   nodeFields,
   readCanvasDocument,
 } from "../../e2e-tests/support/actions";
 import type { ObsidianApp } from "../../e2e-tests/support/obsidianApp";
-import { CLAIM, RELATED_VAULT } from "../../e2e-tests/support/graph";
+import {
+  CLAIM,
+  PLUGIN_DATA_PATH,
+  RELATED_VAULT,
+} from "../../e2e-tests/support/graph";
 
 let app: ObsidianApp;
 const write = (name: string, text: string): void =>
@@ -21,6 +26,16 @@ beforeEach(() => {
     if (!name.includes("/")) write(name, text);
 });
 afterEach(() => fs.rmSync(app.vaultPath, { recursive: true, force: true }));
+
+it("rejects a missing note even if its type has no ID", async () => {
+  fs.mkdirSync(path.dirname(path.join(app.vaultPath, PLUGIN_DATA_PATH)), {
+    recursive: true,
+  });
+  write(PLUGIN_DATA_PATH, JSON.stringify({ nodeTypes: [{ name: "Claim" }] }));
+  await expect(
+    expectNodeOnDisk(app, { file: "missing.md", type: "Claim" }),
+  ).rejects.toThrow("Missing ID");
+});
 
 it("resolves unique instance IDs and verifies the relation key", () => {
   const json = RELATED_VAULT["relations.json"]!;

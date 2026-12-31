@@ -133,6 +133,8 @@ export const getNodeTypeId = (obsidian: ObsidianApp, name: string): string => {
     (candidate) => candidate.name === name,
   );
   if (!nodeType) throw new Error(`No node type named "${name}" in data.json.`);
+  if (typeof nodeType.id !== "string" || !nodeType.id.trim())
+    throw new Error(`Missing ID for node type "${name}" in data.json.`);
   return nodeType.id;
 };
 

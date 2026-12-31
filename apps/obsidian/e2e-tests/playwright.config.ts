@@ -4,7 +4,7 @@ import { getObsidianVersions, keepsEveryTrace } from "./support/environment";
 import type { ObsidianOptions } from "./support/fixtures";
 import { activeRun } from "./support/guards";
 
-const resultsDir = activeRun();
+const resultsDir = activeRun().root;
 
 const reporter: ReporterDescription[] = [
   ["list"],

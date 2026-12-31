@@ -4,6 +4,7 @@ import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { watchChildren } from "./support/watchChildren";
 import { runnerOptions, reserveResults } from "./support/guards";
 
 const run = async (): Promise<void> => {
@@ -14,6 +15,8 @@ const run = async (): Promise<void> => {
     path.dirname(require.resolve("playwright/package.json")),
     "cli.js",
   );
+
+  const watch = await watchChildren();
 
   // Automatic allocation can replace an existing desktop socket on display 0.
   let n = 90;
@@ -29,6 +32,7 @@ const run = async (): Promise<void> => {
     [env.DISPLAY, "-screen", "0", "1920x1080x24", "-nolisten", "tcp"],
     options,
   );
+  watch(screen);
   let active = screen;
   let stopped = false;
   const stop = (): void => {
@@ -48,6 +52,7 @@ const run = async (): Promise<void> => {
     stop();
   };
   screen.once("exit", lostScreen);
+  let temp: string | undefined;
   try {
     for (let i = 0; i < 100 && !fs.existsSync(socket()) && !stopped; i++)
       await delay(50);
@@ -57,18 +62,23 @@ const run = async (): Promise<void> => {
       Number(fs.readFileSync(lock(), "utf8")) !== screen.pid
     )
       throw new Error("The private Xvfb display failed to start.");
+    temp = fs.mkdtempSync("/tmp/dg-");
+    env.DG_E2E_TEMP = temp;
     env.DG_E2E_ID = randomUUID();
     env.DG_E2E_RUN = reserveResults(env.DG_E2E_RESULTS, {
+      temp,
       runner: process.pid,
       screen: screen.pid,
       display: env.DISPLAY,
       id: env.DG_E2E_ID,
     });
     console.log("Results", env.DG_E2E_RUN);
+    console.log("Temporary files", temp);
     active = spawn(process.execPath, [cli, "install", "ffmpeg"], {
       ...options,
       env: { ...env, PLAYWRIGHT_SKIP_BROWSER_GC: "1" },
     });
+    watch(active);
     await once(active, "exit");
     if (stopped) return;
     if (active.exitCode !== 0) throw new Error("Failed to install FFmpeg.");
@@ -77,11 +87,19 @@ const run = async (): Promise<void> => {
       [cli, "test", "--config", "e2e-tests/playwright.config.ts", ...args],
       options,
     );
+    watch(active);
     await once(active, "exit");
     if (!stopped) process.exitCode = active.exitCode ?? 1;
   } finally {
     screen.off("exit", lostScreen);
     screen.kill();
+    if (temp) {
+      try {
+        fs.rmdirSync(temp);
+      } catch {
+        console.error("Check retained test files in", temp);
+      }
+    }
   }
 };
 

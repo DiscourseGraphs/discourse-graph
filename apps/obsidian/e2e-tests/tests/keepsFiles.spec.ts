@@ -420,6 +420,7 @@ test.describe("From the last release and back", () => {
     const expectedRelations = [supports, { ...supports, type: "rel_opp" }];
     const checkEdits = (app: ObsidianApp): void => {
       checkNotesAndCanvas(app);
+      expect(readPluginData(app)).toMatchObject(settingsBefore);
       const relations = readRelations(app);
       expect(relations).toHaveLength(expectedRelations.length);
       expect(relations).toEqual(expect.arrayContaining(expectedRelations));
@@ -436,7 +437,6 @@ test.describe("From the last release and back", () => {
       await expect(discourseContext(back.page)).toContainText("opposes");
       expect(readVaultFile(back, "relations.json")).not.toBe("");
       checkEdits(back);
-      expect(readPluginData(back)).toMatchObject(settingsBefore);
       await create(back, { type: "Claim", title: "Still fine" });
     });
     // Creating a claim from the evidence note defaults to "supports".

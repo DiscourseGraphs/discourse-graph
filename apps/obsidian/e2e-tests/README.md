@@ -11,6 +11,8 @@ pnpm install --frozen-lockfile
 pnpm --filter @discourse-graphs/obsidian test:e2e
 ```
 
+Allow **3 GB free** after installing dependencies. On Linux, downloads used 695 MB and one full run with videos, traces and the HTML report used 2.01 GB. With `E2E_TRACES=failures`, a passing run used 37 MB for results. Allow 1 GB including downloads in that mode, plus space for any failure traces.
+
 Run the canvas file, skip design-specific tests or use a finished build with these commands.
 
 ```sh
@@ -21,7 +23,7 @@ pnpm --filter @discourse-graphs/obsidian test:e2e --build ./apps/obsidian/dist
 
 Only file filters, `--project`, `-g`/`--grep`, `--list`, `--evergreen` and `--build` are accepted. Unset `PW_*` and `PLAYWRIGHT_*` variables except `PLAYWRIGHT_BROWSERS_PATH`. Bases is skipped on versions without that feature.
 
-By default the suite builds in a temporary directory without the database or the development vault mirror. Use `--build` to skip compilation. Use trusted builds only. Obsidian runs them with your privileges and `--no-sandbox`. Setup checks plugin IDs and stages only `main.js`, `manifest.json` and `styles.css`. Downloaded plugins may omit CSS. Alternatively set `DG_PLUGIN_DIR` to its absolute path. To test a published plugin, set `DG_PLUGIN_VERSION` alone.
+By default the suite builds in a temporary directory without the database or the development vault mirror. Use `--build` to skip compilation. Use trusted builds only. Obsidian runs them with your privileges and `--no-sandbox`. Setup checks plugin IDs and requested release versions and stages only `main.js`, `manifest.json` and `styles.css`. Downloaded plugins may omit CSS. Alternatively set `DG_PLUGIN_DIR` to its absolute path. To test a published plugin, set `DG_PLUGIN_VERSION` alone.
 
 ## Read the results
 
@@ -30,6 +32,22 @@ Each run prints its new folder under `apps/obsidian/e2e-tests/results/`. Set `DG
 Tests annotated `known bug` check the exact current symptom with ordinary assertions. A pass means the symptom reproduced and the surrounding data checks passed. One test pauses the clock before mouse-up and quits 40 ms of simulated page time after release, before the next save. A separate immediate quit runs on real time and prints whether the third stroke finished. Both a complete stroke and an unfinished prefix can occur there. If a bug is fixed, replace its check with the correct behavior and remove the annotation.
 
 Uncaught page errors originating in Discourse Graphs fail the step or teardown. Other diagnostics are attached. The navigation test also checks for its expected host error.
+
+## Clean up an interrupted run
+
+If the runner dies, its watcher stops that run’s Xvfb and active command. Wait a few seconds. The runner prints `Results` and `Temporary files` at startup. The results folder’s `.run` file also lists both paths, the runner PID and the display PID. The temporary folder holds the build, vaults and profiles.
+
+From the repository root, substitute the two exact paths printed for that run. Inspect them first. Once the run has stopped, remove only its temporary folder. Leave shared downloads alone.
+
+```sh
+results='apps/obsidian/e2e-tests/results/run-XXXXXX'
+temp='/tmp/dg-XXXXXX'
+cat "$results/.run"
+ls -la -- "$results" "$temp"
+rm -rI -- "$temp"
+```
+
+Keep the results for diagnosis. To discard a default run’s recordings and report too, use `rm -rI -- "$results"` after checking the path.
 
 ## Change the run
 

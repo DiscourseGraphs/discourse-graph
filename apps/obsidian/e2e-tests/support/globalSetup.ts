@@ -1,7 +1,6 @@
 import { env as runtime } from "node:process";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import {
   APP_ROOT,
@@ -14,7 +13,8 @@ import {
 import { activeRun, stagePlugin } from "./guards";
 
 const globalSetup = async (): Promise<() => void> => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "dg-build-"));
+  const temp = path.join(activeRun().temp, "build");
+  fs.mkdirSync(temp);
   const cleanup = (): void => fs.rmSync(temp, { recursive: true, force: true });
   try {
     const version = process.env.DG_PLUGIN_VERSION;
@@ -32,12 +32,17 @@ const globalSetup = async (): Promise<() => void> => {
       target: string,
     ): Promise<string> => {
       const [downloaded] = await launcher.downloadPlugins([plugin]);
-      return stagePlugin({
+      const actual = stagePlugin({
         source: downloaded!.path,
         target,
         id: plugin.id,
         downloaded: true,
       });
+      if (actual !== plugin.version)
+        throw new Error(
+          `Expected ${plugin.id} ${plugin.version}, but the cached manifest reports ${actual}.`,
+        );
+      return actual;
     };
     const datacore = path.join(temp, "datacore");
     const baseline = path.join(temp, "baseline");
@@ -58,7 +63,7 @@ const globalSetup = async (): Promise<() => void> => {
       if (!process.env.DG_PLUGIN_DIR)
         execFileSync(
           process.execPath,
-          [require.resolve("tsx/cli"), "e2e-tests/build.ts", source],
+          ["--import", "tsx", "e2e-tests/build.ts", source],
           {
             cwd: APP_ROOT,
             // Empty values keep dotenv from restoring the developer's vault mirror.
@@ -77,7 +82,7 @@ const globalSetup = async (): Promise<() => void> => {
     }
     process.env.DG_PLUGIN_DIR = target;
     fs.writeFileSync(
-      path.join(activeRun(), "versions.json"),
+      path.join(activeRun().root, "versions.json"),
       JSON.stringify(
         { apps, datacore: dataVersion, baseline: baseVersion, tested },
         null,

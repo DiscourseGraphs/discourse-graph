@@ -50,7 +50,13 @@ export const runnerOptions = (input: string[], source: NodeJS.ProcessEnv) => {
   return { env, args };
 };
 
-type Run = { id: string; display: string; screen: number; runner: number };
+type Run = {
+  temp: string;
+  id: string;
+  display: string;
+  screen: number;
+  runner: number;
+};
 
 export const reserveResults = (
   requested: string | undefined,
@@ -77,7 +83,7 @@ export const reserveResults = (
 };
 
 // The config runs in the CLI and its workers, before Playwright clears output.
-export const activeRun = (): string => {
+export const activeRun = (): Run & { root: string } => {
   const { DG_E2E_RUN: root, DG_E2E_ID: id, DISPLAY } = runtime;
   try {
     if (process.platform === "linux" && root && id && DISPLAY) {
@@ -95,6 +101,9 @@ export const activeRun = (): string => {
       if (
         record.id === id &&
         record.root === root &&
+        record.temp === runtime.DG_E2E_TEMP &&
+        /^\/tmp\/dg-[a-zA-Z0-9]{6}$/.test(record.temp) &&
+        fs.realpathSync(record.temp) === record.temp &&
         fs.realpathSync(root) === root &&
         record.display === DISPLAY &&
         DISPLAY === `:${n}` &&
@@ -105,7 +114,7 @@ export const activeRun = (): string => {
         fs.statSync(`/tmp/.X11-unix/X${n}`).isSocket() &&
         Number(fs.readFileSync(`/tmp/.X${n}-lock`, "utf8")) === screen
       )
-        return root;
+        return record;
     }
   } catch {
     // Incomplete record, dead runner or missing display.

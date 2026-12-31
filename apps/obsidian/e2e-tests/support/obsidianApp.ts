@@ -2,7 +2,6 @@ import { env as runtime } from "node:process";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { App, TFile } from "obsidian";
@@ -154,8 +153,8 @@ export const launchObsidian = async ({
   pluginEnabled,
   restrictedMode,
 }: LaunchOptions): Promise<ObsidianApp> => {
-  const vaultPath =
-    existingVault ?? fs.mkdtempSync(path.join(os.tmpdir(), "dg-e2e-vault-"));
+  const { temp } = activeRun();
+  const vaultPath = existingVault ?? fs.mkdtempSync(path.join(temp, "vault-"));
   let profile: string | undefined;
   let child: ChildProcess | undefined;
   let browser: Browser | undefined;
@@ -192,7 +191,7 @@ export const launchObsidian = async ({
       ],
     });
     // The launcher allocates its own folder before setup can fail.
-    profile = fs.mkdtempSync(path.join(os.tmpdir(), "dg-profile-"));
+    profile = fs.mkdtempSync(path.join(temp, "profile-"));
     const tmp = runtime.TMPDIR;
     runtime.TMPDIR = profile;
     let configDir: string;
