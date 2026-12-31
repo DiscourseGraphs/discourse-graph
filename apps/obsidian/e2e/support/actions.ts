@@ -390,6 +390,7 @@ export const drawStroke = async (
     from,
     to,
   }: { from: { x: number; y: number }; to: { x: number; y: number } },
+  beforeRelease?: () => Promise<void>,
 ): Promise<void> => {
   const box = await page.locator(".tl-canvas").boundingBox();
   if (!box) throw new Error("Expected an open canvas.");
@@ -399,6 +400,7 @@ export const drawStroke = async (
   await page.mouse.move(box.x + from.x, box.y + from.y);
   await page.mouse.down();
   await page.mouse.move(box.x + to.x, box.y + to.y, { steps: 6 });
+  await beforeRelease?.();
   await page.mouse.up();
 };
 
@@ -483,7 +485,7 @@ export const quitObsidianAtOnce = async ({
       const { require } = window as unknown as {
         require: (name: "@electron/remote") => Remote;
       };
-      setTimeout(() => require("@electron/remote").app.quit(), 0);
+      queueMicrotask(() => require("@electron/remote").app.quit());
     })
     .catch(onClose);
   expect(await exited).toBe(0);

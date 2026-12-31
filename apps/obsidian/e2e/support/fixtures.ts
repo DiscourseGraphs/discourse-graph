@@ -193,7 +193,10 @@ export const test = base.extend<Fixtures & ObsidianOptions>({
 
 // Expected failures also swallow unrelated exceptions. Pin the observed symptom
 // with ordinary assertions so a new failure or a fix both get our attention.
-export const knownBug = (description: string): string => {
+export const knownBug = (description: string, repaired: boolean): void => {
+  if (repaired)
+    throw new Error(
+      `${description} — this bug seems repaired, take the mark off`,
+    );
   test.info().annotations.push({ type: "known bug", description });
-  return `Known bug (${description}) changed. Check for a fix or a new regression.`;
 };

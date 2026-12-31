@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { Page } from "playwright/test";
 import { expect, knownBug, test } from "../support/fixtures";
 import {
@@ -98,7 +99,7 @@ test.describe("Nothing gets lost", () => {
     });
   });
 
-  test("looking at a canvas after restarting", async ({
+  test("reopening a canvas resets only the card size to 400 × 112", async ({
     obsidian,
     page,
     step,
@@ -122,16 +123,62 @@ test.describe("Nothing gets lost", () => {
     await step("Start again and only look at it", async () => {
       await expect(canvasNode(again.page, "Heat stress")).toBeVisible();
       await again.page.waitForTimeout(5_000);
-      // Reopening resets this single card to the default dimensions.
+      const after = readCanvasDocument(again);
+      knownBug("reopening resizes the card", isDeepStrictEqual(after, before));
       Object.assign(card.props, { w: 400, h: 112 });
-      expect(
-        readCanvasDocument(again),
-        knownBug("reopening resizes the card"),
-      ).toEqual(before);
+      expect(after).toEqual(before);
     });
   });
 
-  test("a stroke right before quitting", async ({
+  test("quitting before the next save leaves the stroke unfinished", async ({
+    obsidian,
+    page,
+    step,
+  }) => {
+    await page.clock.install();
+    await openNewCanvas(page);
+    await step(
+      "Let the drag save, then release and quit before the next save",
+      async () => {
+        let dragging: ReturnType<typeof readCanvasShapes> = [];
+        const end = () =>
+          readCanvasShapes(obsidian)[0]?.props.segments?.[0]?.points.at(-1);
+        await drawStroke(
+          page,
+          { from: { x: 200, y: 400 }, to: { x: 420, y: 460 } },
+          async () => {
+            await expect.poll(end).toMatchObject({ x: 220, y: 60 });
+            // Freeze before mouse-up. Allow two frames afterwards, short of the 500 ms save.
+            await page.clock.pauseAt(
+              new Date((await page.evaluate(() => Date.now())) + 1000),
+            );
+            dragging = readCanvasShapes(obsidian);
+            expect(dragging).toMatchObject([
+              {
+                type: "draw",
+                opacity: 1,
+                x: 200,
+                y: 400,
+                props: { isComplete: false },
+              },
+            ]);
+          },
+        );
+        await page.clock.runFor(40);
+        await quitObsidianAtOnce(obsidian);
+        const saved = readCanvasShapes(obsidian);
+        const complete = saved[0]?.props.isComplete === true;
+        if (complete) dragging[0]!.props.isComplete = true;
+        expect(saved).toEqual(dragging);
+        knownBug(
+          "quitting before the next save leaves the stroke unfinished",
+          complete,
+        );
+      },
+    );
+  });
+
+  test("a stroke right before quitting keeps an ordered prefix and reports whether it finished", async ({
     obsidian,
     page,
     step,
@@ -163,7 +210,7 @@ test.describe("Nothing gets lost", () => {
       expect(shapes.filter(({ y }) => y !== 400)).toEqual(firstTwo);
       const last = shapes.filter(({ y }) => y === 400);
       expect(last).toHaveLength(1);
-      expect(last[0]).toMatchObject({ type: "draw", x: 200 });
+      expect(last[0]).toMatchObject({ type: "draw", x: 200, opacity: 1 });
       const segments = last[0]?.props.segments;
       expect(segments).toHaveLength(1);
       const points = segments?.[0]?.points as { x: number; y: number }[];
@@ -183,26 +230,27 @@ test.describe("Nothing gets lost", () => {
         previous = point;
       }
 
+      if (points.length > 1) expect(previous.x).toBeGreaterThan(0);
       if (last[0]?.props.isComplete === false) {
         const missing =
           previous.x === 220 && previous.y === 60
             ? "only the finish mark missing"
             : "end missing";
-        knownBug(
-          `quitting at once can save only part of the last stroke (${missing})`,
-        );
+        console.log(`Immediate quit: 0/1 complete (${missing})`);
       } else {
         expect(last[0]?.props.isComplete).toBe(true);
         expect(previous).toMatchObject({ x: 220, y: 60 });
+        console.log("Immediate quit: 1/1 complete");
       }
     });
   });
 
-  test("writing to a damaged relations file", async ({
+  test("writing to a damaged relations file discards the old relation", async ({
     obsidian,
     step,
     reopenVault,
   }) => {
+    const bug = "writing to a damaged file discards the old relation";
     const whole = readVaultFile(obsidian, "relations.json");
     // Half of the file, as after a sync conflict or a full disk.
     const damaged = whole.slice(0, whole.lastIndexOf('"created"'));
@@ -218,23 +266,39 @@ test.describe("Nothing gets lost", () => {
         search: "Heat",
         node: CLAIM,
       });
-      await expectNotice(again.page, "Successfully added opposes");
+      const notice = again.page.locator(".notice").filter({
+        hasText:
+          /Successfully added opposes|Failed to add relationship: .*?(relations\.json|corrupt|JSON)/i,
+      });
+      await expect(notice).toBeVisible();
+      if ((await notice.innerText()).startsWith("Failed")) {
+        expect(readVaultFile(again, "relations.json")).toBe(damaged);
+        knownBug(bug, true);
+      }
     });
     await step(
       "Check the saved relation and look for the original",
       async () => {
         await again.page.waitForTimeout(2_000);
         const texts = [...readVault(again).values()].map(({ text }) => text);
-        const message = knownBug(
-          "writing to a damaged file discards the old relation",
-        );
-        expect(readRelations(again), message).toEqual([
-          { source: EVIDENCE, type: "rel_opp", destination: CLAIM },
-        ]);
-        expect(
-          texts.some((text) => text.includes("relation_1")),
-          message,
-        ).toBe(false);
+        const saved = readRelations(again);
+        const replacement = {
+          source: EVIDENCE,
+          type: "rel_opp",
+          destination: CLAIM,
+        };
+        expect(saved).toContainEqual(replacement);
+        const kept = texts.some((text) => text.includes("relation_1"));
+        const original = {
+          source: EVIDENCE,
+          type: "rel_sup",
+          destination: CLAIM,
+        };
+        if (saved.length > 1) {
+          expect(saved).toHaveLength(2);
+          expect(saved).toContainEqual(original);
+        }
+        knownBug(bug, kept || saved.length === 2);
       },
     );
   });
@@ -267,7 +331,9 @@ test.describe("From the last release and back", () => {
     });
     const before = readVault(obsidian);
     const settingsBefore = readPluginData(obsidian);
+    expect(readVaultFile(obsidian, "relations.json")).not.toBe("");
     const relationsBefore = readRelations(obsidian);
+    expect(relationsBefore).toHaveLength(1);
     const shapesBefore = readCanvasContent(obsidian);
     expect(shapesBefore).toHaveLength(1);
 
@@ -320,6 +386,10 @@ test.describe("From the last release and back", () => {
       ).toHaveCount(1);
       await showRelation(back.page);
       await expect(discourseContext(back.page)).toContainText("opposes");
+      expect(
+        readVaultFile(back, "relations.json"),
+        "relations.json after downgrade",
+      ).not.toBe("");
       expect(readRelations(back)).toEqual([
         ...relationsBefore,
         { source: EVIDENCE, type: "rel_opp", destination: CLAIM },

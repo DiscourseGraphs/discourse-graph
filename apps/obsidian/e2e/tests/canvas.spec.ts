@@ -1,3 +1,4 @@
+import { errors } from "playwright/test";
 import { expect, knownBug, FOLLOWS_DESIGN, test } from "../support/fixtures";
 import {
   canvasNode,
@@ -17,16 +18,13 @@ import {
   runCommand,
   submitNodeModal,
 } from "../support/actions";
-import { CLAIM, LITERATURE_VAULT, nodeNote } from "../support/graph";
+import { CLAIM, LITERATURE_VAULT } from "../support/graph";
 import type { ObsidianApp } from "../support/obsidianApp";
 
 const expectArrow = async (
   app: ObsidianApp,
   [source, type, destination]: [string, string, string],
 ): Promise<void> => {
-  await expect
-    .poll(() => readRelations(app))
-    .toEqual([{ source, type, destination }]);
   await expect
     .poll(() => {
       const { records } = readCanvasDocument(app).data.raw;
@@ -43,6 +41,9 @@ const expectArrow = async (
       return [end("start"), arrow.props.relationTypeId, end("end")];
     })
     .toEqual([source, type, destination]);
+  await expect
+    .poll(() => readRelations(app))
+    .toEqual([{ source, type, destination }]);
 };
 
 test.describe("Canvas", () => {
@@ -163,19 +164,9 @@ test.describe("Canvas", () => {
       });
     },
   );
-});
-
-test.describe("Canvas reuse", () => {
-  // A new node gets an ID on first use. Seed one to check identity across reuse.
-  test.use({
-    vaultFiles: {
-      ...LITERATURE_VAULT,
-      [`${CLAIM}.md`]: nodeNote("node_clm", "Original note.", "inst_claim"),
-    },
-  });
 
   test(
-    "reuse an existing node from the create dialog",
+    "reuse an existing node when canvas suggestions need a second focus",
     FOLLOWS_DESIGN,
     async ({ obsidian, page, step }) => {
       const files = (): string[] => [...readVault(obsidian).keys()].sort();
@@ -197,17 +188,20 @@ test.describe("Canvas reuse", () => {
         const before = files();
         const modal = nodeModal(page);
         const title = modal.locator("textarea");
-        // The canvas takes focus briefly. Wait out the dialog's delayed blur
-        // before refocusing, so broken search cannot pass as a focus problem.
-        await page.waitForTimeout(500);
-        const suggestions = modal.locator(".suggestion-item");
-        const initiallyHidden = (await suggestions.count()) === 0;
-        if (initiallyHidden) {
+        const suggestion = modal
+          .locator(".suggestion-item")
+          .filter({ hasText: CLAIM });
+        let appeared = true;
+        try {
+          await suggestion.waitFor({ state: "visible", timeout: 5_000 });
+        } catch (error) {
+          if (!(error instanceof errors.TimeoutError)) throw error;
+          appeared = false;
           await title.press("Tab");
           await page.waitForTimeout(250);
           await title.click();
         }
-        await suggestions.filter({ hasText: CLAIM }).click({ timeout: 5000 });
+        await suggestion.click({ timeout: 5_000 });
         await expect(title).toHaveValue(CLAIM);
         await submitNodeModal(page, {});
         await expect(canvasNode(page, "Heat stress")).toBeVisible();
@@ -221,14 +215,20 @@ test.describe("Canvas reuse", () => {
             },
           ]);
         const [card] = readCanvasShapes(obsidian);
-        const block = card?.props.src?.split(".").at(-1);
-        expect(readCanvas(obsidian)).toContain(`[[${CLAIM}]]\n^${block}`);
+        const block = readCanvas(obsidian)
+          .split(`[[${CLAIM}]]\n^`)[1]
+          ?.split("\n")[0];
+        expect(block).toMatch(/^[a-f0-9-]+$/);
+        expect(card?.props.src).toBe(`asset:obsidian.blockref.${block}`);
         expect(files()).toEqual(before);
-        expect(readVaultFile(obsidian, `${CLAIM}.md`)).toBe(claim);
+        // First use may add the note's instance ID.
         expect(
-          initiallyHidden,
-          knownBug("canvas suggestions need a second focus"),
-        ).toBe(true);
+          readVaultFile(obsidian, `${CLAIM}.md`).replace(
+            /^nodeInstanceId: [a-f0-9-]+\n/m,
+            "",
+          ),
+        ).toBe(claim);
+        knownBug("canvas suggestions need a second focus", appeared);
       });
     },
   );

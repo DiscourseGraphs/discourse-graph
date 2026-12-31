@@ -179,6 +179,7 @@ test.describe("Node summoning menu", () => {
       await claim.hover();
       await claim.locator("..").getByRole("button", { name: "Only" }).click();
       await expect(menu.locator(".suggestion-item")).toHaveText([CLAIM]);
+      await expect(menu).not.toContainText("2016 heatwave");
     });
   });
 });

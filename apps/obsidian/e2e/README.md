@@ -25,7 +25,7 @@ By default the suite builds in a temporary directory without the database or the
 
 Each run prints its new folder under `apps/obsidian/e2e/results/`. Set `DG_E2E_RESULTS` to choose a new or empty folder elsewhere. Open `report/index.html` or inspect `results.json` inside that folder. Videos, traces and console errors live under `artifacts/`. A closed app may have no trace or video. Set `E2E_TRACES=failures` to limit traces to failures and omit the HTML report.
 
-Tests annotated `known bug` check the exact current symptom with ordinary assertions. A pass means the symptom reproduced and the surrounding data checks passed. For the quit race, a fully saved stroke also passes without the annotation. If a bug is fixed, replace its check with the correct behavior and remove the annotation.
+Tests annotated `known bug` check the exact current symptom with ordinary assertions. A pass means the symptom reproduced and the surrounding data checks passed. One test pauses the clock before mouse-up and quits 40 ms after release, before the next save. A separate immediate quit runs on real time and prints whether the third stroke finished. Both a complete stroke and an unfinished prefix can occur there. If a bug is fixed, replace its check with the correct behavior and remove the annotation.
 
 ## Change the run
 

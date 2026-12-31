@@ -10,6 +10,7 @@ import {
   openDiscourseContext,
   openNote,
   readRelations,
+  readVault,
   readVaultFile,
   runCommand,
   selectLine,
@@ -40,7 +41,7 @@ test.describe("Discourse Context panel", () => {
       await expect(context).toContainText("Relationships");
     });
 
-    await step("Add: this evidence supports the claim", async () => {
+    const addSupports = async (): Promise<void> => {
       await addRelation(discourseContext(page), {
         relation: "supports",
         search: "Heat",
@@ -50,15 +51,26 @@ test.describe("Discourse Context panel", () => {
       await expect
         .poll(() => readRelations(obsidian))
         .toEqual([{ source: EVIDENCE, type: "rel_sup", destination: CLAIM }]);
-    });
+    };
+    const removeLast = async (label: string): Promise<void> => {
+      await context.getByTitle("Delete relationship").click();
+      await expectNotice(page, `Successfully removed ${label}`);
+      await expect(context).not.toContainText("Current Relationships");
+      await expect(context.getByRole("link", { name: CLAIM })).toHaveCount(0);
+      await expect(context.getByTitle("Delete relationship")).toHaveCount(0);
+      await expect.poll(() => readRelations(obsidian)).toEqual([]);
+    };
 
+    await step("Add: this evidence supports the claim", addSupports);
     await step("The panel lists it under the evidence", async () => {
       await expect(context).toContainText("supports");
       await expect(context).not.toContainText("is supported by");
       await expect(context.getByRole("link", { name: CLAIM })).toBeVisible();
     });
 
+    await step("Remove supports on its own", () => removeLast("supports"));
     await step("Remove supports and keep opposes", async () => {
+      await addSupports();
       await addRelation(context, {
         relation: "opposes",
         search: "Heat",
@@ -74,13 +86,7 @@ test.describe("Discourse Context panel", () => {
         .poll(() => readRelations(obsidian))
         .toEqual([{ source: EVIDENCE, type: "rel_opp", destination: CLAIM }]);
     });
-    await step("Remove the last relation", async () => {
-      await context.getByTitle("Delete relationship").click();
-      await expectNotice(page, "Successfully removed opposes");
-      await expect(context).not.toContainText("Current Relationships");
-      await expect(context.getByTitle("Delete relationship")).toHaveCount(0);
-      await expect.poll(() => readRelations(obsidian)).toEqual([]);
-    });
+    await step("Remove the last relation", () => removeLast("opposes"));
   });
 
   test("add the same relation from the claim's side", async ({
@@ -152,6 +158,10 @@ test.describe("Tidy up notes that have relations", () => {
       await openInNewTab(`${EVIDENCE}.md`);
       await expect(context).toContainText("supports");
       await expect(context.getByRole("link", { name: renamed })).toBeVisible();
+      expect(
+        readVaultFile(obsidian, "relations.json"),
+        "relations.json after the move",
+      ).not.toBe("");
       expect(readRelations(obsidian)).toEqual([
         { source: EVIDENCE, type: "rel_sup", destination: renamed },
       ]);
@@ -162,7 +172,7 @@ test.describe("Tidy up notes that have relations", () => {
 test.describe("Follow a relation", () => {
   test.use({ vaultFiles: RELATED_VAULT });
 
-  test("open the claim an evidence note supports", async ({
+  test("follow the claim link unless finishPopoverEdit blocks it on 1.16+", async ({
     obsidian,
     page,
     step,
@@ -182,24 +192,35 @@ test.describe("Follow a relation", () => {
         const title = page.locator(
           ".workspace-leaf.mod-active .view-header-title",
         );
-        if (hasBug) {
+        const newErrors = () => obsidian.consoleErrors.slice(errors);
+        if (hasBug)
           await expect
-            .poll(() => obsidian.consoleErrors.slice(errors), {
-              message: knownBug(
-                "finishPopoverEdit blocks navigation in Obsidian 1.16",
-              ),
-              timeout: 5000,
-            })
-            .toEqual([
-              expect.stringMatching(
-                /TypeError: .*finishPopoverEdit is not a function/,
-              ),
-            ]);
+            .poll(
+              async () =>
+                newErrors().length > 0 || (await title.textContent()) === CLAIM,
+            )
+            .toBe(true);
+        const blocked = hasBug && newErrors().length > 0;
+        if (blocked) {
+          const expected = [
+            expect.stringMatching(
+              /TypeError: .*finishPopoverEdit is not a function/,
+            ),
+          ];
+          expect(newErrors()).toEqual(expected);
+          // The original title is already visible while the panel is updating.
+          await page.waitForTimeout(500);
           await expect(title).toHaveText(EVIDENCE);
+          await expect(
+            context.locator(".current-relationships > ul > li"),
+          ).toHaveCount(1);
           await expect(context).toContainText("supports");
+          await expect(context).not.toContainText("is supported by");
+          await expect(context.getByRole("link")).toHaveText([CLAIM]);
           await expect(
             context.getByRole("link", { name: CLAIM }),
           ).toBeVisible();
+          expect(newErrors()).toEqual(expected);
         } else {
           await expect(title).toHaveText(CLAIM);
           await expect(context).toContainText("is supported by");
@@ -210,6 +231,13 @@ test.describe("Follow a relation", () => {
         expect(readRelations(obsidian)).toEqual([
           { source: EVIDENCE, type: "rel_sup", destination: CLAIM },
         ]);
+        if (hasBug) {
+          if (!blocked) expect(newErrors()).toEqual([]);
+          knownBug(
+            "finishPopoverEdit blocks navigation in Obsidian 1.16+",
+            !blocked,
+          );
+        }
       },
     );
   });
@@ -259,14 +287,13 @@ test.describe("Relate a node while creating it", () => {
   test.use({
     vaultFiles: {
       ...LITERATURE_VAULT,
-      "relations.json": JSON.stringify({
-        version: 1,
-        lastModified: 0,
-        relations: {},
-      }),
       [`${SOURCE}.md`]:
         "---\nnodeTypeId: node_src\n---\nFirst line\n\nCover fell by half\n",
     },
+  });
+
+  test.beforeEach(({ obsidian }) => {
+    expect(readVault(obsidian).has("relations.json")).toBe(false);
   });
 
   test(
@@ -294,6 +321,11 @@ test.describe("Relate a node while creating it", () => {
         await expect
           .poll(() => readVaultFile(obsidian, "EVD - Cover fell by half.md"))
           .toContain("nodeTypeId: node_evd");
+        await expect
+          .poll(() => readVaultFile(obsidian, "relations.json"), {
+            message: "The first derivation must create relations.json",
+          })
+          .not.toBe("");
         await expect
           .poll(() => readRelations(obsidian))
           .toEqual([
@@ -335,7 +367,8 @@ test.describe("Relate a node while creating it", () => {
           file: "EVD - Cover fell by half.md",
           type: "Evidence",
         });
-        expect(readRelations(obsidian)).toEqual([]);
+        if (readVault(obsidian).has("relations.json"))
+          expect(readRelations(obsidian)).toEqual([]);
       });
     },
   );
