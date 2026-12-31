@@ -4,8 +4,6 @@ import { expect, type Locator, type Page } from "playwright/test";
 import { PLUGIN_DATA_PATH } from "./graph";
 import type { ObsidianApp } from "./obsidianApp";
 
-const MOD = process.platform === "darwin" ? "Meta" : "Control";
-
 export type NodeTypeName = "Question" | "Claim" | "Evidence" | "Source";
 
 export const DEFAULT_NODE_TYPES: { name: NodeTypeName; prefix: string }[] = [
@@ -148,7 +146,7 @@ export const openNote = async (page: Page, file: string): Promise<void> => {
 };
 
 export const runCommand = async (page: Page, name: string): Promise<void> => {
-  await page.keyboard.press(`${MOD}+p`);
+  await page.keyboard.press("Control+p");
   await page.locator(".prompt-input").fill(name);
   const command = page
     .locator(".prompt .suggestion-item")
@@ -463,9 +461,7 @@ export const readCanvasContent = (obsidian: ObsidianApp): CanvasShape[] =>
 
 // Quitting, and what is in the vault afterwards
 
-// A window close leaves the app running on macOS.
 export const quitObsidian = async (app: ObsidianApp): Promise<void> => {
-  if (process.platform === "darwin") return quitObsidianAtOnce(app);
   await app.page
     .locator(".titlebar-button.mod-close")
     .click({ noWaitAfter: true })

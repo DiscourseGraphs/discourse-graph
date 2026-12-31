@@ -1,22 +1,25 @@
 # Obsidian desktop tests
 
-Run these commands from the repository root with Node 22.12 or newer and pnpm. The first run downloads Obsidian, its installer, Datacore and a released Discourse Graph plugin. Each test uses temporary vaults and profiles. No account or Roam graph is needed.
+Linux only, for now. Each run starts its own hidden Xvfb display to keep windows off your desktop. Mac and Windows runs are refused. Use Node 22.12+ and pnpm. Install Xvfb first (on Ubuntu, `sudo apt install xvfb`).
+
+From the repository root, install dependencies and run the tests. The first run downloads FFmpeg, Obsidian, Datacore and a released plugin. Each app uses a temporary vault, profile, home and runtime directory. No account or Roam graph is needed.
 
 ```sh
-pnpm --filter @discourse-graphs/obsidian exec playwright install ffmpeg
+pnpm install --frozen-lockfile
 pnpm --filter @discourse-graphs/obsidian test:e2e
-pnpm --filter @discourse-graphs/obsidian test:e2e --evergreen
-pnpm --filter @discourse-graphs/obsidian test:e2e --build ./apps/obsidian/dist
-pnpm --filter @discourse-graphs/obsidian test:e2e canvas --project=obsidian-latest
 ```
 
-Use a desktop session or run under Xvfb on Linux. Keep the pointer away from the test windows during drags. The test app limits Chromium host lookups but still permits canvas icons from cdn.tldraw.com.
+Run the canvas file, skip design-specific tests or use a finished build with these commands.
 
-Each Linux app has a private home and runtime directory. On macOS and Windows, quit your own Obsidian first or set `DG_ALLOW_OPEN_OBSIDIAN=1` to override the check. The test app may take over `obsidian://` links on those systems. Start your own Obsidian once to set them back. Neither platform has been tested, including the macOS path that asks Electron to quit the app directly.
+```sh
+pnpm --filter @discourse-graphs/obsidian test:e2e canvas --project=obsidian-latest
+pnpm --filter @discourse-graphs/obsidian test:e2e --evergreen
+pnpm --filter @discourse-graphs/obsidian test:e2e --build ./apps/obsidian/dist
+```
+
+Only file filters, `--project`, `-g`/`--grep`, `--list`, `--evergreen` and `--build` are accepted. Unset `PW_*` and `PLAYWRIGHT_*` variables except `PLAYWRIGHT_BROWSERS_PATH`. Bases is skipped on versions without that feature.
 
 By default the suite builds in a temporary directory without the database or the development vault mirror. Use `--build` to skip compilation. Only `main.js`, `manifest.json` and `styles.css` from a `discourse-graphs` build are copied. Alternatively set `DG_PLUGIN_DIR` to its absolute path. To test a published plugin, set `DG_PLUGIN_VERSION` alone.
-
-The full run includes UI-specific tests. `--evergreen` skips those tagged `@follows-the-design`. Playwright output, config and reporter overrides are disabled. Unset `PLAYWRIGHT_HTML_OUTPUT_DIR` and `PLAYWRIGHT_HTML_REPORT`. Bases is skipped on Obsidian versions without that feature.
 
 ## Read the results
 

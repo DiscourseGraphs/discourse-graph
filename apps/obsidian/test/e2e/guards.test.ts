@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { reserveResults, stagePlugin } from "../../e2e/support/guards";
+import * as guards from "../../e2e/support/guards";
 
 let root: string;
 beforeEach(() => {
@@ -11,10 +11,14 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
 it("claims an empty directory only once and preserves existing files", () => {
-  expect(reserveResults(root)).toBe(root);
-  const note = path.join(root, "note.md");
+  const dir = path.join(root, "real");
+  const link = path.join(root, "link");
+  fs.mkdirSync(dir);
+  fs.symlinkSync(dir, link);
+  expect(guards.reserveResults(link)).toBe(dir);
+  const note = path.join(dir, "note.md");
   fs.writeFileSync(note, "mine");
-  expect(() => reserveResults(root)).toThrow(/empty/);
+  expect(() => guards.reserveResults(dir)).toThrow(/empty/);
   expect(fs.readFileSync(note, "utf8")).toBe("mine");
 });
 
@@ -25,9 +29,9 @@ it.each(["../other", "discourse-graphs"])(
     for (const file of ["manifest.json", "main.js", "styles.css", "data.json"])
       fs.writeFileSync(path.join(root, file), JSON.stringify({ id }));
     if (id === "../other")
-      expect(() => stagePlugin(root, target)).toThrow(/manifest/);
+      expect(() => guards.stagePlugin(root, target)).toThrow(/manifest/);
     else {
-      stagePlugin(root, target);
+      guards.stagePlugin(root, target);
       expect(fs.readdirSync(target).sort()).toEqual([
         "main.js",
         "manifest.json",
@@ -36,3 +40,20 @@ it.each(["../other", "discourse-graphs"])(
     }
   },
 );
+
+it("passes only test arguments and named variables", () => {
+  const args = ["canvas", "--project=obsidian-latest", "-g", "claim", "--list"];
+  const desktop = { PATH: "bin", DISPLAY: ":0", WAYLAND_DISPLAY: "desktop" };
+  const { env, args: passed } = guards.runnerOptions(args, desktop);
+  expect(passed).toEqual(args);
+  expect(env).toEqual({ PATH: "bin", TMPDIR: "/tmp" });
+  for (const flag of [
+    "-cFILE",
+    "--output",
+    "--reporter=blob",
+    "--last-failed-file",
+  ])
+    expect(() => guards.runnerOptions([flag], {})).toThrow(/file filters/);
+  for (const name of ["PW_TEST_REPORTER", "PLAYWRIGHT_JSON_OUTPUT_FILE"])
+    expect(() => guards.runnerOptions([], { [name]: "file" })).toThrow(name);
+});

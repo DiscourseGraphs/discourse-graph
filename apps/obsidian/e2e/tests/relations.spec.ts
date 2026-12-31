@@ -58,23 +58,28 @@ test.describe("Discourse Context panel", () => {
       await expect(context.getByRole("link", { name: CLAIM })).toBeVisible();
     });
 
-    await step("Remove the relation", async () => {
+    await step("Remove supports and keep opposes", async () => {
       await addRelation(context, {
         relation: "opposes",
         search: "Heat",
         node: CLAIM,
       });
       await expectNotice(page, "Successfully added opposes");
-      await context
-        .locator("li")
-        .filter({ hasText: "supports" })
-        .getByTitle("Delete relationship")
-        .click();
+      const supports = context.locator("li", { hasText: "supports" });
+      await supports.getByTitle("Delete relationship").click();
       await expectNotice(page, "Successfully removed supports");
+      await expect(supports).toHaveCount(0);
       await expect(context).toContainText("opposes");
       await expect
         .poll(() => readRelations(obsidian))
         .toEqual([{ source: EVIDENCE, type: "rel_opp", destination: CLAIM }]);
+    });
+    await step("Remove the last relation", async () => {
+      await context.getByTitle("Delete relationship").click();
+      await expectNotice(page, "Successfully removed opposes");
+      await expect(context).not.toContainText("Current Relationships");
+      await expect(context.getByTitle("Delete relationship")).toHaveCount(0);
+      await expect.poll(() => readRelations(obsidian)).toEqual([]);
     });
   });
 

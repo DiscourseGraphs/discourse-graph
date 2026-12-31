@@ -6,89 +6,51 @@ import type { VaultFiles } from "./obsidianApp";
  */
 const timestamps = { created: 1_700_000_000_000, modified: 1_700_000_000_000 };
 
-export const NODE_TYPES = [
-  {
-    id: "node_que",
-    name: "Question",
-    format: "QUE - {content}",
-    color: "#99890e",
-  },
-  {
-    id: "node_clm",
-    name: "Claim",
-    format: "CLM - {content}",
-    color: "#7DA13E",
-    tag: "clm-candidate",
-  },
-  {
-    id: "node_evd",
-    name: "Evidence",
-    format: "EVD - {content}",
-    color: "#DB134A",
-    tag: "evd-candidate",
-  },
-  {
-    id: "node_src",
-    name: "Source",
-    format: "@{content}",
-    color: "#9E9E9E",
-    tag: "src-candidate",
-  },
-].map((nodeType) => ({ ...nodeType, ...timestamps }));
+export const NODE_TYPES = (
+  [
+    ["node_que", "Question", "QUE - {content}", "#99890e"],
+    ["node_clm", "Claim", "CLM - {content}", "#7DA13E", "clm-candidate"],
+    ["node_evd", "Evidence", "EVD - {content}", "#DB134A", "evd-candidate"],
+    ["node_src", "Source", "@{content}", "#9E9E9E", "src-candidate"],
+  ] as const
+).map(([id, name, format, color, tag]) => ({
+  id,
+  name,
+  format,
+  color,
+  tag,
+  ...timestamps,
+}));
 
-export const RELATION_TYPES = [
-  {
-    id: "rel_sup",
-    label: "supports",
-    complement: "is supported by",
-    color: "green",
-  },
-  {
-    id: "rel_opp",
-    label: "opposes",
-    complement: "is opposed by",
-    color: "red",
-  },
-  {
-    id: "rel_inf",
-    label: "informs",
-    complement: "is informed by",
-    color: "grey",
-  },
-  {
-    id: "rel_der",
-    label: "derived from",
-    complement: "has derivation",
-    color: "blue",
-  },
-].map((relationType) => ({ ...relationType, ...timestamps }));
+const RELATION_TYPES = (
+  [
+    ["rel_sup", "supports", "is supported by", "green"],
+    ["rel_opp", "opposes", "is opposed by", "red"],
+    ["rel_inf", "informs", "is informed by", "grey"],
+    ["rel_der", "derived from", "has derivation", "blue"],
+  ] as const
+).map(([id, label, complement, color]) => ({
+  id,
+  label,
+  complement,
+  color,
+  ...timestamps,
+}));
+
+const evidenceRelation = (type: string, destinationId: string) => ({
+  id: `rel3_${type}`,
+  sourceId: "node_evd",
+  destinationId,
+  relationshipTypeId: `rel_${type}`,
+  ...timestamps,
+});
 
 export const RELATIONS = [
-  {
-    id: "rel3_inf",
-    sourceId: "node_evd",
-    destinationId: "node_que",
-    relationshipTypeId: "rel_inf",
-  },
-  {
-    id: "rel3_sup",
-    sourceId: "node_evd",
-    destinationId: "node_clm",
-    relationshipTypeId: "rel_sup",
-  },
-  {
-    id: "rel3_opp",
-    sourceId: "node_evd",
-    destinationId: "node_clm",
-    relationshipTypeId: "rel_opp",
-  },
-  {
-    id: "rel3_der",
-    sourceId: "node_evd",
-    destinationId: "node_src",
-    relationshipTypeId: "rel_der",
-  },
-].map((relation) => ({ ...relation, ...timestamps }));
+  evidenceRelation("inf", "node_que"),
+  evidenceRelation("sup", "node_clm"),
+  evidenceRelation("opp", "node_clm"),
+  evidenceRelation("der", "node_src"),
+];
 
 export const PLUGIN_DATA_PATH = ".obsidian/plugins/discourse-graphs/data.json";
 

@@ -1,4 +1,4 @@
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -88,18 +88,7 @@ const waitForDebuggingPort = async (
 const stopProcess = async (child: ChildProcess): Promise<void> => {
   if (child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise((resolve) => child.once("exit", resolve));
-  if (process.platform === "win32" && child.pid) {
-    // Killing only the main process can leave Obsidian's renderers running.
-    try {
-      execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
-        stdio: "ignore",
-      });
-    } catch {
-      child.kill();
-    }
-  } else {
-    child.kill();
-  }
+  child.kill();
   await Promise.race([exited, delay(10_000)]);
   if (child.exitCode === null && child.signalCode === null)
     throw new Error(
@@ -180,24 +169,16 @@ export const launchObsidian = async ({
   });
   setWindowSize(configDir);
 
-  const env = { ...process.env };
-  if (process.platform === "linux") {
-    // Preserve the display connection before moving the CLI socket and link handlers.
-    if (
-      env.WAYLAND_DISPLAY &&
-      !path.isAbsolute(env.WAYLAND_DISPLAY) &&
-      env.XDG_RUNTIME_DIR
-    )
-      env.WAYLAND_DISPLAY = path.join(env.XDG_RUNTIME_DIR, env.WAYLAND_DISPLAY);
-    env.XAUTHORITY ??= path.join(os.homedir(), ".Xauthority");
-    delete env.DBUS_SESSION_BUS_ADDRESS;
-    env.HOME = configDir;
-    for (const key of ["CONFIG", "DATA", "CACHE", "STATE", "RUNTIME"]) {
-      const dir = path.join(configDir, key);
-      fs.mkdirSync(dir, { mode: 0o700 });
-      env[key === "RUNTIME" ? "XDG_RUNTIME_DIR" : `XDG_${key}_HOME`] = dir;
-    }
-  }
+  // XDG defaults resolve under the private home. Keep the CLI socket private too.
+  const { PATH, DISPLAY, LANG } = process.env;
+  const env = {
+    PATH,
+    DISPLAY,
+    LANG,
+    HOME: configDir,
+    XDG_RUNTIME_DIR: configDir,
+    TMPDIR: "/tmp",
+  };
   const child = spawn(
     executable,
     [
@@ -208,10 +189,8 @@ export const launchObsidian = async ({
       "--disable-backgrounding-occluded-windows",
       "--disable-renderer-backgrounding",
       "--force-device-scale-factor=1",
-      ...(process.platform === "linux"
-        ? ["--no-sandbox", "--password-store=basic"]
-        : []),
-      ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []),
+      "--no-sandbox",
+      "--password-store=basic",
     ],
     { stdio: "ignore", env },
   );
@@ -231,7 +210,9 @@ export const launchObsidian = async ({
   try {
     const port = await waitForDebuggingPort(configDir, child);
 
-    browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+    browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, {
+      artifactsDir: configDir,
+    });
 
     const context = browser.contexts()[0];
     if (!context) throw new Error(`Obsidian opened no window.`);
