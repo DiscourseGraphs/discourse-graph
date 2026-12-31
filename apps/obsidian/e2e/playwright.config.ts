@@ -4,7 +4,7 @@ import { getObsidianVersions, keepsEveryTrace } from "./support/environment";
 import type { ObsidianOptions } from "./support/fixtures";
 
 const resultsDir = process.env.DG_E2E_RUN;
-if (!resultsDir)
+if (process.platform !== "linux" || !resultsDir)
   throw new Error(
     "Use pnpm --filter @discourse-graphs/obsidian test:e2e to run these tests.",
   );

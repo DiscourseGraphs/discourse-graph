@@ -30,7 +30,7 @@ Tests annotated `known bug` check the exact current symptom with ordinary assert
 ## Change the run
 
 - `OBSIDIAN_VERSIONS` defaults to `1.7.4 latest`. Separate versions with spaces.
-- `OBSIDIAN_CACHE` defaults to `~/.obsidian-cache` and stores app and plugin downloads.
+- Obsidian and plugin downloads use `~/.obsidian-cache`. Playwright stores FFmpeg in `~/.cache/ms-playwright` or `PLAYWRIGHT_BROWSERS_PATH`.
 - `DG_LAST_RELEASE` selects the plugin for the upgrade and downgrade test. It defaults to `1.9.0`.
 - `E2E_WORKERS` defaults to two. Use one on a busy machine.
 

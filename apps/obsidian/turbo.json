@@ -8,7 +8,6 @@
         "DG_PLUGIN_VERSION",
         "DG_LAST_RELEASE",
         "DG_E2E_RESULTS",
-        "OBSIDIAN_CACHE",
         "OBSIDIAN_VERSIONS",
         "E2E_WORKERS",
         "E2E_TRACES",

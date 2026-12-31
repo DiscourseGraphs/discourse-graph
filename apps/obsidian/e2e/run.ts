@@ -1,4 +1,4 @@
-import { spawn, execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
@@ -29,15 +29,28 @@ const run = async (): Promise<void> => {
     options,
   );
   let active = screen;
-  process.on("SIGINT", () => active.kill("SIGINT"));
-  process.on("SIGTERM", () => active.kill("SIGTERM"));
+  let stopped = false;
+  const stop = (): void => {
+    stopped = true;
+    process.exitCode = 1;
+    active.kill("SIGINT");
+  };
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+    process.on(signal, stop);
   await once(screen, "spawn").catch(() => {
     throw new Error(
       "Install Xvfb and put it on PATH (Ubuntu: sudo apt install xvfb).",
     );
   });
+  const lostScreen = (): void => {
+    console.error("The private Xvfb display closed. Stopping the tests.");
+    stop();
+  };
+  screen.once("exit", lostScreen);
   try {
-    for (let i = 0; i < 100 && !fs.existsSync(socket()); i++) await delay(50);
+    for (let i = 0; i < 100 && !fs.existsSync(socket()) && !stopped; i++)
+      await delay(50);
+    if (stopped) return;
     if (
       !fs.existsSync(socket()) ||
       Number(fs.readFileSync(lock(), "utf8")) !== screen.pid
@@ -45,18 +58,22 @@ const run = async (): Promise<void> => {
       throw new Error("The private Xvfb display failed to start.");
     env.DG_E2E_RUN = reserveResults(env.DG_E2E_RESULTS);
     console.log("Results", env.DG_E2E_RUN);
-    execFileSync(process.execPath, [cli, "install", "ffmpeg"], {
-      env,
-      stdio: "inherit",
+    active = spawn(process.execPath, [cli, "install", "ffmpeg"], {
+      ...options,
+      env: { ...env, PLAYWRIGHT_SKIP_BROWSER_GC: "1" },
     });
+    await once(active, "exit");
+    if (stopped) return;
+    if (active.exitCode !== 0) throw new Error("Failed to install FFmpeg.");
     active = spawn(
       process.execPath,
       [cli, "test", "--config", "e2e/playwright.config.ts", ...args],
       options,
     );
     await once(active, "exit");
-    process.exitCode = active.exitCode ?? 1;
+    if (!stopped) process.exitCode = active.exitCode ?? 1;
   } finally {
+    screen.off("exit", lostScreen);
     screen.kill();
   }
 };
