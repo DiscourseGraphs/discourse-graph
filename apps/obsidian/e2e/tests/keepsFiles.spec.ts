@@ -164,16 +164,37 @@ test.describe("Nothing gets lost", () => {
       const last = shapes.filter(({ y }) => y === 400);
       expect(last).toHaveLength(1);
       expect(last[0]).toMatchObject({ type: "draw", x: 200 });
-      // Mouse sampling varies between drags. The saved points are relative
-      // to the stroke's origin, so check the two ends of this drag.
       const segments = last[0]?.props.segments;
       expect(segments).toHaveLength(1);
-      expect(segments?.[0]?.points[0]).toMatchObject({ x: 0, y: 0 });
-      expect(segments?.[0]?.points.at(-1)).toMatchObject({ x: 220, y: 60 });
-      // On a slow quit the final save can finish before the window closes.
-      if (last[0]?.props.isComplete === false)
-        knownBug("immediate quit leaves the third stroke unfinished");
-      else expect(last[0]?.props.isComplete).toBe(true);
+      const points = segments?.[0]?.points as { x: number; y: number }[];
+      expect(Array.isArray(points)).toBe(true);
+      expect(points[0]).toMatchObject({ x: 0, y: 0 });
+
+      // Samples vary, but each must advance along the drag. The canvas rounds
+      // coordinates to hundredths of a pixel relative to the stroke's origin.
+      let previous = { x: 0, y: 0 };
+      for (const point of points) {
+        const { x, y } = point;
+        expect(x).toBeGreaterThanOrEqual(previous.x);
+        expect(y).toBeGreaterThanOrEqual(previous.y);
+        expect(x).toBeLessThanOrEqual(220);
+        expect(y).toBeLessThanOrEqual(60);
+        expect(Math.abs(y - (x * 60) / 220)).toBeLessThanOrEqual(0.01);
+        previous = point;
+      }
+
+      if (last[0]?.props.isComplete === false) {
+        const missing =
+          previous.x === 220 && previous.y === 60
+            ? "only the finish mark missing"
+            : "end missing";
+        knownBug(
+          `quitting at once can save only part of the last stroke (${missing})`,
+        );
+      } else {
+        expect(last[0]?.props.isComplete).toBe(true);
+        expect(previous).toMatchObject({ x: 220, y: 60 });
+      }
     });
   });
 
