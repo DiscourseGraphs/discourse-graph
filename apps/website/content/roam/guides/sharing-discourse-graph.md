@@ -56,3 +56,5 @@ Here is a brief explanation of each option:
 ## Example
 
 Here is an example of a discourse graph exported to Obsidian-compatible markdown: [https://publish.obsidian.md/joelchan-notes](https://publish.obsidian.md/joelchan-notes)
+
+For a teammate who uses another graph or vault, you can also [share nodes through a group](/docs/roam/guides/sharing-nodes-with-a-group).

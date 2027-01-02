@@ -14,6 +14,16 @@ published: true
 
 ![Node search modal with ranked results and a preview](/docs/obsidian/node-search-results.png)
 
+## Find a tagged line
+
+Open **Display options** and enable **Show candidate nodes** to include lines marked with a [node tag](/docs/obsidian/core-features/node-tags), such as `#clm-candidate`. Each candidate has an outlined type badge and shows its tag, note, and line number. Press `Enter` to open the note at that line. The **insert link at cursor** action is available for a full node when you open search from an editor.
+
+## Preview a result
+
+Move between results with `↑` and `↓`. With the cursor at the end of the search query, press `→` or click **preview** in the footer. For a candidate, the preview scrolls to the tagged passage and briefly highlights it. Press `←` at the end of the query to close the preview.
+
+To adjust the type filter, sort order, or display options using the keyboard, use `Tab` to focus the toolbar button and `Enter` to open it. Use `↑` and `↓` to reach an option. Press `Enter` to select it, or `Esc` to return to your search.
+
 ## Filter by node type
 
 There are two ways to narrow results to particular node types. Both drive the same filter, so you can start with one and finish with the other.

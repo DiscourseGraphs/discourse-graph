@@ -23,6 +23,10 @@ Node types are the building blocks of your discourse graph. Each node type repre
 
    - Click "Save Changes"
 
+## Choose a title format
+
+Use `{content}` for the text you enter when creating a node. A new vault uses `@{content}` for Source nodes, so entering `Chen 2024` creates `@Chen 2024`. Each type needs its own format. If a copied format contains a second placeholder such as `{Source}`, remove it before leaving the field.
+
 ## Working with templates
 
 Templates allow you to automatically add predefined content when creating new nodes. They're especially useful for maintaining consistent structure across similar types of notes.
@@ -44,6 +48,19 @@ Templates allow you to automatically add predefined content when creating new no
 - The Templates core plugin must be enabled
 - Template files should use Markdown format
 - Templates can include any valid Markdown content
+
+## Use a template shared by a group
+
+With [sync mode](/docs/obsidian/advanced-features/sync-and-import#enabling-sync-mode) enabled on desktop, you can copy a template from another space in your group. The picker looks for templates shared under the same node type name.
+
+1. Enable Obsidian’s **Templates** core plugin and configure its template folder.
+2. Open **Settings → Discourse Graph → Node types** and select a local node type.
+3. In **Template**, choose **Import template from groups...** and select a template to preview it.
+4. Click **Import & use**. The plugin saves a Markdown copy in your template folder and selects it for new nodes of this type. The filename includes the source space, for example `Reading note (from Biology Lab).md`.
+
+If the list is empty, check that your collaborator’s node type has the same name as yours and has a shared template. Templates already copied from that space are hidden.
+
+<!-- TODO: Add a screenshot of the shared template picker with a preview. -->
 
 ## Related
 
