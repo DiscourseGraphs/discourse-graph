@@ -2715,3 +2715,546 @@ Then(
     assert.equal(remove.error?.code, INSUFFICIENT_PRIVILEGE);
   },
 );
+
+const INVALID_PARAMETER_VALUE = "22023";
+// PostgREST's code for a schema that is not in [api] schemas.
+const API_SCHEMA_NOT_EXPOSED = "PGRST106";
+
+type NodeLinkState = {
+  enabled: boolean;
+  link_key: string | null;
+  has_link: boolean;
+};
+
+const getNodeLink = async (
+  spaceName: string,
+  nodeId: string,
+): Promise<NodeLinkState> => {
+  const { spaceId, client } = await getSpaceClient(spaceName);
+  const response = await client.rpc("get_node_link", {
+    space_id: spaceId,
+    source_local_id: nodeId,
+  });
+  assert.equal(response.error, null);
+  assert.equal(response.data?.length, 1);
+  return response.data![0] as NodeLinkState;
+};
+
+const setNodeLinkEnabled = async ({
+  client,
+  spaceName,
+  nodeId,
+  enabled,
+}: {
+  client: SupabaseClient;
+  spaceName: string;
+  nodeId: string;
+  enabled: boolean;
+}): Promise<PostgrestSingleResponse<NodeLinkState[]>> =>
+  client.rpc("set_node_link_enabled", {
+    space_id: spaceIdOf(spaceName),
+    source_local_id: nodeId,
+    enabled,
+  });
+
+// The key each link had when it was first turned on. Every later look at the link compares with it.
+const firstLinkKeys = (): Record<string, string> =>
+  (world.linkKeys ??= {}) as Record<string, string>;
+
+const assertLinkKeyUnchanged = ({
+  spaceName,
+  nodeId,
+  linkKey,
+}: {
+  spaceName: string;
+  nodeId: string;
+  linkKey: string | null;
+}): void => {
+  assert.ok(linkKey, "a link that is on must have a key");
+  const keys = firstLinkKeys();
+  const link = `${spaceName}/${nodeId}`;
+  keys[link] ??= linkKey;
+  assert.equal(linkKey, keys[link]);
+};
+
+const readLinkKey = async (linkKey: string): Promise<Json> => {
+  const response = await getAnonymousClient().rpc("read_node_link", {
+    link_key: linkKey,
+  });
+  assert.equal(response.error, null);
+  return response.data;
+};
+
+const readFirstLinkKey = (spaceName: string, nodeId: string): Promise<Json> => {
+  const linkKey = firstLinkKeys()[`${spaceName}/${nodeId}`];
+  assert.ok(linkKey, "the link was never turned on");
+  return readLinkKey(linkKey);
+};
+
+/* eslint-disable max-params -- Cucumber inspects function.length for step arity. */
+When(
+  /^a user logged in space (\w+) turns (on|off) the link of node (\w+) in space (\w+)$/,
+  async (
+    userSpaceName: string,
+    position: string,
+    nodeId: string,
+    spaceName: string,
+  ) => {
+    const { client } = await getSpaceClient(userSpaceName);
+    const enabled = position === "on";
+    const response = await setNodeLinkEnabled({
+      client: untyped(client),
+      spaceName,
+      nodeId,
+      enabled,
+    });
+    assert.equal(response.error, null);
+    const rows = response.data ?? [];
+    assert.equal(rows.length, 1);
+    const state = rows[0]!;
+    assert.equal(state.enabled, enabled);
+    if (enabled) {
+      assert.equal(state.has_link, true);
+      assertLinkKeyUnchanged({ spaceName, nodeId, linkKey: state.link_key });
+    } else assert.equal(state.link_key, null);
+  },
+);
+/* eslint-enable max-params */
+
+/* eslint-disable max-params -- Cucumber inspects function.length for step arity. */
+Then(
+  "a user logged in space {word} fails to turn on the link of node {word} in space {word} because {string}",
+  async (
+    userSpaceName: string,
+    nodeId: string,
+    spaceName: string,
+    reason: string,
+  ) => {
+    const { client } = await getSpaceClient(userSpaceName);
+    const response = await setNodeLinkEnabled({
+      client: untyped(client),
+      spaceName,
+      nodeId,
+      enabled: true,
+    });
+    assert.equal(response.error?.code, INVALID_PARAMETER_VALUE);
+    assert.equal(
+      response.error?.message,
+      `Cannot turn on the link of node ${nodeId}: ${reason}`,
+    );
+  },
+);
+/* eslint-enable max-params */
+
+Then(
+  /^the link of node (\w+) in space (\w+) should be (on|off|absent)$/,
+  async (nodeId: string, spaceName: string, expected: string) => {
+    const state = await getNodeLink(spaceName, nodeId);
+    assert.equal(state.enabled, expected === "on");
+    assert.equal(state.has_link, expected !== "absent");
+    if (expected === "on")
+      assertLinkKeyUnchanged({ spaceName, nodeId, linkKey: state.link_key });
+    else assert.equal(state.link_key, null);
+  },
+);
+
+// Compares the whole answer, so a field added to it fails.
+Then(
+  "the link of node {word} in space {word} should read:",
+  async (nodeId: string, spaceName: string, table: DataTable) => {
+    assert.deepEqual(
+      await readFirstLinkKey(spaceName, nodeId),
+      table.hashes()[0],
+    );
+  },
+);
+
+Then(
+  "the link of node {word} in space {word} should read nothing",
+  async (nodeId: string, spaceName: string) => {
+    assert.equal(await readFirstLinkKey(spaceName, nodeId), null);
+  },
+);
+
+Then("the link key {string} should read nothing", async (linkKey: string) => {
+  assert.equal(await readLinkKey(linkKey), null);
+});
+
+When(
+  "the body of node {word} in space {word} is emptied",
+  async (nodeId: string, spaceName: string) => {
+    const response = await getServiceClient()
+      .from("Content")
+      .update({ text: "" }, { count: "exact" })
+      .match({
+        space_id: spaceIdOf(spaceName),
+        source_local_id: nodeId,
+        variant: "full",
+        original: true,
+      });
+    assert.equal(response.error, null);
+    assert.equal(response.count, 1);
+  },
+);
+
+When(
+  /^node (\w+) in space (\w+) (goes missing|loses its body|becomes a schema|becomes a relation)$/,
+  async (nodeId: string, spaceName: string, change: string) => {
+    const client = getServiceClient();
+    const node = { space_id: spaceIdOf(spaceName), source_local_id: nodeId };
+    const concepts = client.from("Concept");
+    const contents = client.from("Content");
+    const exact = { count: "exact" } as const;
+    const responses = {
+      "goes missing": () => [
+        concepts.delete(exact).match(node),
+        contents.delete(exact).match(node),
+      ],
+      "loses its body": () => [
+        contents.delete(exact).match({ ...node, variant: "full" }),
+      ],
+      "becomes a schema": () => [
+        concepts.update({ is_schema: true }, exact).match(node),
+      ],
+      // is_relation is derived from the roles, so writing it directly would have no effect.
+      "becomes a relation": () => [
+        concepts
+          .update(
+            {
+              schema_id: null,
+              literal_content: { roles: ["source", "destination"] },
+            },
+            exact,
+          )
+          .match(node),
+      ],
+    }[change]!();
+    for (const response of await Promise.all(responses)) {
+      assert.equal(response.error, null);
+      assert.notEqual(response.count || 0, 0);
+    }
+  },
+);
+
+const listLinkSharedNodes = async (
+  userSpaceName: string,
+  spaceName: string,
+): Promise<string[] | null> => {
+  const { client } = await getSpaceClient(userSpaceName);
+  const response = await client.rpc("list_link_shared_node_ids", {
+    space_id: spaceIdOf(spaceName),
+  });
+  assert.equal(response.error, null);
+  return response.data;
+};
+
+Then(
+  "a user logged in space {word} should list these link-shared nodes of space {word}:",
+  async (userSpaceName: string, spaceName: string, table: DataTable) => {
+    assert.deepEqual(
+      await listLinkSharedNodes(userSpaceName, spaceName),
+      table.hashes().map(({ node }) => node),
+    );
+  },
+);
+
+Then(
+  "a user logged in space {word} should list {int} link-shared nodes of space {word}",
+  async (userSpaceName: string, count: number, spaceName: string) => {
+    const nodes = await listLinkSharedNodes(userSpaceName, spaceName);
+    assert.equal(new Set(nodes).size, count);
+  },
+);
+
+// Written as postgres: turning on so many links through the API would need as many nodes and calls.
+Given(
+  "space {word} has {int} links that are on, to nodes that are missing",
+  (spaceName: string, count: number) => {
+    queryCatalog(`
+      INSERT INTO dg_private.node_link_share (space_id, source_local_id, enabled)
+      SELECT ${spaceIdOf(spaceName)}, 'missing' || n, true
+      FROM generate_series(1, ${count}) AS n
+      RETURNING source_local_id`);
+  },
+);
+
+/* eslint-disable max-params -- Cucumber inspects function.length for step arity. */
+Then(
+  "users logged in spaces {word} and {word} get the same key turning on the link of node {word} in space {word} at once",
+  async (
+    userSpaceName1: string,
+    userSpaceName2: string,
+    nodeId: string,
+    spaceName: string,
+  ) => {
+    const { client: client1 } = await getSpaceClient(userSpaceName1);
+    const { client: client2 } = await getSpaceClient(userSpaceName2);
+    // Several calls each, so that some of them overlap.
+    const responses = await Promise.all(
+      Array.from({ length: 10 }, (_, i) =>
+        setNodeLinkEnabled({
+          client: untyped(i % 2 ? client1 : client2),
+          spaceName,
+          nodeId,
+          enabled: true,
+        }),
+      ),
+    );
+    for (const response of responses) {
+      assert.equal(response.error, null);
+      assertLinkKeyUnchanged({
+        spaceName,
+        nodeId,
+        linkKey: response.data![0]!.link_key,
+      });
+    }
+  },
+);
+/* eslint-enable max-params */
+
+const callLinkManagementFunctions = async ({
+  client,
+  spaceName,
+  nodeId,
+}: {
+  client: SupabaseClient;
+  spaceName: string;
+  nodeId: string;
+}): Promise<PostgrestSingleResponse<unknown>[]> => {
+  const space = { space_id: spaceIdOf(spaceName) };
+  const node = { ...space, source_local_id: nodeId };
+  return [
+    await client.rpc("get_node_link", node),
+    await client.rpc("set_node_link_enabled", { ...node, enabled: false }),
+    await client.rpc("set_node_link_enabled", { ...node, enabled: true }),
+    await client.rpc("list_link_shared_node_ids", space),
+  ];
+};
+
+// The functions and a missing EXECUTE privilege raise the same code, so the message tells them apart.
+const expectLinkManagementRefused = async ({
+  client,
+  spaceName,
+  nodeId,
+  message,
+}: {
+  client: SupabaseClient;
+  spaceName: string;
+  nodeId: string;
+  message: RegExp;
+}): Promise<void> => {
+  const responses = await callLinkManagementFunctions({
+    client,
+    spaceName,
+    nodeId,
+  });
+  for (const response of responses) {
+    assert.equal(response.error?.code, INSUFFICIENT_PRIVILEGE);
+    assert.match(response.error?.message ?? "", message);
+    assert.equal(response.data, null);
+  }
+};
+
+Then(
+  "a user logged in space {word} is refused managing the link of node {word} in space {word}",
+  async (userSpaceName: string, nodeId: string, spaceName: string) => {
+    const { client } = await getSpaceClient(userSpaceName);
+    await expectLinkManagementRefused({
+      client: untyped(client),
+      spaceName,
+      nodeId,
+      message: /^Editor access to space \d+ required$/,
+    });
+  },
+);
+
+Then(
+  "an anonymous client cannot call the functions managing the link of node {word} in space {word}",
+  (nodeId: string, spaceName: string) =>
+    expectLinkManagementRefused({
+      client: untyped(getAnonymousClient()),
+      spaceName,
+      nodeId,
+      message: /^permission denied for function /,
+    }),
+);
+
+Then(
+  "an MCP session of space {word} cannot call the functions managing the link of node {word} in space {word}",
+  async (userSpaceName: string, nodeId: string, spaceName: string) => {
+    const { client } = await getMcpSessionClient(userSpaceName);
+    await expectLinkManagementRefused({
+      client,
+      spaceName,
+      nodeId,
+      message: /^permission denied for function /,
+    });
+  },
+);
+
+Then("the API should not expose the link share table", async () => {
+  const { client: pluginClient } = await getSpaceClient("s1");
+  const { client: mcpClient } = await getMcpSessionClient("s1");
+  const clients = [
+    untyped(getAnonymousClient()),
+    untyped(pluginClient),
+    mcpClient,
+    untyped(getServiceClient()),
+  ];
+  for (const client of clients) {
+    const response = await client
+      .schema("dg_private")
+      .from("node_link_share")
+      .select();
+    assert.equal(response.error?.code, API_SCHEMA_NOT_EXPOSED);
+  }
+});
+
+const CLIENT_ROLES = `(VALUES
+  ('anon'), ('authenticated'), ('service_role'), ('${MCP_READER}'))`;
+
+// The owner is in the query too: finding its privileges shows that the query can find any.
+Then(
+  "no client role has a privilege on schema dg_private or anything in it",
+  () => {
+    const rows = queryCatalog(`
+      WITH role AS (SELECT * FROM ${CLIENT_ROLES} AS r (name) UNION ALL SELECT 'postgres')
+      SELECT role.name AS role, 'schema' AS kind
+      FROM role WHERE has_schema_privilege(role.name, 'dg_private', 'USAGE, CREATE')
+      UNION ALL
+      SELECT role.name, 'relation' FROM role CROSS JOIN pg_catalog.pg_class c
+      WHERE c.relnamespace = 'dg_private'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
+        AND (
+          has_table_privilege(role.name, c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN')
+          OR has_any_column_privilege(role.name, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))
+      UNION ALL
+      SELECT role.name, 'function' FROM role CROSS JOIN pg_catalog.pg_proc p
+      WHERE p.pronamespace = 'dg_private'::regnamespace
+        AND has_function_privilege(role.name, p.oid, 'EXECUTE')`);
+    assert.deepEqual(
+      rows.filter(({ role }) => role !== "postgres"),
+      [],
+    );
+    assert.deepEqual([...new Set(rows.map(({ kind }) => kind))].sort(), [
+      "function",
+      "relation",
+      "schema",
+    ]);
+  },
+);
+
+Then(
+  "only these client roles can execute the link functions:",
+  (table: DataTable) => {
+    const rows = queryCatalog(`
+      SELECT p.proname AS function, role.name AS role
+      FROM ${CLIENT_ROLES} AS role (name) CROSS JOIN pg_catalog.pg_proc p
+      WHERE p.pronamespace = 'public'::regnamespace
+        AND (p.proname LIKE '%node_link%' OR p.proname LIKE '%link_shared%')
+        AND has_function_privilege(role.name, p.oid, 'EXECUTE')
+      ORDER BY 1, 2`);
+    assert.deepEqual(rows, table.hashes());
+  },
+);
+
+const foundRows = async (
+  client: SupabaseClient,
+  nodeIds: string[],
+): Promise<Record<string, string[]>> => {
+  const embedding = JSON.stringify(Array<number>(1536).fill(0.1));
+  const queries = {
+    my_spaces: client.from("my_spaces").select(),
+    my_concepts: client.from("my_concepts").select(),
+    my_contents: client.from("my_contents").select(),
+    my_documents: client.from("my_documents").select(),
+    match_content_embeddings: client.rpc("match_content_embeddings", {
+      query_embedding: embedding,
+      match_threshold: 0,
+    }),
+    match_embeddings_for_subset_nodes: client.rpc(
+      "match_embeddings_for_subset_nodes",
+      { p_query_embedding: embedding, p_subset_roam_uids: nodeIds },
+    ),
+  };
+  const found: Record<string, string[]> = {};
+  for (const [name, query] of Object.entries(queries)) {
+    const response = await query;
+    assert.equal(response.error, null, name);
+    found[name] = sortedRows(response.data as unknown[]);
+  }
+  return found;
+};
+
+const accessRows = async (): Promise<string[][]> => {
+  const service = getServiceClient();
+  const spaceAccess = await service.from("SpaceAccess").select();
+  assert.equal(spaceAccess.error, null);
+  const resourceAccess = await service.from("ResourceAccess").select();
+  assert.equal(resourceAccess.error, null);
+  return [sortedRows(spaceAccess.data), sortedRows(resourceAccess.data)];
+};
+
+/* eslint-disable max-params -- Cucumber inspects function.length for step arity. */
+Then(
+  "turning on the link of node {word} in space {word} changes nothing that an anonymous client or space {word} finds in the main views and search, which include node {word}",
+  async (
+    nodeId: string,
+    spaceName: string,
+    outsiderSpaceName: string,
+    controlNodeId: string,
+  ) => {
+    const { client: editor } = await getSpaceClient(spaceName);
+    const { client: outsider } = await getSpaceClient(outsiderSpaceName);
+    const viewers = [untyped(getAnonymousClient()), untyped(outsider)];
+    const snapshot = async (): Promise<{
+      found: Record<string, string[]>[];
+      access: string[][];
+    }> => ({
+      found: await Promise.all(
+        viewers.map((viewer) => foundRows(viewer, [nodeId, controlNodeId])),
+      ),
+      access: await accessRows(),
+    });
+
+    const before = await snapshot();
+    for (const found of before.found)
+      for (const [name, rows] of Object.entries(found)) {
+        const mentions = (id: string): boolean =>
+          rows.some((row) => row.includes(`"${id}"`));
+        assert.equal(mentions(nodeId), false, `${name} shows ${nodeId}`);
+        if (name === "my_spaces") assert.notEqual(rows.length, 0, name);
+        else
+          assert.ok(mentions(controlNodeId), `${name} lacks ${controlNodeId}`);
+      }
+
+    const response = await setNodeLinkEnabled({
+      client: untyped(editor),
+      spaceName,
+      nodeId,
+      enabled: true,
+    });
+    assert.equal(response.error, null);
+    assert.notEqual(await readLinkKey(response.data![0]!.link_key!), null);
+    assert.deepEqual(await snapshot(), before);
+  },
+);
+/* eslint-enable max-params */
+
+When("space {word} is deleted", async (spaceName: string) => {
+  const response = await getServiceClient()
+    .from("Space")
+    .delete({ count: "exact" })
+    .eq("id", spaceIdOf(spaceName));
+  assert.equal(response.error, null);
+  assert.equal(response.count, 1);
+});
+
+Then(
+  "the link share table should hold {int} links of space {word}",
+  (count: number, spaceName: string) => {
+    const rows = queryCatalog(`
+      SELECT source_local_id FROM dg_private.node_link_share
+      WHERE space_id = ${spaceIdOf(spaceName)}`);
+    assert.equal(rows.length, count);
+  },
+);
