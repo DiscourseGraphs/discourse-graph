@@ -32,10 +32,7 @@ import { isMacOS } from "~/utils/platform";
 import { OnloadArgs } from "roamjs-components/types";
 import { formatHexColor } from "./settings/DiscourseNodeCanvasSettings";
 import posthog from "posthog-js";
-import {
-  setPersonalSetting,
-  type SettingsSnapshot,
-} from "~/components/settings/utils/accessors";
+import { setPersonalSetting } from "~/components/settings/utils/accessors";
 import { PERSONAL_KEYS } from "~/components/settings/utils/settingKeys";
 import type { PersonalSettings } from "~/components/settings/utils/zodSchema";
 
@@ -49,7 +46,6 @@ type Props = {
   trigger?: JSX.Element;
   isShift?: boolean;
   menuMaxHeight?: number;
-  settingsSnapshot?: SettingsSnapshot;
   onTagAdded?: (newText: string) => void;
   defaultIsOpen?: boolean;
 };
@@ -62,7 +58,6 @@ const NodeMenu = ({
   trigger,
   isShift,
   menuMaxHeight,
-  settingsSnapshot,
   onTagAdded,
   defaultIsOpen,
 }: { onClose: () => void } & Props) => {
@@ -72,13 +67,15 @@ const NodeMenu = ({
   const [showNodeTypes, setShowNodeTypes] = useState(
     isInitialTextSelected || (isShift ?? false),
   );
+  const [isOpen, setIsOpen] = useState(defaultIsOpen ?? !trigger);
   const userDiscourseNodes = useMemo(
     () =>
-      getDiscourseNodes(settingsSnapshot).filter((n) => n.backedBy === "user"),
-    [settingsSnapshot],
+      isOpen ? getDiscourseNodes().filter((n) => n.backedBy === "user") : [],
+    [isOpen],
   );
-  const discourseNodes = userDiscourseNodes.filter(
-    (n) => showNodeTypes || n.tag,
+  const discourseNodes = useMemo(
+    () => userDiscourseNodes.filter((n) => showNodeTypes || n.tag),
+    [userDiscourseNodes, showNodeTypes],
   );
   const indexBySC = useMemo(
     () => Object.fromEntries(discourseNodes.map((mi, i) => [mi.shortcut, i])),
@@ -91,7 +88,6 @@ const NodeMenu = ({
   );
   const menuRef = useRef<HTMLUListElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [isOpen, setIsOpen] = useState(defaultIsOpen ?? !trigger);
 
   useEffect(() => {
     const container = menuRef.current;
@@ -427,12 +423,10 @@ export const TextSelectionNodeMenu = ({
   textarea,
   extensionAPI,
   onClose,
-  settingsSnapshot,
 }: {
   textarea: HTMLTextAreaElement;
   extensionAPI: OnloadArgs["extensionAPI"];
   onClose: () => void;
-  settingsSnapshot?: SettingsSnapshot;
 }) => {
   const trigger = (
     <Button
@@ -473,7 +467,6 @@ export const TextSelectionNodeMenu = ({
       onClose={onClose}
       isShift
       menuMaxHeight={menuMaxHeight}
-      settingsSnapshot={settingsSnapshot}
     />
   );
 };

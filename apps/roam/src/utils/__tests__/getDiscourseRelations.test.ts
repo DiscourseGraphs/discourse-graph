@@ -4,16 +4,11 @@ import type { SettingsSnapshot } from "~/components/settings/utils/accessors";
 import type { DiscourseRelation } from "~/utils/getDiscourseRelations";
 
 const mocks = vi.hoisted(() => ({
-  bulkReadSettings: vi.fn(),
   getAllRelations: vi.fn(),
 }));
 
 vi.mock("~/components/settings/utils/accessors", () => ({
-  bulkReadSettings: mocks.bulkReadSettings,
   getAllRelations: mocks.getAllRelations,
-}));
-vi.mock("~/utils/storedRelations", () => ({
-  getStoredRelationsEnabled: () => true,
 }));
 
 import discourseConfigRef from "~/utils/discourseConfigRef";
@@ -30,15 +25,6 @@ const PROPS_RELATION: DiscourseRelation = {
   source: "EVD",
   destination: "CLM",
   complement: "Supported By",
-  triples: [],
-};
-
-const LEGACY_RELATION: DiscourseRelation = {
-  id: "Informs-uid",
-  label: "Informs",
-  source: "EVD",
-  destination: "QUE",
-  complement: "Informed By",
   triples: [],
 };
 
@@ -59,32 +45,15 @@ describe("getDiscourseRelations store selection", () => {
     ];
   });
 
-  it("reads the legacy relations tree until the graph is migrated", () => {
-    mocks.bulkReadSettings.mockReturnValue({ graphSettingsMigrated: false });
-
-    expect(getDiscourseRelations()).toEqual([LEGACY_RELATION]);
-    expect(mocks.getAllRelations).not.toHaveBeenCalled();
-  });
-
-  it("reads block props once the graph is migrated", () => {
-    const settings = { graphSettingsMigrated: true };
-    mocks.bulkReadSettings.mockReturnValue(settings);
-
+  it("reads relations from block props even when the legacy tree has relations", () => {
     expect(getDiscourseRelations()).toEqual([PROPS_RELATION]);
-    expect(mocks.bulkReadSettings).toHaveBeenCalledOnce();
-    expect(mocks.getAllRelations).toHaveBeenCalledWith(settings);
+    expect(mocks.getAllRelations).toHaveBeenCalledWith(undefined);
   });
 
-  it.each([
-    [true, PROPS_RELATION],
-    [false, LEGACY_RELATION],
-  ])(
-    "takes the migration state from a passed snapshot (%s)",
-    (graphSettingsMigrated, expectedRelation) => {
-      const snapshot = { graphSettingsMigrated } as SettingsSnapshot;
+  it("passes a given snapshot on instead of reading settings again", () => {
+    const snapshot = {} as SettingsSnapshot;
 
-      expect(getDiscourseRelations(snapshot)).toEqual([expectedRelation]);
-      expect(mocks.bulkReadSettings).not.toHaveBeenCalled();
-    },
-  );
+    expect(getDiscourseRelations(snapshot)).toEqual([PROPS_RELATION]);
+    expect(mocks.getAllRelations).toHaveBeenCalledWith(snapshot);
+  });
 });

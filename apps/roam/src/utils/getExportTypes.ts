@@ -21,10 +21,7 @@ import {
   pullBlockToTreeNode,
   collectUids,
 } from "./exportUtils";
-import {
-  bulkReadSettings,
-  type SettingsSnapshot,
-} from "~/components/settings/utils/accessors";
+import type { SettingsSnapshot } from "~/components/settings/utils/accessors";
 
 export const updateExportProgress = (detail: {
   progress: number;
@@ -73,9 +70,8 @@ const getExportTypes = ({
   isExportDiscourseGraph,
   settingsSnapshot,
 }: getExportTypesProps): ExportTypes => {
-  const settings = settingsSnapshot ?? bulkReadSettings();
-  const allRelations = getDiscourseRelations(settings);
-  const allNodes = getDiscourseNodes(settings);
+  const allRelations = getDiscourseRelations(settingsSnapshot);
+  const allNodes = getDiscourseNodes();
   const nodeLabelByType = Object.fromEntries(
     allNodes.map((a) => [a.type, a.text]),
   );

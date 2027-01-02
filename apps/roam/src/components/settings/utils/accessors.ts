@@ -16,10 +16,7 @@ import {
   getStoredRelationsEnabled,
 } from "~/utils/storedRelations";
 import { getRoamMarkdownApi } from "~/utils/materializeSharedNode";
-import {
-  GRAPH_MIGRATION_MARKER,
-  PERSONAL_MIGRATION_MARKER,
-} from "./migrationMarkers";
+import { PERSONAL_MIGRATION_MARKER } from "./migrationMarkers";
 
 import type { RoamBasicNode } from "roamjs-components/types";
 import discourseConfigRef from "~/utils/discourseConfigRef";
@@ -259,6 +256,30 @@ const PERSONAL_SCHEMA_PATH_TO_LEGACY_KEY = new Map<string, string>([
   [pathKey([PERSONAL_KEYS.canvasNodeShortcuts]), "canvas-node-shortcuts"],
 ]);
 
+const LEGACY_PERSONAL_VALUE_CONVERSIONS = new Map<
+  string,
+  (value: unknown) => unknown
+>([
+  [
+    "query-pages",
+    (value) =>
+      typeof value === "string"
+        ? [value]
+        : isRecord(value)
+          ? Object.keys(value)
+          : value,
+  ],
+  [
+    "default-page-size",
+    (value) =>
+      typeof value === "string" &&
+      value.trim() !== "" &&
+      !Number.isNaN(Number(value))
+        ? Number(value)
+        : value,
+  ],
+]);
+
 const getLegacyPersonalLeftSidebarSetting = (): unknown[] => {
   const settings = getLeftSidebarSettings(discourseConfigRef.tree);
 
@@ -285,10 +306,12 @@ const getLegacyPersonalSetting = (
 
   const mappedOldKey = PERSONAL_SCHEMA_PATH_TO_LEGACY_KEY.get(pathKey(keys));
   if (mappedOldKey) {
-    return getSetting<unknown>(
+    const value = getSetting<unknown>(
       mappedOldKey,
       readPathValue(defaults, keys) ?? getLegacyPersonalDefault(keys),
     );
+    const convert = LEGACY_PERSONAL_VALUE_CONVERSIONS.get(mappedOldKey);
+    return convert ? convert(value) : value;
   }
 
   if (keys.length === 1 && keys[0] === "Query") {
@@ -868,7 +891,6 @@ export type SettingsSnapshot = {
   featureFlags: FeatureFlags;
   globalSettings: GlobalSettings;
   personalSettings: PersonalSettings;
-  graphSettingsMigrated: boolean;
 };
 
 // Returns the block's own keys, unfilled, so missing keys fall through to the old-store default.
@@ -881,7 +903,11 @@ export const getValidPersonalProps = (
     ? props
     : undefined;
 
-export const bulkReadSettings = (): SettingsSnapshot => {
+const readSettingsBlockProps = (): {
+  featureFlagsProps: json;
+  globalProps: json;
+  personalProps: json;
+} => {
   const pageResult = window.roamAlphaAPI.pull(
     "[{:block/children [:block/string :block/props]}]",
     [":node/title", DG_BLOCK_PROP_SETTINGS_PAGE_TITLE],
@@ -895,7 +921,6 @@ export const bulkReadSettings = (): SettingsSnapshot => {
   let featureFlagsProps: json = {};
   let globalProps: json = {};
   let personalProps: json = {};
-  let graphSettingsMigrated = false;
 
   for (const child of children) {
     const text = child[":block/string"];
@@ -911,39 +936,38 @@ export const bulkReadSettings = (): SettingsSnapshot => {
       globalProps = blockProps;
     } else if (text === personalKey) {
       personalProps = blockProps;
-    } else if (text === GRAPH_MIGRATION_MARKER) {
-      graphSettingsMigrated = true;
     }
   }
 
-  const featureFlags = FeatureFlagsSchema.parse(featureFlagsProps || {});
+  return { featureFlagsProps, globalProps, personalProps };
+};
 
-  // Startup reads run before initSchema migrates the graph. Until the marker
-  // exists, its settings are only in the legacy store.
-  if (!graphSettingsMigrated) {
-    return {
-      featureFlags,
-      globalSettings: readAllLegacyGlobalSettings() as GlobalSettings,
-      personalSettings: readAllLegacyPersonalSettings() as PersonalSettings,
-      graphSettingsMigrated,
-    };
-  }
+export const bulkReadSettings = (): SettingsSnapshot => {
+  const { featureFlagsProps, globalProps, personalProps } =
+    readSettingsBlockProps();
+
+  const featureFlags = FeatureFlagsSchema.parse(featureFlagsProps || {});
 
   return {
     featureFlags,
     globalSettings: GlobalSettingsSchema.parse(globalProps || {}),
-    // Another user can migrate the graph before this user's personal migration.
-    // Startup reads (including the diagnostics opt-out) must wait for their data.
-    // Re-adding a dev extension clears the personal marker; the user's block fills keys the old store lacks.
-    personalSettings:
-      getSetting<boolean>(PERSONAL_MIGRATION_MARKER, false) === true
-        ? PersonalSettingsSchema.parse(personalProps || {})
-        : (readAllLegacyPersonalSettings(
-            getValidPersonalProps(personalProps),
-          ) as PersonalSettings),
-    graphSettingsMigrated,
+    personalSettings: PersonalSettingsSchema.parse(personalProps || {}),
   };
 };
+
+export const isProductDiagnosticsDisabled = (
+  settings?: SettingsSnapshot,
+): boolean =>
+  getSetting<boolean>(PERSONAL_MIGRATION_MARKER, false) === true
+    ? (settings ?? bulkReadSettings()).personalSettings[
+        PERSONAL_KEYS.disableProductDiagnostics
+      ]
+    : Boolean(
+        getLegacyPersonalSetting(
+          [PERSONAL_KEYS.disableProductDiagnostics],
+          getValidPersonalProps(readSettingsBlockProps().personalProps),
+        ),
+      );
 
 export const setPersonalSettingAsync = async (
   keys: string[],
@@ -1024,10 +1048,6 @@ export const getDiscourseNodeSetting = <T = unknown>(
   nodeType: string,
   keys: string[],
 ): T | undefined => {
-  if (!bulkReadSettings().graphSettingsMigrated) {
-    return getLegacyDiscourseNodeSetting(nodeType, keys) as T | undefined;
-  }
-
   const settings = getDiscourseNodeSettings(nodeType);
   return (settings ? readPathValue(settings, keys) : undefined) as
     | T
@@ -1210,7 +1230,7 @@ export const createDiscourseNodeType = async ({
  * - specification: {enabled, query: Condition[]} → {enabled, query: {conditions, ...}}
  * - suggestiveRules.isFirstChild: {uid, value} → boolean
  */
-const migrateNodeBlockProps = (
+export const migrateNodeBlockProps = (
   props: Record<string, json>,
 ): Record<string, json> => {
   const migrated = { ...props };
@@ -1263,6 +1283,15 @@ const migrateNodeBlockProps = (
 
   return migrated;
 };
+
+export const getNodeTypePages = async (): Promise<[string, string][]> =>
+  (await window.roamAlphaAPI.data.async.fast.q(`
+    [:find ?uid ?title
+     :where
+     [?page :node/title ?title]
+     [?page :block/uid ?uid]
+     [(clojure.string/starts-with? ?title "${DISCOURSE_NODE_PAGE_PREFIX}")]]
+  `)) as [string, string][];
 
 let allDiscourseNodesCache: {
   version: number;

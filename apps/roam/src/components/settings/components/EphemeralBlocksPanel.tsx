@@ -5,10 +5,7 @@ import getFullTreeByParentUid from "roamjs-components/queries/getFullTreeByParen
 import getFirstChildUidByBlockUid from "roamjs-components/queries/getFirstChildUidByBlockUid";
 import type { InputTextNode, TreeNode } from "roamjs-components/types";
 import type { RoamNodeType } from "~/components/settings/utils/zodSchema";
-import {
-  bulkReadSettings,
-  setDiscourseNodeSetting,
-} from "~/components/settings/utils/accessors";
+import { setDiscourseNodeSetting } from "~/components/settings/utils/accessors";
 import type { DiscourseNodeBaseProps } from "./BlockPropSettingPanels";
 import SettingItemRow from "~/components/settings/components/SettingItemRow";
 
@@ -105,12 +102,10 @@ const DualWriteBlocksPanel = ({
     [string, string, (before: unknown, after: unknown) => void] | null
   >(null);
 
-  const isNewStore = bulkReadSettings().graphSettingsMigrated;
   const [bufferUid, setBufferUid] = useState<string | null>(null);
-  const renderUid = isNewStore ? bufferUid : uid;
 
   useEffect(() => {
-    if (!isNewStore || !nodeType) return;
+    if (!nodeType) return;
     let cancelled = false;
     const newUid = window.roamAlphaAPI.util.generateUID();
     const dv = defaultValueRef.current;
@@ -127,29 +122,27 @@ const DualWriteBlocksPanel = ({
       setBufferUid(null);
       void deleteBlock(newUid);
     };
-  }, [isNewStore, nodeType]);
+  }, [nodeType]);
 
   const handleChange = useCallback(() => {
-    if (!renderUid) return;
+    if (!bufferUid) return;
     window.clearTimeout(debounceRef.current);
     debounceRef.current = window.setTimeout(() => {
-      const tree = getFullTreeByParentUid(renderUid);
+      const tree = getFullTreeByParentUid(bufferUid);
       const serialized = serializeBlockTree(tree.children);
       setDiscourseNodeSetting(nodeType, settingKeys, serialized);
-      if (isNewStore && renderUid !== uid) {
-        const legacyTree = getFullTreeByParentUid(uid);
-        mirrorBufferToLegacyChildren(tree.children, legacyTree.children, uid);
-      }
+      const legacyTree = getFullTreeByParentUid(uid);
+      mirrorBufferToLegacyChildren(tree.children, legacyTree.children, uid);
     }, DEBOUNCE_MS);
-  }, [renderUid, uid, isNewStore, nodeType, settingKeys]);
+  }, [bufferUid, uid, nodeType, settingKeys]);
 
   useEffect(() => {
     const el = containerRef.current;
-    if (!el || !renderUid) return;
+    if (!el || !bufferUid) return;
 
     let cancelled = false;
     const pattern = "[:block/string :block/order {:block/children ...}]";
-    const entityId = `[:block/uid "${renderUid}"]`;
+    const entityId = `[:block/uid "${bufferUid}"]`;
     const callback = () => handleChange();
 
     const registerPullWatch = () => {
@@ -158,22 +151,22 @@ const DualWriteBlocksPanel = ({
     };
 
     const dv = defaultValueRef.current;
-    const ensureChildren = getFirstChildUidByBlockUid(renderUid)
+    const ensureChildren = getFirstChildUidByBlockUid(bufferUid)
       ? Promise.resolve()
       : (dv && dv.length > 0
           ? Promise.all(
               dv.map((node, i) =>
-                createBlock({ node, parentUid: renderUid, order: i }),
+                createBlock({ node, parentUid: bufferUid, order: i }),
               ),
             )
-          : createBlock({ node: { text: " " }, parentUid: renderUid })
+          : createBlock({ node: { text: " " }, parentUid: bufferUid })
         ).then(() => {});
 
     void ensureChildren.then(() => {
       if (cancelled) return;
       el.innerHTML = "";
       void window.roamAlphaAPI.ui.components.renderBlock({
-        uid: renderUid,
+        uid: bufferUid,
         el,
       });
       registerPullWatch();
@@ -187,7 +180,7 @@ const DualWriteBlocksPanel = ({
         pullWatchArgsRef.current = null;
       }
     };
-  }, [renderUid, handleChange]);
+  }, [bufferUid, handleChange]);
 
   // One node either way: the ref must attach whether or not a header wraps it.
   const blocksContainer = (

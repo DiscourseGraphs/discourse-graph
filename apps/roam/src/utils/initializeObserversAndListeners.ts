@@ -123,7 +123,6 @@ export const initObservers = ({
       const node = findDiscourseNode({
         uid,
         title,
-        snapshot: settings,
       });
 
       const sharingEnabled =
@@ -178,8 +177,7 @@ export const initObservers = ({
   let batchedTagNodes: DiscourseNode[] | null = null;
   const getNodesForTagBatch = (): DiscourseNode[] => {
     if (batchedTagNodes === null) {
-      const settings = bulkReadSettings();
-      batchedTagNodes = getDiscourseNodes(settings);
+      batchedTagNodes = getDiscourseNodes();
       queueMicrotask(() => {
         batchedTagNodes = null;
       });
@@ -250,7 +248,7 @@ export const initObservers = ({
     className: "rm-inline-img",
     callback: (img: HTMLElement) => {
       if (img instanceof HTMLImageElement) {
-        renderImageToolsMenu(img, onloadArgs.extensionAPI, settings);
+        renderImageToolsMenu(img, onloadArgs.extensionAPI);
       }
     },
   });
@@ -271,7 +269,7 @@ export const initObservers = ({
     // doesn't work if they update via sidebar
     if (
       (configPageUid && evt.oldURL.endsWith(configPageUid)) ||
-      getDiscourseNodes(settings).some(({ type }) => evt.oldURL.endsWith(type))
+      getDiscourseNodes().some(({ type }) => evt.oldURL.endsWith(type))
     ) {
       refreshConfigTree(settings);
     }
@@ -459,7 +457,6 @@ export const initObservers = ({
         extensionAPI: onloadArgs.extensionAPI,
         blockElement,
         textarea,
-        settingsSnapshot: settings,
       });
     } else {
       removeTextSelectionPopup();
