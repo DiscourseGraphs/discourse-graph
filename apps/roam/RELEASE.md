@@ -26,9 +26,10 @@ links to the Linear release, changelog PR, and Roam Depot PR in that issue.
 - [ ] After the workflow succeeds, create the next Linear release, move it to
       `In Progress`, and merge the next-version package bump. Do not bump to the
       next version before the workflow submits the current version.
-- [ ] After merging the package bump, check the Linear release checklist issue.
-      Remove it from the next release if the merge added it there, and set its
-      status back to `Sent to Roam for Review`.
+- [ ] After merging the package bump, wait for the `Main - Roam To Blob Storage`
+      workflow to finish. Then remove the Linear release checklist issue from the
+      next release if it was added there, and set its status back to
+      `Sent to Roam for Review`.
 - [ ] Create a Linear Pulse in
       [Roam Discourse Graph plugin assorted tasks](https://linear.app/discourse-graphs/project/roam-discourse-graph-plugin-assorted-tasks-d8f4006c02ed/overview)
       that links to the Linear release checklist issue.
@@ -110,10 +111,11 @@ When the version bump and changelog are merged:
 1. Run the `Update Roam Extension Metadata` GitHub Action
    (`.github/workflows/roam-release.yaml`) from `main`.
 2. The workflow stops before changing Linear or Roam Depot if it is not running
-   from `main`, if `apps/roam/CHANGELOG.md` has no section matching the version in
+   from `main`, if the workflow files in the Roam Depot fork differ from Roam's, if
+   `apps/roam/CHANGELOG.md` has no section matching the version in
    `apps/roam/package.json`, or if that section has no release notes. Follow the
-   error annotation, merge the missing preparation to `main`, and rerun the
-   workflow from `main`.
+   error annotation, sync the fork or merge the missing preparation to `main`, and
+   rerun the workflow from `main`.
 3. Confirm the workflow succeeds and review its job summary for the submitted
    version, source commit, Linear release, Roam Depot pull request, and remaining
    manual steps.
@@ -124,7 +126,9 @@ When the version bump and changelog are merged:
 6. Create the next Roam Linear release, move it to `In Progress`, and bump
    `apps/roam/package.json` to that next version in a follow-up PR. Merge that PR
    to keep the alpha branch and release metadata aligned with the active release
-   line.
+   line. Once `Main - Roam To Blob Storage` has finished for that merge, remove the
+   Linear release checklist issue from the next release if it was added there, and
+   set its status back to `Sent to Roam for Review`.
 7. Create a Linear Pulse in
    [Roam Discourse Graph plugin assorted tasks](https://linear.app/discourse-graphs/project/roam-discourse-graph-plugin-assorted-tasks-d8f4006c02ed/overview)
    that links to the Linear release checklist issue.
