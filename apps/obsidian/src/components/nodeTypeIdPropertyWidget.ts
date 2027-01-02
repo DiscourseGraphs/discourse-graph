@@ -41,6 +41,7 @@ const createWidget = (
     return {
       type: WIDGET_TYPE,
       focus: () => el.focus(),
+      finishPopoverEdit: () => {},
     };
   },
 });
