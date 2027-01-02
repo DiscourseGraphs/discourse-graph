@@ -20,11 +20,18 @@ import {
   crossAppNodeToDbConcept,
 } from "@repo/database/lib/crossAppConverters";
 import { roamOriginNodeExample } from "@repo/database/crossAppNodeContract.example";
+import type { CrossAppNode } from "@repo/database/crossAppContracts";
 import {
+  getSharedNodeByRid,
   getSharedNodeSpace,
   listGroupSharedNodes,
 } from "@repo/database/lib/sharedNodes";
 import { spaceUriAndLocalIdToRid } from "@repo/database/lib/rid";
+import {
+  getReadableNodeByRid,
+  type NodeProvenance,
+  type ReadableNodeResult,
+} from "@repo/database/lib/readableNodes";
 
 import {
   spaceAnonUserEmail,
@@ -2074,32 +2081,78 @@ Then(
   },
 );
 
+const publishExampleRoamNode = async ({
+  userName,
+  spaceName,
+  node,
+}: {
+  userName: string;
+  spaceName: string;
+  node: CrossAppNode;
+}): Promise<void> => {
+  const localRefs = (world.localRefs || {}) as LocalRefsType;
+  const spaceId = localRefs[spaceName];
+  if (typeof spaceId !== "number") assert.fail("spaceId not a number");
+  const client = await getLoggedinDatabaseForUsername(userName);
+  const response = await client.rpc("upsert_concepts", {
+    v_space_id: spaceId,
+    data: [
+      crossAppNodeSchemaToDbConcept({
+        localId: node.nodeType,
+        label: "Claim",
+        authorId: node.authorId,
+        createdAt: node.createdAt,
+        modifiedAt: node.modifiedAt,
+      }),
+      crossAppNodeToDbConcept(node),
+    ],
+  });
+  assert.equal(response.error, null);
+  assert.deepEqual(
+    response.data?.filter((id) => id < 0),
+    [],
+  );
+};
+
 When(
   "user {word} publishes the example Roam node to space {word}",
-  async (userName: string, spaceName: string) => {
-    const localRefs = (world.localRefs || {}) as LocalRefsType;
-    const spaceId = localRefs[spaceName];
-    if (typeof spaceId !== "number") assert.fail("spaceId not a number");
-    const node = roamOriginNodeExample;
-    const client = await getLoggedinDatabaseForUsername(userName);
-    const response = await client.rpc("upsert_concepts", {
-      v_space_id: spaceId,
-      data: [
-        crossAppNodeSchemaToDbConcept({
-          localId: node.nodeType,
-          label: "Claim",
-          authorId: node.authorId,
-          createdAt: node.createdAt,
-          modifiedAt: node.modifiedAt,
-        }),
-        crossAppNodeToDbConcept(node),
-      ],
+  (userName: string, spaceName: string) =>
+    publishExampleRoamNode({
+      userName,
+      spaceName,
+      node: roamOriginNodeExample,
+    }),
+);
+
+When(
+  "user {word} publishes the example Roam node without its body to space {word}",
+  (userName: string, spaceName: string) =>
+    publishExampleRoamNode({
+      userName,
+      spaceName,
+      node: {
+        ...roamOriginNodeExample,
+        content: { direct: roamOriginNodeExample.content.direct },
+      },
+    }),
+);
+
+When(
+  "user {word} publishes the example Roam node with an empty body to space {word}",
+  (userName: string, spaceName: string) => {
+    const { full } = roamOriginNodeExample.content;
+    if (full === undefined) assert.fail("the example Roam node has no body");
+    return publishExampleRoamNode({
+      userName,
+      spaceName,
+      node: {
+        ...roamOriginNodeExample,
+        content: {
+          ...roamOriginNodeExample.content,
+          full: { ...full, value: "" },
+        },
+      },
     });
-    assert.equal(response.error, null);
-    assert.deepEqual(
-      response.data?.filter((id) => id < 0),
-      [],
-    );
   },
 );
 
@@ -2158,6 +2211,251 @@ Then(
     assert.deepEqual(full.data, {
       text: published.content.full?.value,
       content_type: published.content.full?.contentType,
+    });
+  },
+);
+
+const readNodeOfSpace = async ({
+  readerSpaceName,
+  spaceName,
+  localId,
+}: {
+  readerSpaceName: string;
+  spaceName: string;
+  localId: string;
+}): Promise<{
+  result: ReadableNodeResult;
+  rid: string;
+  space: NodeProvenance["space"];
+  client: Awaited<ReturnType<typeof getLoggedinDatabase>>;
+}> => {
+  const localRefs = (world.localRefs || {}) as LocalRefsType;
+  const readerSpaceId = localRefs[readerSpaceName];
+  const spaceId = localRefs[spaceName];
+  if (typeof readerSpaceId !== "number")
+    assert.fail("readerSpaceId not a number");
+  if (typeof spaceId !== "number") assert.fail("spaceId not a number");
+  const space = await getServiceClient()
+    .from("Space")
+    .select("name, platform, url")
+    .eq("id", spaceId)
+    .single();
+  assert.equal(space.error, null);
+  const rid = spaceUriAndLocalIdToRid(space.data!.url, localId, "note");
+  const client = await getLoggedinDatabase(readerSpaceId);
+  const result = await getReadableNodeByRid({ client, rid });
+  return { result, rid, space: space.data!, client };
+};
+
+Then(
+  "a user logged in space {word} gets the same node {word} of space {word} from the shared node read",
+  async (readerSpaceName: string, localId: string, spaceName: string) => {
+    const { result, rid, client } = await readNodeOfSpace({
+      readerSpaceName,
+      spaceName,
+      localId,
+    });
+    if (result.status !== "ok") assert.fail(`got ${result.status}`);
+    const shared = await getSharedNodeByRid({ client, rid });
+    assert.ok(shared);
+    assert.equal(Object.keys(shared.node.slots ?? {}).length, 2);
+    const { node } = result;
+    assert.deepStrictEqual(node, {
+      ...node,
+      ...shared.node,
+      content: { ...shared.node.content, full: node.content.full },
+    });
+    assert.deepStrictEqual(
+      { id: shared.space.id, ...node.space },
+      shared.space,
+    );
+  },
+);
+
+const readableNodeSummary = (
+  result: ReadableNodeResult,
+): Record<string, unknown> =>
+  result.status === "ok"
+    ? {
+        status: result.status,
+        rid: result.node.rid,
+        title: result.node.content.direct.value,
+        body: result.node.content.full,
+        type: result.node.type,
+        author: result.node.author,
+        space: result.node.space,
+        ...(result.node.sourceUrl !== undefined && {
+          sourceUrl: result.node.sourceUrl,
+        }),
+        ...(result.node.sourcePath !== undefined && {
+          sourcePath: result.node.sourcePath,
+        }),
+      }
+    : result;
+
+Then(
+  "a user logged in space {word} reads the example Roam node of space {word} by rid with its body and provenance",
+  async (readerSpaceName: string, spaceName: string) => {
+    const published = roamOriginNodeExample;
+    const { result, rid, space } = await readNodeOfSpace({
+      readerSpaceName,
+      spaceName,
+      localId: published.localId,
+    });
+    assert.deepStrictEqual(readableNodeSummary(result), {
+      status: "ok",
+      rid,
+      title: published.content.direct.value,
+      body: {
+        value: published.content.full?.value,
+        contentType: published.content.full?.contentType,
+      },
+      type: {
+        rid: spaceUriAndLocalIdToRid(space.url, published.nodeType, "schema"),
+        name: "Claim",
+      },
+      author: { name: published.authorId },
+      space,
+      sourceUrl: `${space.url}/page/${published.localId}`,
+    });
+  },
+);
+
+Then(
+  "a user logged in space {word} reading the example Roam node of space {word} gets the same result as reading a missing node",
+  async (readerSpaceName: string, spaceName: string) => {
+    const unreadable = await readNodeOfSpace({
+      readerSpaceName,
+      spaceName,
+      localId: roamOriginNodeExample.localId,
+    });
+    const missing = await readNodeOfSpace({
+      readerSpaceName,
+      spaceName,
+      localId: "noSuchNode",
+    });
+    assert.deepStrictEqual(unreadable.result, { status: "not_found" });
+    assert.deepStrictEqual(missing.result, unreadable.result);
+  },
+);
+
+Then(
+  "a user logged in space {word} reading the example Roam node of space {word} gets content_unavailable",
+  async (readerSpaceName: string, spaceName: string) => {
+    const { result } = await readNodeOfSpace({
+      readerSpaceName,
+      spaceName,
+      localId: roamOriginNodeExample.localId,
+    });
+    assert.deepStrictEqual(result, { status: "content_unavailable" });
+  },
+);
+
+Then(
+  "a user logged in space {word} reading the example Roam node of space {word} gets the node without a body",
+  async (readerSpaceName: string, spaceName: string) => {
+    const published = roamOriginNodeExample;
+    const { result, space } = await readNodeOfSpace({
+      readerSpaceName,
+      spaceName,
+      localId: published.localId,
+    });
+    if (result.status !== "ok") assert.fail(`got ${result.status}`);
+    assert.deepStrictEqual(result.node.content, {
+      direct: { value: published.content.direct.value },
+    });
+    assert.equal(
+      result.node.sourceUrl,
+      `${space.url}/page/${published.localId}`,
+    );
+  },
+);
+
+Then(
+  "a user logged in space {word} reading the example Roam node of space {word} gets an empty body",
+  async (readerSpaceName: string, spaceName: string) => {
+    const { result } = await readNodeOfSpace({
+      readerSpaceName,
+      spaceName,
+      localId: roamOriginNodeExample.localId,
+    });
+    assert.equal(result.status, "ok");
+    assert.strictEqual(
+      result.status === "ok" && result.node.content.full?.value,
+      "",
+    );
+  },
+);
+
+When(
+  "space {word} also stores a translated body of the example Roam node",
+  async (spaceName: string) => {
+    const localRefs = (world.localRefs || {}) as LocalRefsType;
+    const spaceId = localRefs[spaceName];
+    if (typeof spaceId !== "number") assert.fail("spaceId not a number");
+    const client = getServiceClient();
+    const title = await client
+      .from("Content")
+      .select(
+        "author_id, created, creator_id, document_id, last_modified, metadata, part_of_id, scale, source_local_id, space_id",
+      )
+      .eq("space_id", spaceId)
+      .eq("source_local_id", roamOriginNodeExample.localId)
+      .eq("variant", "direct")
+      .eq("original", true)
+      .single();
+    assert.equal(title.error, null);
+    const response = await client.from("Content").insert({
+      ...title.data!,
+      variant: "full",
+      content_type: "text/plain",
+      text: "a translated body",
+      original: null,
+    });
+    assert.equal(response.error, null);
+  },
+);
+
+When(
+  "the body of the example Roam node in space {word} has an unsupported content type",
+  async (spaceName: string) => {
+    const localRefs = (world.localRefs || {}) as LocalRefsType;
+    const spaceId = localRefs[spaceName];
+    if (typeof spaceId !== "number") assert.fail("spaceId not a number");
+    const response = await getServiceClient()
+      .from("Content")
+      .update({ content_type: "application/unsupported" })
+      .eq("space_id", spaceId)
+      .eq("source_local_id", roamOriginNodeExample.localId)
+      .eq("variant", "full")
+      .select("id");
+    assert.equal(response.error, null);
+    assert.equal(response.data?.length, 1);
+  },
+);
+
+Then(
+  "a user logged in space {word} reads this node:",
+  async (readerSpaceName: string, table: DataTable) => {
+    const [expected] = table.hashes();
+    assert.ok(expected);
+    const { result, rid, space } = await readNodeOfSpace({
+      readerSpaceName,
+      spaceName: expected.space!,
+      localId: expected.node!,
+    });
+    assert.deepStrictEqual(readableNodeSummary(result), {
+      status: "ok",
+      rid,
+      title: expected.title,
+      body: { value: expected.body, contentType: expected.contentType },
+      type: {
+        rid: spaceUriAndLocalIdToRid(space.url, expected.typeId!, "schema"),
+        name: expected.type,
+      },
+      author: { name: expected.author },
+      space,
+      sourcePath: expected.sourcePath,
     });
   },
 );
