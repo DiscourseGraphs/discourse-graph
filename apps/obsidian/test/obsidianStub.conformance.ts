@@ -24,6 +24,7 @@ const conformant = {
   setIcon: stub.setIcon satisfies typeof ObsidianApi.setIcon,
   setTooltip: stub.setTooltip satisfies typeof ObsidianApi.setTooltip,
   debounce: stub.debounce satisfies typeof ObsidianApi.debounce,
+  Component: stub.Component satisfies typeof ObsidianApi.Component,
 };
 
 // --- Shells: the export name must still exist upstream ----------------------
@@ -31,7 +32,6 @@ const conformant = {
 type ShellName = keyof typeof ObsidianApi &
   (
     | "Events"
-    | "Component"
     | "Modal"
     | "Plugin"
     | "SuggestModal"
@@ -48,7 +48,6 @@ type Shell = abstract new (...args: never[]) => unknown;
  */
 const shells: { [K in ShellName]: (typeof stub)[K] & Shell } = {
   Events: stub.Events satisfies Shell,
-  Component: stub.Component satisfies Shell,
   Modal: stub.Modal satisfies Shell,
   Plugin: stub.Plugin satisfies Shell,
   SuggestModal: stub.SuggestModal satisfies Shell,

@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  Component,
   TFolder,
   debounce,
   normalizePath,
@@ -110,5 +111,78 @@ describe("debounce", () => {
     debounced(1);
     expect(debounced.run()).toBeUndefined();
     expect(calls).toEqual([1]);
+  });
+});
+
+describe("Component", () => {
+  it("loads a child when it is added to a loaded parent", () => {
+    const parent = new Component();
+    const child = new Component();
+    const loads: string[] = [];
+    child.onload = () => loads.push("child");
+
+    parent.load();
+    parent.addChild(child);
+
+    expect(loads).toEqual(["child"]);
+  });
+
+  it("unloads a child when it is removed, and ignores one it does not hold", () => {
+    const parent = new Component();
+    const child = new Component();
+    const unloads: string[] = [];
+    child.onunload = () => unloads.push("child");
+    parent.load();
+    parent.addChild(child);
+
+    parent.removeChild(child);
+    parent.removeChild(child);
+
+    expect(unloads).toEqual(["child"]);
+  });
+
+  it("unloads children before running its own cleanups, newest first", () => {
+    const parent = new Component();
+    const child = new Component();
+    const order: string[] = [];
+    child.onunload = () => order.push("child");
+    parent.load();
+    parent.addChild(child);
+    parent.register(() => order.push("first"));
+    parent.register(() => order.push("second"));
+
+    parent.unload();
+
+    expect(order).toEqual(["child", "second", "first"]);
+  });
+
+  it("does nothing on unload when it was never loaded", () => {
+    const component = new Component();
+    const cleanups: string[] = [];
+    component.register(() => cleanups.push("cleanup"));
+
+    component.unload();
+
+    expect(cleanups).toEqual([]);
+  });
+
+  it("removes a DOM listener with the options it was added with", () => {
+    const calls: unknown[][] = [];
+    const target = {
+      addEventListener: (...args: unknown[]) => calls.push(["add", ...args]),
+      removeEventListener: (...args: unknown[]) =>
+        calls.push(["remove", ...args]),
+    } as unknown as Document;
+    const listener = (): void => {};
+    const component = new Component();
+    component.load();
+    component.registerDomEvent(target, "pointerdown", listener, true);
+
+    component.unload();
+
+    expect(calls).toEqual([
+      ["add", "pointerdown", listener, true],
+      ["remove", "pointerdown", listener, true],
+    ]);
   });
 });
