@@ -206,6 +206,8 @@ export const getUpdatedMdContent = (
   );
   return currentContent.replace(
     regex,
-    `${TLDATA_DELIMITER_START}\n${stringifiedData}\n${TLDATA_DELIMITER_END}`,
+    // A function, because $1, $& and $$ in a replacement string have a meaning.
+    () =>
+      `${TLDATA_DELIMITER_START}\n${stringifiedData}\n${TLDATA_DELIMITER_END}`,
   );
 };

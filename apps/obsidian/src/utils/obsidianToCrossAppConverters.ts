@@ -5,7 +5,7 @@ import type {
   CrossAppRelationTripleSchema,
   CrossAppRelationTypeSchema,
 } from "@repo/database/crossAppContracts";
-import { extractContentFromTitle } from "@repo/database/lib/extractContentFromTitle";
+import type { Json } from "@repo/database/dbTypes";
 import { SOURCE_SLOT } from "~/constants";
 import type {
   DiscourseNode,
@@ -14,6 +14,7 @@ import type {
   RelationInstance,
 } from "~/types";
 import type { DiscourseNodeInVault } from "./getDiscourseNodes";
+import { extractNodeContent } from "./createNode";
 import { referenceIdOf } from "./sourceSlot";
 import type { ObsidianDiscourseNodeData } from "./syncDgNodesToSupabase";
 import type { ChangedNodeContent } from "./upsertNodesAsContentWithEmbeddings";
@@ -25,7 +26,14 @@ export const nodeTypeToCrossApp = ({
 }: {
   nodeType: Pick<
     DiscourseNode,
-    "id" | "name" | "format" | "color" | "template" | "created" | "modified"
+    | "id"
+    | "name"
+    | "format"
+    | "color"
+    | "template"
+    | "created"
+    | "modified"
+    | "importedFromRid"
   >;
   templateContent?: string;
   accountLocalId: string;
@@ -36,6 +44,7 @@ export const nodeTypeToCrossApp = ({
   color: nodeType.color,
   templateTitle: nodeType.template || undefined,
   template: templateContent || undefined,
+  importedFromRid: nodeType.importedFromRid || undefined,
   authorId: accountLocalId,
   createdAt: new Date(nodeType.created),
   modifiedAt: new Date(nodeType.modified),
@@ -47,7 +56,13 @@ export const relationTypeToCrossApp = ({
 }: {
   relationType: Pick<
     DiscourseRelationType,
-    "id" | "label" | "complement" | "color" | "created" | "modified"
+    | "id"
+    | "label"
+    | "complement"
+    | "color"
+    | "created"
+    | "modified"
+    | "importedFromRid"
   >;
   accountLocalId: string;
 }): CrossAppRelationTypeSchema => ({
@@ -55,6 +70,7 @@ export const relationTypeToCrossApp = ({
   label: relationType.label,
   complement: relationType.complement,
   color: relationType.color,
+  importedFromRid: relationType.importedFromRid || undefined,
   authorId: accountLocalId,
   createdAt: new Date(relationType.created),
   modifiedAt: new Date(relationType.modified),
@@ -71,6 +87,7 @@ export const relationTripleToCrossApp = ({
   relation: relation.relationshipTypeId,
   sourceType: relation.sourceId,
   destinationType: relation.destinationId,
+  importedFromRid: relation.importedFromRid || undefined,
   authorId: accountLocalId,
   createdAt: new Date(relation.created),
   modifiedAt: new Date(relation.modified),
@@ -88,10 +105,13 @@ export const nodeInstanceToCrossApp = ({
   changedContent?: ChangedNodeContent;
 }): CrossAppNode => {
   const title = nodeData.file.basename;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- exclude the ids from sourceData
+  const { nodeInstanceId, nodeTypeId, ...otherFrontmatter } =
+    nodeData.frontmatter;
   return {
     localId: nodeData.nodeInstanceId,
     nodeType: nodeData.nodeTypeId,
-    coreTitle: extractContentFromTitle(format ?? "", title),
+    coreTitle: extractNodeContent(format ?? "", title),
     authorId: accountLocalId,
     createdAt: new Date(nodeData.created),
     modifiedAt: new Date(nodeData.last_modified),
@@ -116,6 +136,7 @@ export const nodeInstanceToCrossApp = ({
           }
         : {}),
     },
+    sourceData: otherFrontmatter as Json,
   };
 };
 

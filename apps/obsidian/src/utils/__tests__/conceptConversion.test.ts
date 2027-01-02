@@ -65,6 +65,17 @@ describe("discourseNodeInstanceToLocalConcept core_title", () => {
       literal_content: { core_title: "sleep improves memory" },
     });
   });
+
+  it("extracts the content when the format's unsupported placeholder left no text in the file name", () => {
+    expect(
+      conceptFor({
+        format: "EVD - {content} - {Source}",
+        basename: "EVD - sleep improves memory -",
+      }),
+    ).toMatchObject({
+      literal_content: { core_title: "sleep improves memory" },
+    });
+  });
 });
 
 describe("discourseNodeInstanceToLocalConcept source", () => {
@@ -145,6 +156,34 @@ describe("discourseNodeSchemaToLocalConcept format", () => {
       folderPath: "Claims",
       authorId: 3,
     });
+  });
+});
+
+describe("discourseNodeSchemaToLocalConcept importedFromRid", () => {
+  it("publishes an imported node type's origin RID in literal content", () => {
+    expect(
+      discourseNodeSchemaToLocalConcept({
+        accountLocalId: "account-1",
+        userId: USER_ID,
+        node: {
+          ...NODE_TYPE,
+          importedFromRid: "orn:obsidian.schema:other-vault/type-1",
+        },
+      }),
+    ).toHaveProperty(
+      "literal_content.importedFromRid",
+      "orn:obsidian.schema:other-vault/type-1",
+    );
+  });
+
+  it("sends no importedFromRid for a node type whose importedFromRid is empty", () => {
+    expect(
+      discourseNodeSchemaToLocalConcept({
+        accountLocalId: "account-1",
+        userId: USER_ID,
+        node: { ...NODE_TYPE, importedFromRid: "" },
+      }),
+    ).not.toHaveProperty("literal_content.importedFromRid");
   });
 });
 

@@ -63,7 +63,16 @@ export const discourseNodeSchemaToLocalConcept = ({
   } = node;
   const concept = crossAppNodeSchemaToDbConcept(
     nodeTypeToCrossApp({
-      nodeType: { id, name, format, color, template, created, modified },
+      nodeType: {
+        id,
+        name,
+        format,
+        color,
+        template,
+        created,
+        modified,
+        importedFromRid,
+      },
       templateContent,
       accountLocalId,
     }),
@@ -75,7 +84,6 @@ export const discourseNodeSchemaToLocalConcept = ({
       ...(concept.literal_content as Record<string, Json>),
       ...(templateContent ? {} : { template_content: null }),
       source_data: otherData,
-      ...(importedFromRid ? { importedFromRid } : {}),
     },
   };
 };
@@ -103,7 +111,15 @@ export const discourseRelationTypeToLocalConcept = ({
   } = relationType;
   const concept = crossAppRelationTypeSchemaToDbConcept(
     relationTypeToCrossApp({
-      relationType: { id, label, complement, color, created, modified },
+      relationType: {
+        id,
+        label,
+        complement,
+        color,
+        created,
+        modified,
+        importedFromRid,
+      },
       accountLocalId,
     }),
   );
@@ -112,7 +128,6 @@ export const discourseRelationTypeToLocalConcept = ({
     literal_content: {
       ...(concept.literal_content as Record<string, Json>),
       source_data: otherData,
-      ...(importedFromRid ? { importedFromRid } : {}),
     },
   };
 };
@@ -130,8 +145,7 @@ export const discourseRelationTripleSchemaToLocalConcept = ({
   nodeTypesById: Record<string, DiscourseNode>;
   relationTypesById: Record<string, DiscourseRelationType>;
 }): LocalConceptDataInput | null => {
-  const { relationshipTypeId, sourceId, destinationId, importedFromRid } =
-    relation;
+  const { relationshipTypeId, sourceId, destinationId } = relation;
   const sourceName = nodeTypesById[sourceId]?.name ?? sourceId;
   const destinationName = nodeTypesById[destinationId]?.name ?? destinationId;
   const relationType = relationTypesById[relationshipTypeId];
@@ -144,10 +158,6 @@ export const discourseRelationTripleSchemaToLocalConcept = ({
   return {
     ...withAuthorId(concept, userId),
     name: `${sourceName} -${relationType.label}-> ${destinationName}`,
-    literal_content: {
-      ...(concept.literal_content as Record<string, Json>),
-      ...(importedFromRid ? { importedFromRid } : {}),
-    },
   };
 };
 
@@ -167,8 +177,6 @@ export const discourseNodeInstanceToLocalConcept = ({
   nodeTypesById: Record<string, DiscourseNode>;
   changedContent?: ChangedNodeContent;
 }): LocalConceptDataInput => {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- exclude the ids from source_data
-  const { nodeInstanceId, nodeTypeId, ...otherData } = nodeData.frontmatter;
   const { contents_inline: convertedContents = [], ...concept } =
     crossAppNodeToDbConcept(
       nodeInstanceToCrossApp({
@@ -197,7 +205,6 @@ export const discourseNodeInstanceToLocalConcept = ({
     literal_content: {
       ...(concept.literal_content as Record<string, Json>),
       label: nodeData.file.basename,
-      source_data: otherData as unknown as Json,
     },
     ...(contents.length > 0 ? { contents_inline: contents } : {}),
   };

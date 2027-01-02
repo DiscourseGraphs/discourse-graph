@@ -219,3 +219,4 @@ export class Modal {}
 export class Plugin {}
 export class SuggestModal {}
 export class PluginSettingTab {}
+export class TextFileView {}

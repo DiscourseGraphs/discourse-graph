@@ -9,6 +9,45 @@ and this project does not follow [Semantic Versioning](https://semver.org/), her
 - Minor version bumps are released on a regular cadence.
 - Patch version bumps are for bugfixes and hotfixes.
 
+## [0.24.0] - 2027-01-01
+
+### Added
+
+- **Settings search** - Search settings by name or description and jump straight to the matching setting. ([ENG-2184](https://linear.app/discourse-graphs/issue/ENG-2184/add-search-to-the-settings-panel))
+- **Create node slash command** - “DG: Create/Insert discourse node” is available in Roam's `/` menu and inserts the new node where you typed. ([ENG-2345](https://linear.app/discourse-graphs/issue/ENG-2345/add-the-create-node-command-to-the-roam-slash-menu))
+- **Canvas image conversion** - Hover over or select a canvas image to get a button that turns it into a discourse node. A new node keeps the picture only if “Key image” is on for its type. ([ENG-1356](https://linear.app/discourse-graphs/issue/ENG-1356/implement-image-to-node-conversion-flow-via-icon-button-in-tldraw-roam))
+- **Canvas shape conversion** - Sticky notes and shapes with text can be converted to discourse nodes from the right-click menu. ([ENG-1884](https://linear.app/discourse-graphs/issue/ENG-1884/add-convert-to-node-option-to-right-click-menu-for-tldraw-shape-to))
+- **Canvas text links** - Add, edit, open, or remove a link on canvas text. ([ENG-2227](https://linear.app/discourse-graphs/issue/ENG-2227/add-link-support-to-tldraw-text-shapes-in-roam))
+- **Canvas relation types** - With stored relations on, dragging between two canvas nodes lets you add an existing relation type for that pair of node types. Reload the page to draw the new type. ([ENG-2242](https://linear.app/discourse-graphs/issue/ENG-2242/implement-new-relation-menu-empty-state), [ENG-2243](https://linear.app/discourse-graphs/issue/ENG-2243/add-an-existing-discourse-relation-from-relation-menu))
+- **Relations page** - The `roam/js/discourse-graph/relations` page shows your stored relations in a table you can search, filter, and sort. ([ENG-2396](https://linear.app/discourse-graphs/issue/ENG-2396/prototype-an-inline-roam-relations-browser), [ENG-2406](https://linear.app/discourse-graphs/issue/ENG-2406/refine-the-inline-roam-relations-browser))
+- **Candidate nodes in search** - When Advanced Node Search is enabled, its display options have a “Show candidate nodes” switch that includes blocks tagged as candidate nodes. ([ENG-2366](https://linear.app/discourse-graphs/issue/ENG-2366/show-candidate-nodes-as-results-in-roam-advanced-node-search), [ENG-2367](https://linear.app/discourse-graphs/issue/ENG-2367/scroll-to-a-candidate-result-in-context-of-its-page-in-the-roam-search))
+- **SmartBlock aliases** - SmartBlocks in personal sidebar favorites can have an alias. ([ENG-2535](https://linear.app/discourse-graphs/issue/ENG-2535/support-aliases-for-smartblock-favorites-in-the-roam-sidebar), [ENG-2550](https://linear.app/discourse-graphs/issue/ENG-2550/show-only-the-alias-for-aliased-smartblock-favorites-in-roam))
+- **Overlay example** - The “Overlay” setting under Discourse context has a “Show example” link that previews the overlay. ([ENG-2451](https://linear.app/discourse-graphs/issue/ENG-2451/settings-descriptions-are-text-only-add-a-visual-example-slot-starting))
+
+### Changed
+
+- **Settings layout** - Settings are grouped by topic (Preferences, Features, Grammar, and Advanced) instead of Personal and Global, and no longer stretch across wide screens. ([ENG-2189](https://linear.app/discourse-graphs/issue/ENG-2189/reorganize-roam-settings-replace-the-personalglobal-split-with-four), [ENG-2511](https://linear.app/discourse-graphs/issue/ENG-2511/reduce-roam-settings-modal-whitespace-on-full-width-displays))
+- **Node settings** - Node types open from Grammar, with most of each type's settings on one page in collapsible sections. ([ENG-2186](https://linear.app/discourse-graphs/issue/ENG-2186/grammar-nodes-drill-down-and-settings-navigation-primitive), [ENG-2188](https://linear.app/discourse-graphs/issue/ENG-2188/node-type-settings-are-spread-across-seven-inner-tabs-put-them-on-one), [ENG-2409](https://linear.app/discourse-graphs/issue/ENG-2409/long-settings-pages-are-hard-to-scan-add-collapsible-sections-and))
+- **Export options** - Export settings moved from Settings to “Export options” in the Export dialog. ([ENG-2185](https://linear.app/discourse-graphs/issue/ENG-2185/move-export-settings-out-of-settings-into-the-export-panel))
+- **Node menu** - Choosing a node type with text highlighted opens the create node dialog, prefilled with that text, instead of creating the node right away. ([ENG-1893](https://linear.app/discourse-graphs/issue/ENG-1893/node-menu-trigger-with-highlighted-text-should-bring-up-create-node))
+- **Node format patterns** - Node formats are now read as plain text. A format such as `(CLM|Claim) - {content}` no longer finds both kinds of pages. A specification can match both in queries, but node search and the Create Relation dialog go by the format only. ([ENG-2176](https://linear.app/discourse-graphs/issue/ENG-2176/escape-regex-metacharacters-in-discourse-node-format-expressions))
+- **Canvas embeds** - Canvases embedded in linked references and query results load only when you click them. ([ENG-2010](https://linear.app/discourse-graphs/issue/ENG-2010/canvas-rendering-in-link-references-causes-performance-issues))
+- **Left sidebar settings** - The Favorites gear opens Left sidebar settings in one click, and Enter saves a personal favorite's alias. ([ENG-2532](https://linear.app/discourse-graphs/issue/ENG-2532/open-roam-left-sidebar-settings-in-one-click), [ENG-1257](https://linear.app/discourse-graphs/issue/ENG-1257/enter-to-complete-node-modal-for-add-alias-for-a-left-sidebar-shortcut))
+
+### Fixed
+
+- **PDF export** - Exporting pages as PDF works again. ([ENG-2507](https://linear.app/discourse-graphs/issue/ENG-2507/cannot-export-page-as-pdf))
+- **Canvas node titles** - Renaming a page node from the canvas updates its page title again. ([ENG-2463](https://linear.app/discourse-graphs/issue/ENG-2463/unable-to-update-title-of-node-created-from-tldraw-canvas-shape))
+- **Canvas image placement** - Images converted to nodes replace the line that the node type's “Query builder reference” key image setting finds, also if that line has text. Before, a new node's image usually went to the top of the page. ([ENG-2362](https://linear.app/discourse-graphs/issue/ENG-2362/respect-query-builder-image-placement-when-converting-images-to-nodes))
+- **Share Data** - The Share Data dialog stays open when opened from the discourse context of a page reference. ([ENG-1967](https://linear.app/discourse-graphs/issue/ENG-1967/share-data-popup-closes-in-page-reference-discourse-context-overlay))
+- **Node formats** - Node formats that contain characters such as parentheses now match their own pages. ([ENG-2176](https://linear.app/discourse-graphs/issue/ENG-2176/escape-regex-metacharacters-in-discourse-node-format-expressions))
+- **Create Relation dialog** - After you create a relation, a message tells you if more than one relation type matched. ([ENG-2516](https://linear.app/discourse-graphs/issue/ENG-2516/fix-ambiguous-matches-in-roams-create-relation-dialog))
+- **Personal favorites** - A newly added block appears in Left sidebar settings right away. ([ENG-2534](https://linear.app/discourse-graphs/issue/ENG-2534/keep-personal-roam-sidebar-favorites-in-sync-when-adding-and-removing))
+- **Sidebar aliases** - Changing the alias of a personal favorite again no longer leaves an extra “Alias” block behind each time. ([ENG-2560](https://linear.app/discourse-graphs/issue/ENG-2560/reuse-the-existing-alias-block-when-a-roam-sidebar-favorites-alias-is))
+- **SmartBlocks templates** - When a node type's template has SmartBlocks commands, new nodes get their result, such as today's date, also if the template is only in the new settings. Before, they could get the command itself or stay empty. ([ENG-1706](https://linear.app/discourse-graphs/issue/ENG-1706/smartblock-templates-fail-silently-when-legacy-template-tree-block-is))
+- **Node search** - The “Only” button in the node search menu no longer stretches across the filter row. ([ENG-2194](https://linear.app/discourse-graphs/issue/ENG-2194/node-summoning-menu-only-button-stretches-across-filter-row))
+- **Settings docs links** - Documentation links in settings open the page that describes the setting. ([ENG-2407](https://linear.app/discourse-graphs/issue/ENG-2407/settings-docs-links-point-to-wrong-or-unrelated-docs-pages))
+
 ## [0.23.0] - 2026-09-15
 
 ### Added

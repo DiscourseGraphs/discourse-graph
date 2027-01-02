@@ -1,5 +1,6 @@
 import { render as renderToast } from "roamjs-components/components/Toast";
 import createBlock from "roamjs-components/writes/createBlock";
+import deleteBlock from "roamjs-components/writes/deleteBlock";
 import getPageUidByPageTitle from "roamjs-components/queries/getPageUidByPageTitle";
 import createPage from "roamjs-components/writes/createPage";
 import getFullTreeByParentUid from "roamjs-components/queries/getFullTreeByParentUid";
@@ -9,6 +10,7 @@ import getDiscourseNodes from "./getDiscourseNodes";
 import resolveQueryBuilderRef from "./resolveQueryBuilderRef";
 import { InputTextNode, OnloadArgs } from "roamjs-components/types";
 import runQuery from "./runQuery";
+import internalError from "./internalError";
 import updateBlock from "roamjs-components/writes/updateBlock";
 import posthog from "posthog-js";
 import {
@@ -41,6 +43,45 @@ const stripTemplateUids = (nodes: InputTextNode[]): InputTextNode[] =>
   });
 
 const SMARTBLOCK_WAIT_MS = 5000;
+const TEMPORARY_SMARTBLOCK_SOURCE_TEXT = "Temporary SmartBlock template";
+
+// The temporary block stays on the node type page if the SmartBlock run never
+// settles (a prompt left open, the tab closed mid-run). Its text must not match
+// the "Template" lookup, so a leftover block is never read as the template.
+const triggerSmartBlockFromPropsTemplate = async ({
+  smartblocks,
+  templateChildren,
+  configPageUid,
+  pageUid,
+}: {
+  smartblocks: NonNullable<Window["roamjs"]["extension"]["smartblocks"]>;
+  templateChildren: InputTextNode[];
+  configPageUid: string;
+  pageUid: string;
+}): Promise<void> => {
+  const srcUid = await createBlock({
+    node: {
+      text: TEMPORARY_SMARTBLOCK_SOURCE_TEXT,
+      children: stripTemplateUids(templateChildren),
+    },
+    parentUid: configPageUid,
+    order: "last",
+  }).catch((error: unknown) => {
+    internalError({
+      error,
+      type: "SmartBlock template failed",
+      userMessage: "Could not apply the SmartBlock template.",
+    });
+  });
+  if (!srcUid) return;
+  try {
+    await smartblocks.triggerSmartblock({ srcUid, targetUid: pageUid });
+  } finally {
+    await deleteBlock(srcUid).catch((error: unknown) => {
+      internalError({ error, type: "SmartBlock template cleanup failed" });
+    });
+  }
+};
 
 const handleImageCreation = async ({
   pageUid,
@@ -165,9 +206,10 @@ export const createBlocksFromTemplate = async ({
     tree: getFullTreeByParentUid(configPageUid).children,
     key: "template",
   });
-  const canUseLegacySmartBlock = !!legacyTemplateNode.uid;
+  const canUseLegacySmartBlock = legacyTemplateNode.children.length > 0;
+  const smartblocks = window.roamjs?.extension?.smartblocks;
 
-  if (useSmartBlocks && !window.roamjs?.extension?.smartblocks) {
+  if (useSmartBlocks && !smartblocks) {
     renderToast({
       content:
         "This template requires SmartBlocks. Enable SmartBlocks in Roam Depot to use this template.",
@@ -175,18 +217,21 @@ export const createBlocksFromTemplate = async ({
       intent: "warning",
     });
     await createBlocks();
-  } else if (
-    useSmartBlocks &&
-    canUseLegacySmartBlock &&
-    window.roamjs?.extension?.smartblocks
-  ) {
+  } else if (useSmartBlocks && smartblocks) {
     // SmartBlock errors must not block node creation.
     const templateReady = Promise.resolve()
       .then(() =>
-        window.roamjs?.extension?.smartblocks?.triggerSmartblock({
-          srcUid: legacyTemplateNode.uid,
-          targetUid: pageUid,
-        }),
+        canUseLegacySmartBlock
+          ? smartblocks.triggerSmartblock({
+              srcUid: legacyTemplateNode.uid,
+              targetUid: pageUid,
+            })
+          : triggerSmartBlockFromPropsTemplate({
+              smartblocks,
+              templateChildren,
+              configPageUid,
+              pageUid,
+            }),
       )
       .catch(() => undefined);
     await handleImageCreation({
