@@ -28,10 +28,9 @@ const validateDocument = (data: DocumentDataInput): string | null => {
 };
 
 const createDocument = async (
-  supabasePromise: ReturnType<typeof createClient>,
   data: DocumentDataInput,
 ): Promise<PostgrestSingleResponse<DocumentRecord>> => {
-  const supabase = await supabasePromise;
+  const supabase = await createClient();
 
   const result = await getOrCreateEntity({
     supabase,
@@ -47,15 +46,13 @@ const createDocument = async (
 };
 
 export const POST = async (request: NextRequest): Promise<NextResponse> => {
-  const supabasePromise = createClient();
-
   try {
     const body = (await request.json()) as DocumentDataInput;
     const error = validateDocument(body);
     if (error !== null)
       return createApiResponse(request, asPostgrestFailure(error, "invalid"));
 
-    const result = await createDocument(supabasePromise, body);
+    const result = await createDocument(body);
 
     return createApiResponse(request, result);
   } catch (e: unknown) {

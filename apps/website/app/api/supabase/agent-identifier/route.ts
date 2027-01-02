@@ -15,11 +15,11 @@ const { AgentIdentifierType } = Constants.public.Enums;
 
 // ItemValidator<"AgentIdentifier">
 const agentIdentifierValidator = (
-  agent_identifier: AgentIdentifierDataInput,
+  agentIdentifier: AgentIdentifierDataInput,
 ): string | null => {
-  if (!agent_identifier || typeof agent_identifier !== "object")
+  if (!agentIdentifier || typeof agentIdentifier !== "object")
     return "Invalid request body: expected a JSON object.";
-  const { identifier_type, account_id, value, trusted } = agent_identifier;
+  const { identifier_type, account_id, value, trusted } = agentIdentifier;
 
   if (!AgentIdentifierType.includes(identifier_type))
     return "Invalid identifier_type";
@@ -31,21 +31,19 @@ const agentIdentifierValidator = (
     return "if included, trusted should be a boolean";
 
   const keys = ["identifier_type", "account_id", "value", "trusted"];
-  if (!Object.keys(agent_identifier).every((key) => keys.includes(key)))
+  if (!Object.keys(agentIdentifier).every((key) => keys.includes(key)))
     return "Invalid agent_identifier object: extra keys";
   return null;
 };
 
 export const POST = async (request: NextRequest): Promise<NextResponse> => {
-  const supabasePromise = createClient();
-
   try {
     const body = (await request.json()) as AgentIdentifierDataInput;
     const error = agentIdentifierValidator(body);
     if (error !== null)
       return createApiResponse(request, asPostgrestFailure(error, "invalid"));
 
-    const supabase = await supabasePromise;
+    const supabase = await createClient();
     const result = await getOrCreateEntity({
       supabase,
       tableName: "AgentIdentifier",

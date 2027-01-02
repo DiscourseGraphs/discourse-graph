@@ -1,3 +1,4 @@
+import { SupabaseConfigurationError } from "./settings";
 import { NextResponse, NextRequest } from "next/server";
 import {
   PostgrestResponse,
@@ -57,6 +58,12 @@ export const handleRouteError = (
   error: unknown,
   routeName: string,
 ): NextResponse => {
+  if (error instanceof SupabaseConfigurationError) {
+    return createApiResponse(
+      request,
+      asPostgrestFailure(error.message, "unavailable", 503),
+    );
+  }
   console.error(`API route error in ${routeName}:`, error);
   if (
     error instanceof SyntaxError &&

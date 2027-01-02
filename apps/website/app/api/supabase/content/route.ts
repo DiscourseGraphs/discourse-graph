@@ -16,13 +16,12 @@ type ContentDataInput = TablesInsert<"Content">;
 type ContentRecord = Tables<"Content">;
 
 const processAndUpsertContentEntry = async (
-  supabasePromise: ReturnType<typeof createClient>,
   data: ContentDataInput,
 ): Promise<PostgrestSingleResponse<ContentRecord>> => {
   const error = contentInputValidation(data);
   if (error !== null) return asPostgrestFailure(error, "invalid");
 
-  const supabase = await supabasePromise;
+  const supabase = await createClient();
 
   // If no solid matchCriteria for a "get", getOrCreateEntity will likely proceed to "create".
   // If there are unique constraints other than (space_id, source_local_id), it will handle race conditions.
@@ -38,11 +37,9 @@ const processAndUpsertContentEntry = async (
 };
 
 export const POST = async (request: NextRequest): Promise<NextResponse> => {
-  const supabasePromise = createClient();
-
   try {
-    const body: ContentDataInput = await request.json();
-    const result = await processAndUpsertContentEntry(supabasePromise, body);
+    const body = (await request.json()) as ContentDataInput;
+    const result = await processAndUpsertContentEntry(body);
     return createApiResponse(request, result);
   } catch (e: unknown) {
     return handleRouteError(request, e, "/api/supabase/content");

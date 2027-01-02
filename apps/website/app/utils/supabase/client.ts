@@ -1,14 +1,17 @@
 import { createBrowserClient } from "@supabase/ssr";
 import type { Database } from "@repo/database/dbTypes";
+import type { getSupabaseSettings } from "./settings";
 
-export const createClient = () => {
-  if (
-    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-  )
-    throw new Error("Configuration error: supabase variables not configured.");
-  return createBrowserClient<Database, "public">(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-  );
+export const createClient = async () => {
+  const response = await fetch("/api/supabase/env", { cache: "no-store" });
+  if (!response.ok) throw new Error("Supabase configuration unavailable");
+  const settings = (await response.json()) as ReturnType<
+    typeof getSupabaseSettings
+  >;
+  const url = settings.SUPABASE_URL;
+  const key = settings.SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) throw new Error("Missing Supabase configuration");
+  return createBrowserClient<Database, "public">(url, key, {
+    isSingleton: false,
+  });
 };

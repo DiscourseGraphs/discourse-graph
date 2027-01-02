@@ -99,8 +99,6 @@ const batchInsertEmbeddingsProcess = async (
 };
 
 export const POST = async (request: NextRequest): Promise<NextResponse> => {
-  const supabase = await createClient();
-
   try {
     const body = (await request.json()) as ContentEmbeddingVecTablesInsert[];
     if (!Array.isArray(body)) {
@@ -113,6 +111,7 @@ export const POST = async (request: NextRequest): Promise<NextResponse> => {
       );
     }
 
+    const supabase = await createClient();
     const result = await batchInsertEmbeddingsProcess(supabase, body);
 
     return createApiResponse(request, result);
