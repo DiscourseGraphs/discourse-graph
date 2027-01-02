@@ -5,6 +5,7 @@ import {
   checkInvalidChars,
   normalizeImportedNodeFormat,
   validateNodeFormat,
+  validateNodeTitle,
 } from "~/utils/validateNodeType";
 
 describe("normalizeImportedNodeFormat", () => {
@@ -53,6 +54,7 @@ describe("normalizeImportedNodeFormat", () => {
     "@{content}",
     "EVD - {content} - {Source}",
     "CLM  -  {content}",
+    "Claims/CLM - {content}",
   ])("leaves the valid format %s unchanged", (format) => {
     expect(normalizeImportedNodeFormat(format)).toBe(format);
   });
@@ -86,12 +88,14 @@ describe("validateNodeFormat", () => {
     expect(validate(format)).toEqual({ isValid: false, error });
   });
 
-  it.each(["CLM - {content}", "{content}", "@{content}"])(
-    "accepts the content-only format %s",
-    (format) => {
-      expect(validate(format)).toEqual({ isValid: true });
-    },
-  );
+  it.each([
+    "CLM - {content}",
+    "{content}",
+    "@{content}",
+    "Claims/CLM - {content}",
+  ])("accepts the content-only format %s", (format) => {
+    expect(validate(format)).toEqual({ isValid: true });
+  });
 
   it.each(["CLM - title", "EVD - {Source}"])(
     "reports the missing {content} for %s",
@@ -102,4 +106,23 @@ describe("validateNodeFormat", () => {
       });
     },
   );
+});
+
+describe("validateNodeTitle", () => {
+  it.each([
+    ["Arp2/3 KO", "/"],
+    ["$\\alpha$-actinin KO", "\\"],
+    ["4:1 hypoosmotic shock", ":"],
+    ["[[REM sleep]] aids recall", "["],
+  ])("rejects %s and names %s", (title, char) => {
+    const { isValid, error } = validateNodeTitle(title);
+    expect(isValid).toBe(false);
+    expect(error).toContain(`invalid character: ${char}.`);
+  });
+
+  it("accepts a title Obsidian can save", () => {
+    expect(validateNodeTitle("REM sleep aids recall")).toEqual({
+      isValid: true,
+    });
+  });
 });

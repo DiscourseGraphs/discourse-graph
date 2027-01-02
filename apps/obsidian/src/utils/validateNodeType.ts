@@ -85,6 +85,22 @@ export const checkInvalidChars = (format: string): ValidationResult => {
   return { isValid: true };
 };
 
+// In a title, \ and / would be read as folders, and Obsidian refuses to save a colon.
+// A format may still use a slash to put its notes in a folder.
+const INVALID_TITLE_CHARS_REGEX = /[#^[\]|\\/:]/;
+
+export const validateNodeTitle = (title: string): ValidationResult => {
+  const invalidChar = title.match(INVALID_TITLE_CHARS_REGEX)?.[0];
+  if (invalidChar) {
+    return {
+      isValid: false,
+      error: `Title contains invalid character: ${invalidChar}. Characters #, ^, [, ], |, \\, /, : cannot be used in filenames.`,
+    };
+  }
+
+  return { isValid: true };
+};
+
 export const normalizeImportedNodeFormat = (format: string): string => {
   if (checkInvalidChars(format).isValid) return format;
   // `sanitizeFileName` in importNodes.ts collapses and trims whitespace in
