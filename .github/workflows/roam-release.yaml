@@ -30,6 +30,20 @@ jobs:
             exit 1
           fi
 
+      - name: Confirm Roam Depot workflow files match
+        shell: bash
+        run: |
+          workflows_sha() {
+            gh api "repos/$1/contents/.github?ref=main" \
+              --jq '.[] | select(.name == "workflows") | .sha'
+          }
+          upstream=$(workflows_sha Roam-Research/roam-depot)
+          fork=$(workflows_sha DiscourseGraphs/roam-depot)
+          if [[ "$upstream" != "$fork" ]]; then
+            echo "::error title=Sync the Roam Depot fork first::Roam changed its workflow files, and our GitHub App cannot copy those changes. Open https://github.com/DiscourseGraphs/roam-depot, select 'Sync fork', then 'Update branch', and rerun this workflow."
+            exit 1
+          fi
+
       - name: Install pnpm
         uses: pnpm/action-setup@v6
         with:
