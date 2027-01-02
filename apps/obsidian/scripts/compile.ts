@@ -1,5 +1,6 @@
 import esbuild from "esbuild";
 import fs from "fs";
+import { createRequire } from "node:module";
 import path from "path";
 import { z } from "zod";
 import dotenv from "dotenv";
@@ -12,8 +13,9 @@ dotenv.config();
 // For local dev: Set SUPABASE_USE_DB=local and run `pnpm run genenv` in packages/database
 let envContents: () => Partial<Record<string, string>>;
 try {
-  const dbDotEnv = require("@repo/database/dbDotEnv");
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+  const dbDotEnv = createRequire(__filename)("@repo/database/dbDotEnv") as {
+    envContents: typeof envContents;
+  };
   envContents = dbDotEnv.envContents;
 } catch (error) {
   if ((error as Error).message.includes("Cannot find module")) {
@@ -86,18 +88,20 @@ const appPath = (p: string): string =>
 
 export const compile = ({
   opts = args,
+  outputDir,
   builder = async (opts) => {
     await esbuild.build(opts);
   },
 }: {
-  opts?: CliOpts;
+  opts?: Partial<CliOpts>;
+  outputDir?: string;
   builder?: Builder;
 }) => {
   const { root = ".", out, format, external, mirror } = cliArgs.parse(opts);
 
   const srcRoot = path.join(root, "src");
   const entryTs = "index.ts";
-  const outdir = path.resolve(process.cwd(), root, "dist");
+  const outdir = outputDir ?? path.resolve(process.cwd(), root, "dist");
   const stylesDir = path.join(root, "src", "styles");
   const outputStylesFile = path.join(outdir, "styles.css");
 

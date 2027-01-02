@@ -27,6 +27,9 @@ type ExecOptions = {
 };
 
 const EXCLUDE_PATTERNS = [
+  "e2e",
+  "e2e-tests",
+  "turbo.json",
   "node_modules",
   "dist",
   ".env*",
@@ -418,6 +421,7 @@ const sanitizePackageJsonForMirror = (
   for (const field of ["dependencies", "devDependencies"]) {
     const deps: Record<string, string> | undefined = packageJson[field];
     if (!deps) continue;
+    ["playwright", "obsidian-launcher"].forEach((name) => delete deps[name]);
     for (const [name, spec] of Object.entries(deps)) {
       if (spec.startsWith("workspace:")) {
         delete deps[name];

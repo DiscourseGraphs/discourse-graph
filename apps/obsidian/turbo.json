@@ -1,0 +1,21 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test:e2e": {
+      "cache": false,
+      "passThroughEnv": [
+        "DG_PLUGIN_DIR",
+        "DG_PLUGIN_VERSION",
+        "DG_LAST_RELEASE",
+        "DG_E2E_RESULTS",
+        "OBSIDIAN_VERSIONS",
+        "E2E_WORKERS",
+        "E2E_TRACES",
+        "PATH",
+        "LANG",
+        "INIT_CWD",
+        "PLAYWRIGHT_BROWSERS_PATH"
+      ]
+    }
+  }
+}

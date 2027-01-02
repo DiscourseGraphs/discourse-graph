@@ -2,6 +2,7 @@ import { config } from "@repo/eslint-config/react-internal";
 
 export default [
   ...config,
+  { ignores: ["e2e-tests/results/**"] },
   {
     files: ["**/*.{ts,tsx,mts,cts}"],
     languageOptions: {
