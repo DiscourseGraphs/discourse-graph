@@ -160,7 +160,6 @@ export const FeatureFlagsSchema = z.object({
   "Enable web publishing": z.boolean().default(false),
   "Enable node sharing": z.boolean().default(false),
   "Suggestive mode overlay enabled": z.boolean().default(false),
-  "Use new settings store": z.boolean().default(false),
 });
 
 export const ExportSettingsSchema = z.object({

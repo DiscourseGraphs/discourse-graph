@@ -14,19 +14,20 @@ import {
   getPersonalSetting,
   readAllLegacyPersonalSettings,
 } from "~/components/settings/utils/accessors";
-import { PERSONAL_MIGRATION_MARKER } from "~/components/settings/utils/migrationMarkers";
+import {
+  GRAPH_MIGRATION_MARKER,
+  PERSONAL_MIGRATION_MARKER,
+} from "~/components/settings/utils/migrationMarkers";
 import { PERSONAL_KEYS } from "~/components/settings/utils/settingKeys";
 import { PersonalSettingsSchema } from "~/components/settings/utils/zodSchema";
 
 describe("personal settings migration readiness", () => {
   let currentUser: string;
-  let propsEnabled: boolean;
   let includePersonalBlock: boolean;
   let migratedUsers: Set<string>;
 
   beforeEach(() => {
     currentUser = "user-a";
-    propsEnabled = true;
     includePersonalBlock = true;
     migratedUsers = new Set(["user-a"]);
     vi.mocked(getSetting).mockImplementation((key, defaultValue) => {
@@ -43,10 +44,7 @@ describe("personal settings migration readiness", () => {
         user: { uid: () => currentUser },
         pull: () => ({
           ":block/children": [
-            {
-              ":block/string": "Feature Flags",
-              ":block/props": { "Use new settings store": propsEnabled },
-            },
+            { ":block/string": GRAPH_MIGRATION_MARKER },
             {
               ":block/string": "Global",
               ":block/props": { Trigger: "props-trigger" },
@@ -78,7 +76,7 @@ describe("personal settings migration readiness", () => {
       includePersonalBlock = hasPersonalBlock;
       const settings = bulkReadSettings();
 
-      expect(settings.featureFlags["Use new settings store"]).toBe(true);
+      expect(settings.graphSettingsMigrated).toBe(true);
       expect(settings.globalSettings.Trigger).toBe("props-trigger");
       expect(
         settings.personalSettings[PERSONAL_KEYS.disableProductDiagnostics],
@@ -99,14 +97,6 @@ describe("personal settings migration readiness", () => {
 
     expect(getPersonalSetting([PERSONAL_KEYS.disableProductDiagnostics])).toBe(
       false,
-    );
-  });
-
-  it("honors an admin rollback even after personal migration", () => {
-    propsEnabled = false;
-
-    expect(getPersonalSetting([PERSONAL_KEYS.disableProductDiagnostics])).toBe(
-      true,
     );
   });
 

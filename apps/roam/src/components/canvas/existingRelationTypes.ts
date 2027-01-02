@@ -6,7 +6,7 @@ import getDiscourseRelations, {
 } from "~/utils/getDiscourseRelations";
 import { isRelationComplete } from "~/utils/isRelationComplete";
 import refreshConfigTree from "~/utils/refreshConfigTree";
-import { isNewSettingsStoreEnabled } from "~/components/settings/utils/accessors";
+import { bulkReadSettings } from "~/components/settings/utils/accessors";
 import {
   acceptImportedRelationSchema,
   isAcceptedRelationSchema,
@@ -60,7 +60,7 @@ const SCHEMA_WRITE_RECONCILE_MS = 30000;
 // createRelationSchema doesn't await its settings write, so poll until the triplet is readable.
 // Only the legacy store reads the cached config tree, so only it needs the (costly) refresh.
 const isRelationReadable = (id: string): boolean => {
-  if (!isNewSettingsStoreEnabled()) refreshConfigTree();
+  if (!bulkReadSettings().graphSettingsMigrated) refreshConfigTree();
   return getDiscourseRelations().some((r) => r.id === id);
 };
 

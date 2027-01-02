@@ -1,7 +1,7 @@
 import getSettingValueFromTree from "roamjs-components/util/getSettingValueFromTree";
 import getSubTree from "roamjs-components/util/getSubTree";
 import {
-  isNewSettingsStoreEnabled,
+  bulkReadSettings,
   getAllDiscourseNodes,
   type SettingsSnapshot,
 } from "~/components/settings/utils/accessors";
@@ -110,10 +110,8 @@ const getUidAndBooleanSetting = ({
 };
 
 const getDiscourseNodes = (snapshot?: SettingsSnapshot) => {
-  const newStoreEnabled = snapshot
-    ? snapshot.featureFlags["Use new settings store"]
-    : isNewSettingsStoreEnabled();
-  const configuredNodes = newStoreEnabled
+  const { graphSettingsMigrated } = snapshot ?? bulkReadSettings();
+  const configuredNodes = graphSettingsMigrated
     ? getAllDiscourseNodes()
     : Object.entries(discourseConfigRef.nodes).map(
         ([type, { text, children }]): DiscourseNode => {

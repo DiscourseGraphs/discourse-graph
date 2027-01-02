@@ -440,12 +440,6 @@ const FeatureFlagsTab = (): React.ReactElement => {
         )}
       </Alert>
 
-      <FeatureFlagPanel
-        title="Use new settings store"
-        description="Enabled by default. Disable temporarily to read from legacy settings while rollback support remains available."
-        featureKey="Use new settings store"
-      />
-
       <Button
         className="w-96"
         icon="send-message"

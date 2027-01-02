@@ -25,10 +25,12 @@ import {
 } from "./zodSchema";
 import type { z } from "zod";
 import { invalidateDiscourseNodeTypeCaches } from "~/utils/discourseNodeTypeCache";
-import { PERSONAL_MIGRATION_MARKER } from "./migrationMarkers";
+import {
+  GRAPH_MIGRATION_MARKER,
+  PERSONAL_MIGRATION_MARKER,
+} from "./migrationMarkers";
 
 const LOG_PREFIX = "[DG BlockProps Migration]";
-const GRAPH_MIGRATION_MARKER = "Block props migrated v2";
 const MAX_ERROR_CONTEXT_LENGTH = 5000;
 
 const hasGraphMigrationMarker = (blockMap: Record<string, string>): boolean =>
@@ -183,7 +185,7 @@ const migrateDiscourseNodes = async (): Promise<boolean> => {
 
 export const migrateGraphLevel = async (
   blockUids: Record<string, string>,
-): Promise<boolean> => {
+): Promise<void> => {
   const pageUid = getPageUidByPageTitle(DG_BLOCK_PROP_SETTINGS_PAGE_TITLE);
   if (!pageUid) {
     internalError({
@@ -192,11 +194,11 @@ export const migrateGraphLevel = async (
       context: { scope: "graph" },
       sendEmail: false,
     });
-    return false;
+    return;
   }
 
   if (hasGraphMigrationMarker(blockUids)) {
-    return true;
+    return;
   }
 
   let failures = 0;
@@ -272,28 +274,26 @@ export const migrateGraphLevel = async (
         parentUid: pageUid,
         node: { text: GRAPH_MIGRATION_MARKER },
       });
+      invalidateDiscourseNodeTypeCaches();
       console.log(`${LOG_PREFIX} graph-level: completed`);
-      return true;
     } catch (e) {
       console.warn(
         `${LOG_PREFIX} graph-level: data migrated but marker write failed (will retry next load)`,
         e,
       );
-      return false;
     }
+  } else {
+    console.warn(
+      `${LOG_PREFIX} graph-level: ${failures} section(s) failed, marker not created (will retry next load)`,
+    );
   }
-
-  console.warn(
-    `${LOG_PREFIX} graph-level: ${failures} section(s) failed, marker not created (will retry next load)`,
-  );
-  return false;
 };
 
 export const migratePersonalSettings = async (
   blockUids: Record<string, string>,
-): Promise<boolean> => {
+): Promise<void> => {
   if (getSetting<boolean>(PERSONAL_MIGRATION_MARKER, false)) {
-    return true;
+    return;
   }
 
   const personalKey = getPersonalSettingsKey();
@@ -312,7 +312,7 @@ export const migratePersonalSettings = async (
       },
       sendEmail: false,
     });
-    return false;
+    return;
   }
 
   // A re-added dev extension starts with empty settings; keep graph values for missing keys.
@@ -330,18 +330,15 @@ export const migratePersonalSettings = async (
     try {
       await setSetting(PERSONAL_MIGRATION_MARKER, true);
       console.log(`${LOG_PREFIX} personal: completed`);
-      return true;
     } catch (e) {
       console.warn(
         `${LOG_PREFIX} personal: data migrated but marker write failed (will retry next load)`,
         e,
       );
-      return false;
     }
+  } else {
+    console.warn(
+      `${LOG_PREFIX} personal: failed, marker not created (will retry next load)`,
+    );
   }
-
-  console.warn(
-    `${LOG_PREFIX} personal: failed, marker not created (will retry next load)`,
-  );
-  return false;
 };

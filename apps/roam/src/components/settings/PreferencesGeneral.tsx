@@ -1,14 +1,7 @@
 import React, { useState } from "react";
 import { OnloadArgs } from "roamjs-components/types";
 import { render as renderToast } from "roamjs-components/components/Toast";
-import {
-  Alert,
-  Label,
-  Dialog,
-  Button,
-  Intent,
-  Classes,
-} from "@blueprintjs/core";
+import { Label, Dialog, Button, Intent, Classes } from "@blueprintjs/core";
 import posthog from "posthog-js";
 import { NodeMenuTriggerComponent } from "~/components/DiscourseNodeMenu";
 import { NodeSearchMenuTriggerSetting } from "../DiscourseNodeSearchMenu";
@@ -58,7 +51,6 @@ const PreferencesGeneral = ({
     useState<RelationMigrationDialog>(RelationMigrationDialog.none);
   const [numExistingRelations, setNumExistingRelations] = useState<number>(0);
   const [isOngoing, setIsOngoing] = useState<boolean>(false);
-  const [isLeftSidebarAlertOpen, setIsLeftSidebarAlertOpen] = useState(false);
   const [storedRelations, setStoredRelationsState] = useState<boolean>(
     getStoredRelationsEnabled(),
   );
@@ -198,9 +190,6 @@ const PreferencesGeneral = ({
         initialValue={featureFlags["Enable left sidebar"]}
         {...legacyBlocks.leftSidebarFlag}
         onAfterChange={(checked: boolean) => {
-          if (checked && !featureFlags["Use new settings store"]) {
-            setIsLeftSidebarAlertOpen(true);
-          }
           posthog.capture("General Settings: Left Sidebar Toggled", {
             enabled: checked,
           });
@@ -237,17 +226,6 @@ const PreferencesGeneral = ({
           )}
         />
       </SettingsGroup>
-      <Alert
-        isOpen={isLeftSidebarAlertOpen}
-        onConfirm={() => window.location.reload()}
-        onCancel={() => setIsLeftSidebarAlertOpen(false)}
-        confirmButtonText="Reload Graph"
-        cancelButtonText="Later"
-        intent={Intent.PRIMARY}
-      >
-        <p>Enabling the Left Sidebar requires a graph reload to take effect.</p>
-        <p>Would you like to reload now?</p>
-      </Alert>
       <Dialog
         isOpen={
           activeRelationMigration === RelationMigrationDialog.reactivate ||

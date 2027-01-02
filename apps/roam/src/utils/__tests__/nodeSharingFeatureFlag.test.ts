@@ -15,6 +15,7 @@ import {
   isNodeSharingEnabled,
   isSyncEnabled,
 } from "~/components/settings/utils/accessors";
+import { GRAPH_MIGRATION_MARKER } from "~/components/settings/utils/migrationMarkers";
 
 const seedWindow = (featureFlags: Record<string, boolean>) => {
   (globalThis as { window: unknown }).window = {
@@ -23,13 +24,8 @@ const seedWindow = (featureFlags: Record<string, boolean>) => {
       util: { generateUID: () => "someUid" },
       pull: () => ({
         ":block/children": [
-          {
-            ":block/string": "Feature Flags",
-            ":block/props": {
-              "Use new settings store": true,
-              ...featureFlags,
-            },
-          },
+          { ":block/string": "Feature Flags", ":block/props": featureFlags },
+          { ":block/string": GRAPH_MIGRATION_MARKER },
         ],
       }),
     },

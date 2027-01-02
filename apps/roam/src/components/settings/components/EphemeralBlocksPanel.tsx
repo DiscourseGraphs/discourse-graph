@@ -6,7 +6,7 @@ import getFirstChildUidByBlockUid from "roamjs-components/queries/getFirstChildU
 import type { InputTextNode, TreeNode } from "roamjs-components/types";
 import type { RoamNodeType } from "~/components/settings/utils/zodSchema";
 import {
-  isNewSettingsStoreEnabled,
+  bulkReadSettings,
   setDiscourseNodeSetting,
 } from "~/components/settings/utils/accessors";
 import type { DiscourseNodeBaseProps } from "./BlockPropSettingPanels";
@@ -105,7 +105,7 @@ const DualWriteBlocksPanel = ({
     [string, string, (before: unknown, after: unknown) => void] | null
   >(null);
 
-  const isNewStore = isNewSettingsStoreEnabled();
+  const isNewStore = bulkReadSettings().graphSettingsMigrated;
   const [bufferUid, setBufferUid] = useState<string | null>(null);
   const renderUid = isNewStore ? bufferUid : uid;
 

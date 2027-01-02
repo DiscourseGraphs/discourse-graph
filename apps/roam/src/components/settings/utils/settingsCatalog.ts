@@ -52,7 +52,6 @@ type NonRowKeyId =
   // Reachable only from the hidden Admin panel.
   | "FEATURE_FLAG_KEYS.enableNodeSharing"
   | "FEATURE_FLAG_KEYS.suggestiveModeOverlayEnabled"
-  | "FEATURE_FLAG_KEYS.useNewSettingsStore"
   | "SUGGESTIVE_MODE_KEYS.includeCurrentPageRelations"
   | "SUGGESTIVE_MODE_KEYS.includeParentAndChildBlocks"
   | "SUGGESTIVE_MODE_KEYS.pageGroups"

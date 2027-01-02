@@ -28,7 +28,7 @@ type LegacyConfigBlocks = Record<
   LegacyConfigBlock
 >;
 
-/** Graphs with `Use new settings store` off still read this tree. No refresh
+/** Graphs not yet migrated to block props still read this tree. No refresh
  *  here: every writer and the dialog's close already refresh it. */
 export const useLegacyConfigBlocks = (): LegacyConfigBlocks =>
   useMemo(() => {
