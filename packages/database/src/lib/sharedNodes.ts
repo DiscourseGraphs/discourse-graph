@@ -1,11 +1,19 @@
-import type { CrossAppNodeWithRid } from "../crossAppContracts";
+import type {
+  CrossAppNodeSchemaWithRid,
+  CrossAppNodeWithRid,
+} from "../crossAppContracts";
 import type { DGSupabaseClient } from "./client";
 import { ridToSpaceUriAndLocalId, spaceUriAndLocalIdToRid } from "./rid";
 import {
+  dbNodeSchemaToCrossApp,
   dbNodesToCrossApp,
+  getAccountMap,
+  getConceptMap,
+  getSpaceMap,
   type DbNodeConcept,
   type DbNodeRows,
 } from "./dbToCrossAppConverters";
+import { getAllPages } from "./pagination";
 import type { Tables } from "../dbTypes";
 
 export type SharedNodeSpace = Pick<
@@ -233,4 +241,49 @@ export const getSharedNodeByRid = async ({
     throw new Error(`${rid} is shared but could not be read`);
   }
   return { node, space: getSharedNodeSpace({ node, spaces: listing.spaces }) };
+};
+
+export const listReadableNodeTypes = async ({
+  client,
+}: {
+  client: DGSupabaseClient;
+}): Promise<CrossAppNodeSchemaWithRid[]> => {
+  const schemas = await getAllPages(
+    client
+      .from("my_concepts")
+      .select()
+      .eq("is_schema", true)
+      .eq("is_relation", false)
+      .not("source_local_id", "is", null)
+      .order("id"),
+    1000,
+  );
+  if (!Array.isArray(schemas)) throw schemas;
+  const spaceMap = await getSpaceMap(client, [
+    ...new Set(schemas.map((schema) => schema.space_id)),
+  ]);
+  const authorIds = schemas
+    .map((schema) => schema.author_id)
+    .filter((id) => typeof id === "number");
+  const [accountMap, schemaMap] = await Promise.all([
+    getAccountMap(client, [...new Set(authorIds)]),
+    getConceptMap(
+      client,
+      [...new Set(schemas.flatMap((schema) => schema.refs))],
+      spaceMap,
+    ),
+  ]);
+  return schemas.flatMap((schema) => {
+    try {
+      return [
+        dbNodeSchemaToCrossApp({ schema, spaceMap, accountMap, schemaMap }),
+      ];
+    } catch (error) {
+      console.warn(
+        `Skipped node type ${schema.source_local_id} of space ${schema.space_id}:`,
+        error,
+      );
+      return [];
+    }
+  });
 };
