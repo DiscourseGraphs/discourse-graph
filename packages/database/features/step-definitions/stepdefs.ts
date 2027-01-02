@@ -14,7 +14,12 @@ import {
   type Json,
 } from "@repo/database/dbTypes";
 import { getVariant, config } from "@repo/database/dbDotEnv";
-import { getConcepts, initNodeSchemaCache } from "@repo/database/lib/queries";
+import {
+  getConcepts,
+  getDiscourseContext,
+  initNodeSchemaCache,
+  type DiscourseContextEntry,
+} from "@repo/database/lib/queries";
 import {
   crossAppNodeSchemaToDbConcept,
   crossAppNodeToDbConcept,
@@ -238,6 +243,10 @@ Given("these contents have embeddings:", async (table: DataTable) => {
 });
 
 const userEmail = (userAccountId: string) => `${userAccountId}@example.com`;
+const spaceUrl = (spaceName: string) =>
+  `https://roamresearch.com/#/app/${spaceName}`;
+const nodeRid = (spaceName: string, localId: string) =>
+  spaceUriAndLocalIdToRid(spaceUrl(spaceName), localId, "note");
 
 // Invoke the edge function to log an account into a database.
 // Use this instead of trying to create spaces directly.
@@ -251,7 +260,7 @@ When(
     const spaceOfUsername = (world.spaceOfUsername || {}) as LocalRefsType;
     const spaceResponse = await fetchOrCreateSpaceDirect({
       password: SPACE_ANONYMOUS_PASSWORD,
-      url: `https://roamresearch.com/#/app/${spaceName}`,
+      url: spaceUrl(spaceName),
       name: spaceName,
       platform,
     });
@@ -1745,6 +1754,42 @@ Given(
     world.queryResults = nodes;
   },
 );
+
+When(
+  "a user logged in space {word} calls getDiscourseContext for node {word} of space {word}",
+  async (spaceName: string, localId: string, nodeSpaceName: string) => {
+    const localRefs = (world.localRefs || {}) as LocalRefsType;
+    const spaceId = localRefs[spaceName];
+    if (typeof spaceId !== "number") assert.fail("spaceId not a number");
+    const supabase = await getLoggedinDatabase(spaceId);
+    world.discourseContext = await getDiscourseContext({
+      supabase,
+      nodeRid: nodeRid(nodeSpaceName, localId),
+    });
+  },
+);
+
+Then("the discourse context should be:", (table: DataTable) => {
+  const entries = (world.discourseContext || []) as DiscourseContextEntry[];
+  const actual = entries
+    .map(
+      (e) =>
+        `${e.relation.localId}|${e.relation.name}|${e.isSource}|${e.node.rid}`,
+    )
+    .sort();
+  const expected = table
+    .hashes()
+    .map(
+      (r) =>
+        `${r.relation}|${r.name}|${r.isSource}|${nodeRid(r.space!, r.node!)}`,
+    )
+    .sort();
+  assert.deepEqual(actual, expected);
+});
+
+Then("the discourse context should be empty", () => {
+  assert.deepEqual(world.discourseContext, []);
+});
 
 type ObjectWithId = object & { id: number };
 
