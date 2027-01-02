@@ -37,3 +37,24 @@ export const ridToSpaceUriAndLocalId = (
   const sourceLocalId = parts.pop()!;
   return { spaceUri: parts.join("/"), sourceLocalId };
 };
+
+const ROAM_SPACE_URI = /^https:\/\/roamresearch\.com\/#\/app\/[^/]+$/;
+
+const isSpaceUri = (value: string): boolean => {
+  if (!value.startsWith("https://"))
+    return /^\w+:[^/]/.test(value) && !value.startsWith("orn:");
+  if (!URL.canParse(value)) return false;
+  return (
+    new URL(value).host !== "roamresearch.com" || ROAM_SPACE_URI.test(value)
+  );
+};
+
+// ridToSpaceUriAndLocalId never throws on a malformed rid, so check the parts it returns.
+export const isWellFormedRid = (value: string): boolean => {
+  // Postgres text can't hold a null character, so a lookup would error instead of missing.
+  if (!isRid(value) || value.includes("\0")) return false;
+  const { spaceUri, sourceLocalId } = ridToSpaceUriAndLocalId(value);
+  // The decoder reads "orn:https://..." as a Web space.
+  if (value.startsWith("orn:") && spaceUri.startsWith("https://")) return false;
+  return sourceLocalId.trim() !== "" && isSpaceUri(spaceUri);
+};
